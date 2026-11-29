@@ -45,7 +45,6 @@ internal sealed class SettingsForm : StudioForm
     private readonly CheckBox mirror = Option("Show the picture like a mirror");
     private readonly CheckBox showVolume = Option("Show the volume on the screen when a sign changes it");
     private readonly CheckBox startOn = Option("Turn hand control on as soon as HandGI starts");
-    private readonly CheckBox withServices = Option("Start HandGI together with Tlachihuani's services");
     private readonly ListBox recent = new()
     {
         Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Studio.Pane, ForeColor = Studio.Body,
@@ -120,7 +119,6 @@ internal sealed class SettingsForm : StudioForm
         mirror.CheckedChanged += (_, _) => Option(mirror.Checked, value => { app.Settings.Mirror = value; app.Engine?.SetMirror(value); }, "the mirrored picture");
         showVolume.CheckedChanged += (_, _) => Option(showVolume.Checked, value => app.Settings.ShowOsd = value, "the volume display");
         startOn.CheckedChanged += (_, _) => Option(startOn.Checked, value => app.Settings.StartArmed = value, "hand control at start");
-        withServices.CheckedChanged += (_, _) => Option(withServices.Checked, value => app.Settings.StartWithServices = value, "starting with Tlachihuani's services");
         cameraChoice.SelectionChangeCommitted += async (_, _) => await UseCameraAsync();
         signList.ClientSizeChanged += (_, _) => FitSignsLater();
 
@@ -410,7 +408,7 @@ internal sealed class SettingsForm : StudioForm
         page.Controls.Add(mirror, 0, 3);
         page.Controls.Add(showVolume, 0, 4);
         page.Controls.Add(startOn, 0, 5);
-        page.Controls.Add(withServices, 0, 6);
+        page.Controls.Add(Note("Start Services always includes HandGI. Camera and pause choices are retained."), 0, 6);
         page.Controls.Add(Studio.Actions(cameraSwitch, Command("Look for cameras again", () => _ = RefreshCamerasAsync())), 0, 8);
         page.Controls.Add(Note("HandGI works only on this computer. It never saves or sends pictures of you."), 0, 9);
         return page;
@@ -422,7 +420,6 @@ internal sealed class SettingsForm : StudioForm
         mirror.Checked = app.Settings.Mirror;
         showVolume.Checked = app.Settings.ShowOsd;
         startOn.Checked = app.Settings.StartArmed;
-        withServices.Checked = app.Settings.StartWithServices;
         loading = false;
     }
 
@@ -441,6 +438,7 @@ internal sealed class SettingsForm : StudioForm
 
     private void LoadCameras()
     {
+        if (IsDisposed || Disposing) return;
         loading = true;
         cameraChoice.Items.Clear();
         var current = app.SavedCamera();
@@ -465,10 +463,20 @@ internal sealed class SettingsForm : StudioForm
         ShowNotice($"Switching to {item.Camera.DisplayName}…", 30);
         try
         {
-            var formats = await CameraCatalog.ListFormatsAsync(item.Camera);
+            app.Settings.CameraGroupId = item.Camera.GroupId;
+            app.Settings.CameraSourceId = item.Camera.SourceId;
+            app.Settings.CameraFormatKey = null;
+            app.Settings.Save(app.Log);
             TraceLog.I($"HandGI switches to the camera {item.Camera.DisplayName}");
-            await app.StartAsync(item.Camera, CameraFormat.Recommend(formats));
-            ShowNotice($"HandGI now watches {item.Camera.DisplayName}.");
+            await host.ChangeCameraAsync(item.Camera, null);
+            var engine = app.Engine;
+            ShowNotice(engine?.State switch
+            {
+                EngineState.Running => $"HandGI now watches {item.Camera.DisplayName}.",
+                EngineState.Starting or EngineState.Preparing => string.IsNullOrWhiteSpace(engine.StateMessage)
+                    ? "The camera is starting…" : engine.StateMessage,
+                _ => host.ProblemText.Length > 0 ? host.ProblemText : "The camera is off. Turn it on to use this camera.",
+            });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -491,6 +499,11 @@ internal sealed class SettingsForm : StudioForm
             if (app.Engine?.IsRunning == true) await host.StopCameraAsync();
             else await host.StartCameraAsync();
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!app.IsClosed) TraceLog.E("HandGI could not change the camera state", ex);
+            ShowNotice("The camera state could not be changed: " + ex.Message);
+        }
         finally
         {
             busy = false;
@@ -500,9 +513,16 @@ internal sealed class SettingsForm : StudioForm
 
     private async Task RefreshCamerasAsync()
     {
-        await app.RefreshCamerasAsync();
-        LoadCameras();
-        ShowNotice(app.Cameras.Count == 1 ? "1 camera found." : $"{app.Cameras.Count} cameras found.");
+        try
+        {
+            await app.RefreshCamerasAsync();
+            LoadCameras();
+            ShowNotice(app.Cameras.Count == 1 ? "1 camera found." : $"{app.Cameras.Count} cameras found.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ShowNotice("Cameras could not be listed: " + ex.Message);
+        }
     }
 
     private async Task ListCamerasAsync()
@@ -510,6 +530,10 @@ internal sealed class SettingsForm : StudioForm
         camerasAsked = listingCameras = true;
         LoadCameras();
         try { await app.RefreshCamerasAsync(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ShowNotice("Cameras could not be listed: " + ex.Message);
+        }
         finally { listingCameras = false; }
         if (!IsDisposed) LoadCameras();
     }

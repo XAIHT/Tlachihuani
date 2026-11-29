@@ -8,6 +8,27 @@ namespace Tlachihuani.Tray;
 
 internal static class FlowPillsLauncher
 {
+    internal static async Task StartAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Observe().Running) return;
+        var start = new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("--flow-pills");
+        using var launched = Process.Start(start) ?? throw new InvalidOperationException("Windows did not start Flow Pills.");
+        using var owned = ProcessIdentity.Open(launched.Id, terminate: true);
+        using var stopUnpublished = token.Register(() =>
+        {
+            try { if (!owned.HasExited) owned.Terminate(1); }
+            catch (System.ComponentModel.Win32Exception ex) { TraceLog.W("Canceled Flow Pills startup could not end its owned process: " + ex.Message); }
+        });
+        var clock = Stopwatch.StartNew();
+        while (!Observe().Running)
+        {
+            if (clock.Elapsed >= TimeSpan.FromSeconds(15)) throw new TimeoutException("Flow Pills did not publish its running process within 15 seconds.");
+            await Task.Delay(100, token);
+        }
+    }
+
     // Flow Pills runs as its own XT process, so its flows go on when the tray or the service
     // panel closes, and a flow can never take the tray down with it. The executable and the
     // argument are fixed by this app.

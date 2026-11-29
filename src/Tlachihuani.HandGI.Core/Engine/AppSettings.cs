@@ -38,7 +38,7 @@ public sealed class AppSettings
     /// <summary>Hand control acts on Windows as soon as HandGI starts, instead of starting paused.</summary>
     public bool StartArmed { get; set; }
 
-    /// <summary>Tlachihuani's Start Services also starts HandGI. Off by default, so the camera turns on only when asked.</summary>
+    /// <summary>Legacy stored preference, retained for compatibility. XT's explicit Start Services now attempts HandGI unconditionally.</summary>
     public bool StartWithServices { get; set; }
 
     public static AppSettings Load(ILog log)

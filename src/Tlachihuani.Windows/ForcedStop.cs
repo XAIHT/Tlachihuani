@@ -114,7 +114,8 @@ public static class ForcedStop
     public static async Task<StopOutcome> UserProcessAsync(string name, string recordPath, string fileName, CancellationToken token)
     {
         var record = UserProcessRecord.Read(recordPath);
-        using var process = record?.OpenVerified(fileName, terminate: true);
+        // Access denied is a failure to stop, never evidence that the process is absent.
+        using var process = record?.OpenVerified(fileName, terminate: true, reportAccessDenied: true);
         if (record is null || process is null) return new(name, "not_running", $"{name} was not running.");
         TraceLog.W($"Stop Services: ending {name} (process {record.Pid})");
         process.Terminate(1);
@@ -158,6 +159,13 @@ public static class ForcedStop
         lock (guards) { old = restartGuard; restartGuard = new(); }
         old.Cancel();
         old.Dispose();
+    }
+
+    public static async Task FinishGuardsAsync(CancellationToken token)
+    {
+        Task[] pending;
+        lock (guards) pending = running.Where(task => !task.IsCompleted).ToArray();
+        if (pending.Length > 0) await Task.WhenAll(pending).WaitAsync(token);
     }
 
     public static async Task GuardAsync(string name, IServiceBackend backend, TimeSpan window, CancellationToken token)

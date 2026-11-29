@@ -40,7 +40,13 @@ internal static class HandGIControl
             if (page is not null) await ShowAsync(page, token);
             return;
         }
-        HandGIEndpoint.Launch(page is null ? ["--service"] : ["--service", "--show", page]);
+        token.ThrowIfCancellationRequested();
+        using var launched = HandGIEndpoint.LaunchTracked(page is null ? ["--service"] : ["--service", "--show", page]);
+        using var stopUnpublished = token.Register(() =>
+        {
+            try { if (!launched.HasExited) launched.Terminate(1); }
+            catch (Win32Exception ex) { TraceLog.W("Canceled HandGI startup could not end its owned process: " + ex.Message); }
+        });
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < TimeSpan.FromSeconds(15))
         {

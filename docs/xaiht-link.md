@@ -14,6 +14,11 @@ message marked `type: "command"` is never treated as an executable prompt.
 This source change requires an updated website, XT and Remote-Controller binary;
 editing source alone does not upgrade already running installations.
 
+**Exit Tray… → Hide XT and keep running** preserves this HTTPS relay and the local
+launch broker, even with the icon hidden. Either XT shortcut restores it.
+**End everything and exit** stops the relay, Remote-Controller and the other Tlachihuani
+components; phone requests then cannot reach this computer until they are started again.
+
 ## Ask Execs: protected actions, not every tool
 
 The source label is **Ask before protected actions**; the earlier deployed page

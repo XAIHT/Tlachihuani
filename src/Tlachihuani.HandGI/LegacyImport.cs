@@ -39,17 +39,32 @@ internal static class LegacyImport
             if (File.Exists(oldSettings) && JsonNode.Parse(File.ReadAllText(oldSettings)) is JsonObject settings)
             {
                 // The last profile pointed into the old folder; point it at the copy.
-                if ((string?)settings["LastProfile"] is { Length: > 0 } last && last.StartsWith(from + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    settings["LastProfile"] = Path.Combine(to, Path.GetRelativePath(from, last));
+                RemapLastProfile(settings, from, to);
                 File.WriteAllText(Path.Combine(to, "settings.json"), settings.ToJsonString(Indented));
             }
             File.WriteAllText(Path.Combine(to, Marker),
                 $"HandGI copied the settings and signs of the standalone HandGI from {from} on {DateTime.Now:yyyy-MM-dd HH:mm}.\r\nThat folder was left unchanged.\r\n");
             TraceLog.I($"HandGI copied the standalone HandGI's settings and {profiles} sign profile(s) from {from}; that folder was left unchanged");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             TraceLog.W($"HandGI could not copy the standalone HandGI's settings from {from}: {ex.Message}");
         }
+    }
+
+    internal static void RemapLastProfile(JsonObject settings, string from, string to)
+    {
+        if (settings["LastProfile"] is null) return;
+        if (settings["LastProfile"] is not JsonValue value || !value.TryGetValue<string>(out var last))
+        {
+            // A malformed legacy value must not abort HandGI's first startup.
+            settings.Remove("LastProfile");
+            return;
+        }
+        string root = Path.GetFullPath(from).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (string.IsNullOrWhiteSpace(last)) return;
+        string full = Path.GetFullPath(last);
+        if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            settings["LastProfile"] = Path.Combine(to, Path.GetRelativePath(root, full));
     }
 }

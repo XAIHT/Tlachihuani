@@ -27,7 +27,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     private SettingsForm? settings;
     private MainForm? expert;
     private string problem = "";
-    private bool starting;
+    private readonly CameraStartGate cameraStarts = new();
     private bool exiting;
 
     internal static int Run(string? page, bool cameraOff = false)
@@ -103,17 +103,22 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     public AppController App => app;
 
     // Turns the camera on with the saved camera (or the first one), in the mode it remembers.
-    public async Task StartCameraAsync()
+    public Task StartCameraAsync() => cameraStarts.StartAsync(token => StartCameraCoreAsync(token));
+
+    public Task ChangeCameraAsync(CameraInfo camera, CameraFormat? format) =>
+        cameraStarts.RestartAsync(token => StartCameraCoreAsync(token, camera, format), app.StopAsync);
+
+    private async Task StartCameraCoreAsync(CancellationToken token, CameraInfo? chosenCamera = null, CameraFormat? chosenFormat = null)
     {
-        if (starting || exiting) return;
-        starting = true;
+        if (exiting) return;
         try
         {
             problem = "";
             app.RefreshGpus();
-            await app.RefreshCamerasAsync();
+            await app.RefreshCamerasAsync(token);
+            token.ThrowIfCancellationRequested();
             if (!app.EnsureEngine()) { Problem("HandGI's files are incomplete: " + app.ModelProblem); return; }
-            var camera = app.SavedCamera();
+            var camera = chosenCamera ?? app.SavedCamera();
             if (camera is null)
             {
                 Problem("No camera was found. Connect a camera, then start HandGI again (Windows must allow desktop apps to use the camera).");
@@ -121,24 +126,26 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             }
             var (adapter, _, note) = app.ResolveAdapter();
             if (adapter == AppController.NoAdapter) { Problem(note); return; }
-            var formats = await CameraCatalog.ListFormatsAsync(camera);
-            var format = formats.FirstOrDefault(f => f.Key == app.Settings.CameraFormatKey) ?? CameraFormat.Recommend(formats);
+            var formats = await CameraCatalog.ListFormatsAsync(camera).WaitAsync(token);
+            token.ThrowIfCancellationRequested();
+            var format = chosenFormat ?? formats.FirstOrDefault(f => f.Key == app.Settings.CameraFormatKey) ?? CameraFormat.Recommend(formats);
             app.Engine!.Armed = app.Settings.StartArmed;
             TraceLog.I($"HandGI turns the camera on: {camera.DisplayName}; hand control {(app.Engine.Armed ? "on" : "paused")}");
-            await app.StartAsync(camera, format);
+            await app.StartAsync(camera, format, token);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Problem("The camera could not be turned on: " + ex.Message);
             TraceLog.E("HandGI could not turn the camera on", ex);
         }
-        finally { starting = false; settings?.RefreshState(); }
+        finally { if (!exiting) settings?.RefreshState(); }
     }
 
     public async Task StopCameraAsync()
     {
         TraceLog.I("HandGI turns the camera off (HandGI keeps running)");
-        try { await app.StopAsync(); }
+        try { await cameraStarts.StopAsync(app.StopAsync); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { TraceLog.E("HandGI could not turn the camera off", ex); }
         settings?.RefreshState();
     }
@@ -186,7 +193,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     {
         if (expert is null || expert.IsDisposed)
         {
-            expert = new MainForm(app, () => SetHandControl(!HandControlOn, "expert view"));
+            expert = new MainForm(app, () => SetHandControl(!HandControlOn, "expert view"), this);
             expert.FormClosed += (_, _) => { expert = null; TraceLog.I("HandGI's expert view closed; HandGI keeps running"); };
         }
         Bring(expert);
@@ -226,7 +233,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         var state = engine?.State ?? EngineState.Stopped;
         string word = stopping ? "stopping"
             : state == EngineState.Running ? "watching"
-            : state is EngineState.Starting or EngineState.Preparing || starting ? "starting"
+            : state is EngineState.Starting or EngineState.Preparing || cameraStarts.Starting ? "starting"
             : state == EngineState.Faulted || problem.Length > 0 ? "problem"
             : "camera_off";
         var profile = app.Profile;
@@ -242,17 +249,18 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             ["own_signs"] = profile.MineCount,
             ["needs_learning"] = profile.NeedsTraining,
             ["shortcut"] = shortcut.Registered,
-            ["start_with_services"] = app.Settings.StartWithServices,
+            ["start_with_services"] = true, // Explicit Start Services always includes HandGI.
             ["version"] = AppController.Version,
         };
     }
 
     public string ProblemText => problem;
 
-    public bool Starting => starting;
+    public bool Starting => cameraStarts.Starting;
 
     private void OnEngineState(EngineState state, string message)
     {
+        if (exiting) return;
         if (state == EngineState.Running) problem = "";
         if (state == EngineState.Faulted) problem = message;
         settings?.OnEngineState(state, message);
@@ -289,6 +297,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         if (!exiting)
         {
             exiting = true;
+            cameraStarts.Close();
             TraceLog.I("HandGI is stopping");
             Microsoft.Win32.SystemEvents.SessionEnded -= OnSessionEnded;
             pump.Stop();

@@ -65,9 +65,10 @@ internal sealed class TrayMenu : ContextMenuStrip
     internal void UpdateActions(ControlReply? reply, bool ready, bool stopped, bool busy)
     {
         var scm = reply?.Service?.ScmState;
-        startServices.Enabled = !busy && !ready;
-        stopServices.Enabled = !busy && !stopped;
-        exitItem.Text = stopped && !busy ? "Exit tray" : "Exit tray (service keeps running)";
+        // SCM readiness cannot prove that the user-session components are running/stopped.
+        // Both commands are idempotent and must stay available for partial failures.
+        startServices.Enabled = stopServices.Enabled = !busy;
+        exitItem.Text = "Exit Tray…";
         if (start is not null) start.Enabled = !busy && reply?.Capabilities?.Start == true && scm == "stopped";
         if (stop is not null) stop.Enabled = !busy && reply?.Capabilities?.Stop == true && scm is "running" or "paused";
         if (restart is not null) restart.Enabled = !busy && reply?.Capabilities?.Restart == true && scm == "running";

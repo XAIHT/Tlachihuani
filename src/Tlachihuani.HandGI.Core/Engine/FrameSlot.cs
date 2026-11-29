@@ -49,6 +49,14 @@ internal sealed class LatestFrameSlot : IDisposable
 
     public void Publish(ReadOnlySpan<byte> data, FrameLayout layout, long cameraTime100ns)
     {
+        // Reject incomplete frames instead of recycling yesterday's pixels into a new image.
+        // Validate before allocating a pinned tensor or disturbing the pending valid frame.
+        ArgumentNullException.ThrowIfNull(layout);
+        layout.Validate();
+        if (layout.ByteLength <= 0 || layout.ByteLength > GestureEngine.MaxFrameBytes)
+            throw new ArgumentOutOfRangeException(nameof(layout), "Frame size must be positive and no larger than the GPU sampler limit.");
+        if (data.Length < layout.ByteLength)
+            throw new ArgumentException("The camera buffer does not contain the complete frame layout.", nameof(data));
         FrameBuffer? buffer = null;
         lock (_gate)
         {
@@ -62,8 +70,7 @@ internal sealed class LatestFrameSlot : IDisposable
         }
 
         buffer ??= new FrameBuffer(layout);
-        int n = Math.Min(data.Length, buffer.Data.Length);
-        data[..n].CopyTo(buffer.Data);
+        data[..buffer.Data.Length].CopyTo(buffer.Data);
         buffer.CameraTime100ns = cameraTime100ns;
         buffer.ArrivedTime100ns = QpcClock.Now100ns();
 
@@ -98,6 +105,7 @@ internal sealed class LatestFrameSlot : IDisposable
     {
         lock (_gate)
         {
+            if (_disposed) return null;
             if (_latest is not null)
             {
                 var ready = _latest;
@@ -105,7 +113,8 @@ internal sealed class LatestFrameSlot : IDisposable
                 return ready;
             }
         }
-        _signal.WaitOne(timeoutMs);
+        try { _signal.WaitOne(timeoutMs); }
+        catch (ObjectDisposedException) { return null; }
         lock (_gate)
         {
             var ready = _latest;
@@ -119,7 +128,11 @@ internal sealed class LatestFrameSlot : IDisposable
         lock (_gate) RecycleLocked(buffer);
     }
 
-    public void Wake() => _signal.Set();
+    public void Wake()
+    {
+        try { _signal.Set(); }
+        catch (ObjectDisposedException) { /* A concurrent close has already woken the consumer. */ }
+    }
 
     private void RecycleLocked(FrameBuffer buffer)
     {
@@ -136,6 +149,7 @@ internal sealed class LatestFrameSlot : IDisposable
             _latest?.Dispose();
             _latest = null;
             while (_free.Count > 0) _free.Pop().Dispose();
+            _signal.Set();
         }
         _signal.Dispose();
     }

@@ -254,8 +254,14 @@ internal static class Tools
             Print($"{latency.Fps,5:0.0} fps · {(latency.CameraClock ? "capture" : "arrival")}->decision p50 {latency.P50:0.0} ms p95 {latency.P95:0.0} ms · GPU p50 {latency.GpuP50:0.00} ms · {(hand0 ? "hand" : "no hand")} · frames {latency.Frames} (replaced {latency.Replaced})");
         }
 
-        await engine.StopAsync();
-        return engine.State == EngineState.Faulted ? 1 : 0;
+        return await FinishRunAsync(engine.State, engine.StopAsync);
+    }
+
+    // Stop transitions the engine to Stopped. Preserve the fault verdict before cleanup.
+    internal static async Task<int> FinishRunAsync(EngineState stateBeforeStop, Func<Task> stop)
+    {
+        await stop();
+        return stateBeforeStop == EngineState.Faulted ? 1 : 0;
     }
 
     private static async Task<CameraInfo> PickCamera(string[] args)

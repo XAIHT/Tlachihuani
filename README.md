@@ -161,10 +161,10 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
 | :--- | :--- | :--- | :--- | :--- |
 | **Primary service** | `Tlachihuani` (`Service/Tlachihuani.Service.exe`) | `NT SERVICE\Tlachihuani` · Manual | Core lifecycle, heartbeat and ACL named pipe (v1) | [Lifecycle](docs/lifecycle.md) |
 | **Jobs host** | `Tlachihuani.Jobs` (`Jobs/Tlachihuani.Jobs.exe`) | `NT SERVICE\Tlachihuani.Jobs` · Manual | Provider registry, private Torrenter worker and REST/SSE facade on `127.0.0.1:12064` | [Torrenter](docs/torrenter.md) |
-| **Remote-Controller** | `Tlachihuani.RemoteController` (`RCServer/Tlachihuani.RC.Server.exe`) | `NT SERVICE\Tlachihuani.RemoteController` · Manual (opt-in for Start Services) | Live EN/ES RC web client, device grants, sessions, durable receipts and schedules on `127.0.0.1:12481` | [Remote-Controller](docs/remote-controller.md) |
+| **Remote-Controller** | `Tlachihuani.RemoteController` (`RCServer/Tlachihuani.RC.Server.exe`) | `NT SERVICE\Tlachihuani.RemoteController` · Manual | Live EN/ES RC web client, device grants, sessions, durable receipts and schedules on `127.0.0.1:12481` | [Remote-Controller](docs/remote-controller.md) |
 | **XT companion** | `Tray/Tlachihuani.Tray.exe` | Signed-in Windows user · Unelevated | System tray, Services & RC panels, unified `Tlachihuani.log`, launch broker and outgoing `xaiht.org` link | [Panel & tray](docs/panel-and-tray.md) |
 | **Flow Pills** | `Tray/Tlachihuani.Tray.exe --flow-pills` | Signed-in Windows user · Separate process | Visual `.flw` / `.fpmt` runner (up to 256 concurrent runs), isolated Windows jobs and live log tails | [Flow Pills](docs/flow-pills.md) |
-| **HandGI** | `HandGI/Tlachihuani.HandGI.exe --service` | Signed-in Windows user · Separate process (opt-in for Start Services) | Hand signs in front of a camera control the sound volume; ready-made signs, nothing to train, and pictures are never saved or sent | [HandGI](docs/handgi.md) |
+| **HandGI** | `HandGI/Tlachihuani.HandGI.exe --service` | Signed-in Windows user · Separate process | Hand signs in front of a camera control the sound volume; ready-made signs, nothing to train, and pictures are never saved or sent | [HandGI](docs/handgi.md) |
 | **Native CLI** | `Control/Tlachihuani.Control.exe` | Caller session · Transient | Synchronous JSON/SCM controller (`status`, `events`, `start`, `stop`, `restart`) | [Control protocol](docs/control-protocol.md) |
 
 ---
@@ -206,11 +206,11 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 
 ## Tray controls
 
-**Remote-Controller** (`Tlachihuani.RemoteController`) is managed independently as its own service plane. It is **Manual / Stopped** on installation, joins **Start Services** only by explicit opt-in in its Network tab, and is always included in **Stop Services**. Torrenter stays isolated in its own Jobs plane.
+**Remote-Controller** (`Tlachihuani.RemoteController`) is managed independently as its own service plane. It is **Manual / Stopped** on installation and is always attempted by the user's explicit **Start Services**, together with the primary service, Jobs/Torrenter, HandGI and Flow Pills. One startup failure does not prevent the other attempts; the final report names every failed component. Torrenter stays isolated in its own Jobs plane.
 
 | What you want to do | Where to go | What happens |
 | :--- | :--- | :--- |
-| Bring Torrenter online | **XT → Start Services** | Starts `Tlachihuani`, `Tlachihuani.Jobs` (and RC or HandGI if opted in). The icon turns color when services and the API are ready. |
+| Start all components | **XT → Start Services** | Attempts the primary service, Jobs/Torrenter, Remote-Controller, HandGI and Flow Pills. Opening Flow Pills runs no flow. The icon turns color when the Windows services and API are ready. |
 | Check a slow download | **XT → Show panel → Services…** | Inspect Jobs, engine and web readiness, or open the workspace for progress, trackers and peers. |
 | Run `.flw` flows & `.fpmt` pills | **XT → Flow Pills…** | Opens the Flow Pills window in its own process; runs up to 256 flows concurrently with live logs. |
 | Control the volume with hand signs | **Services… → Runtime → HandGI** | Start, Stop, Pause or Turn on hand control (or press `Ctrl+Alt+H`); **Signs…**, **Camera…** and **Try it…** open HandGI's own windows. See [HandGI](docs/handgi.md). |
@@ -219,7 +219,8 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | Allow phone prompts | **Services… → xaiht.org → Accounts…** | Explicitly approve an English or Spanish Tlamatini account for real answers, approvals and cancellation. See [account setup](docs/xaiht-link.md#allow-an-account-and-send-a-real-prompt). |
 | Inspect unified logs | **Services… → See log** | Opens `Tlachihuani.log` inside XT, pauses on scroll/select, and searches across all retained log files in parallel. See [log viewer guide](docs/log-viewer.md). |
 | Stop background work | **XT → Stop Services** | Ends HandGI and Flow Pills at once and stops RC, Jobs (with owned workers) and the primary service, ending any still running after three seconds. The gray XT icon remains available. |
-| Close only the tray | **XT → Exit tray** | Closes XT. When any service is running, the menu reads **Exit tray (service keeps running)**. |
+| Hide only the icon | **XT → Exit Tray… → Hide XT and keep running** | Keeps services, flows and XT's remote connections running. Open either shortcut to restore the same icon. |
+| End all resident activity | **XT → Exit Tray… → End everything and exit** | Cancels pending startup, stops all Tlachihuani components and ends owned workers, waits for recovery checks, then exits. Any failure keeps XT visible with its report. Cancel leaves everything as it is. |
 
 <details>
 <summary><b>CLI switches and keyboard shortcuts</b></summary>
@@ -272,7 +273,7 @@ Requires **Windows 11 x64**. The offline package bundles private **.NET 10** and
 
 ### Uninstall and keep your downloads
 
-1. In XT, choose **Stop Services**, wait for the icon to turn gray, then choose **Exit tray** (and close XT in any other signed-in session).
+1. In XT, choose **Exit Tray… → End everything and exit**, then wait for shutdown to complete (and close XT in any other signed-in session). Hiding the icon alone does not stop resident activity.
 2. Remove Tlachihuani via **Control Panel → Programs → Programs and Features → Tlachihuani → Uninstall**, **Settings → Apps → Installed apps**, **Uninstall Tlachihuani** in Start, or the version-matched **Uninstaller.exe → Review → Uninstall**, then approve UAC.
 3. Your delivered files, protected installation identities and Jobs journal remain on disk. Reinstall as the same Windows operator to reuse them. If Windows requests a restart, restart before reinstalling.
 

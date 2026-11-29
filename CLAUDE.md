@@ -107,7 +107,7 @@ source after 1.0.1 (commit `41b045a`); see the [27 November verification](docs/v
 - No dependency on Tlamatini's Django database, Python imports, RAG/model loop, agent pool, or process reaper.
 - Install, update, uninstall, and application data are owned by Tlachihuani. Do not reuse Tlamatini's installer or database handling.
 - Stop/kill are different actions. A killed process must remain stopped for the current boot, and success must be observed through SCM and process exit. First-release SCM crash-restart actions are off.
-- The tray remains available to show a stopped or unavailable service. Exiting the tray does not stop the service. Closing the panel does neither.
+- The tray remains available to show a stopped or unavailable service. Exit Tray offers ending all Tlachihuani activity or hiding XT while preserving its background work. Closing the overview alone only hides that window. Explicit Start Services attempts all five components even when one fails; legacy opt-in settings must not skip one.
 
 ## Development conduct
 

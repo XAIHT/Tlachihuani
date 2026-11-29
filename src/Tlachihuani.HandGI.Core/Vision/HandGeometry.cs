@@ -4,7 +4,9 @@ namespace HandGI.Core.Vision;
 /// <summary>A rotated rectangle in image pixels. Rotation is clockwise in radians (image y points down).</summary>
 public readonly record struct RotatedRect(float Cx, float Cy, float Width, float Height, float Rotation)
 {
-    public bool IsEmpty => Width <= 0 || Height <= 0;
+    public bool IsEmpty => Width <= 0 || Height <= 0 ||
+        !float.IsFinite(Cx) || !float.IsFinite(Cy) || !float.IsFinite(Width) ||
+        !float.IsFinite(Height) || !float.IsFinite(Rotation);
 
     /// <summary>The four corners (clockwise from top-left in the rectangle's own frame).</summary>
     public (float X, float Y)[] Corners()

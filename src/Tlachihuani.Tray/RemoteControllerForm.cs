@@ -19,7 +19,6 @@ internal sealed class RemoteControllerForm : StudioForm
     private readonly CheckedListBox scopes = new() { Height = 150, Width = 560, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle };
     private readonly ListBox pending = new() { Width = 580, Height = 100 }, devices = new() { Width = 580, Height = 120 };
     private readonly NumericUpDown port = new() { Minimum = 1024, Maximum = 65535, Value = 12481, Width = 120 };
-    private readonly CheckBox include = new() { Text = "Include Remote-Controller in Start Services", AutoSize = true };
     private readonly TextBox activity = new() { Multiline = true, ReadOnly = true, Width = 580, Height = 280, ScrollBars = ScrollBars.Vertical };
     private bool busy, polling;
     private string observed = "unknown";
@@ -68,7 +67,8 @@ internal sealed class RemoteControllerForm : StudioForm
 
         var network = Page(tabs, "Network");
         network.Controls.Add(TextLine("Connection profile: this computer only\nProtected connections from other devices are not available in this version."));
-        network.Controls.Add(TextLine("Loopback HTTP port")); network.Controls.Add(port); network.Controls.Add(include);
+        network.Controls.Add(TextLine("Loopback HTTP port")); network.Controls.Add(port);
+        network.Controls.Add(TextLine("Start Services always includes Remote-Controller.\nOpening XT at sign-in does not start services."));
         save = Command("Save settings…", () => _ = Mutate(SaveConfiguration)); network.Controls.Add(save);
         network.Controls.Add(TextLine("Listener changes take effect after an explicit restart.\nNo firewall or router changes are made by this panel. Torrenter's port 12064 is reserved."));
 
@@ -76,7 +76,7 @@ internal sealed class RemoteControllerForm : StudioForm
         BodyArea.Controls.Add(tabs);
         var close = Command("Close", Close); CancelButton = close;
         Commands.Controls.AddRange([close, Command("Refresh", () => _ = RefreshAsync())]);
-        foreach (var control in new Control[] { accounts, scopes, pending, devices, port, include, activity })
+        foreach (var control in new Control[] { accounts, scopes, pending, devices, port, activity })
         { control.BackColor = Studio.Pane; control.ForeColor = Studio.Text; control.Font = Studio.Regular; }
         pending.SelectedIndexChanged += (_, _) => UpdateActions(); devices.SelectedIndexChanged += (_, _) => UpdateActions(); accounts.SelectedIndexChanged += (_, _) => UpdateActions();
         timer.Tick += async (_, _) => await RefreshAsync();
@@ -134,7 +134,7 @@ internal sealed class RemoteControllerForm : StudioForm
                 if (!configLoaded)
                 {
                     var config = (await Call(new() { ["op"] = "configuration" })).Deserialize<RcConfiguration>(RcProtocol.Json)!;
-                    port.Value = config.Port; include.Checked = config.IncludeInStartServices; configLoaded = true;
+                    port.Value = config.Port; configLoaded = true;
                 }
                 Fill(accounts, (await Call(new() { ["op"] = "accounts" }))["accounts"]!.AsArray(), AccountLabel);
                 Fill(pending, (await Call(new() { ["op"] = "pending-enrollments" }))["enrollments"]!.AsArray(), x => (string?)x["name"] ?? "Device");
@@ -258,9 +258,9 @@ internal sealed class RemoteControllerForm : StudioForm
     }
     private async Task SaveConfiguration()
     {
-        var config = new RcConfiguration { Port = (int)port.Value, PublicOrigin = $"http://127.0.0.1:{port.Value}", IncludeInStartServices = include.Checked };
+        var config = new RcConfiguration { Port = (int)port.Value, PublicOrigin = $"http://127.0.0.1:{port.Value}", IncludeInStartServices = true };
         config.Validate();
-        if (!ServiceDialogs.Confirm(this, "Save RC settings?", $"Loopback port {config.Port}. Include in Start Services: {config.IncludeInStartServices}.\nChanges apply after you restart Remote-Controller.", "Save settings")) return;
+        if (!ServiceDialogs.Confirm(this, "Save RC settings?", $"Loopback port {config.Port}.\nChanges apply after you restart Remote-Controller.", "Save settings")) return;
         await Call(new() { ["op"] = "configure", ["configuration"] = JsonSerializer.SerializeToNode(config, RcProtocol.Json) }); Record("Settings saved. Explicit restart required.");
     }
     private void Record(string message) { activity.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + message + Environment.NewLine); }

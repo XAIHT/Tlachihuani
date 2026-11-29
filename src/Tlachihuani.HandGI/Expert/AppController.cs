@@ -37,6 +37,7 @@ internal sealed class AppController
     public IReadOnlyList<CameraInfo> Cameras { get; private set; } = Array.Empty<CameraInfo>();
     public string? ModelProblem { get; private set; }
     public string PreviewDecision { get; private set; } = "";
+    public bool IsClosed { get; private set; }
 
     public event Action? ProfileChanged;
 
@@ -57,13 +58,17 @@ internal sealed class AppController
         foreach (var gpu in Gpus) Log.Info($"GPU [{gpu.DxgiIndex}] {gpu.Summary}: {gpu.CheckSupport().Reason}");
     }
 
-    public async Task RefreshCamerasAsync()
+    public async Task RefreshCamerasAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
         try
         {
-            Cameras = await CameraCatalog.ListAsync();
+            var cameras = await CameraCatalog.ListAsync().WaitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsClosed, this);
+            Cameras = cameras;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
         {
             Log.Error("Camera enumeration failed", ex);
             Cameras = Array.Empty<CameraInfo>();
@@ -99,6 +104,7 @@ internal sealed class AppController
 
     public bool EnsureEngine()
     {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
         if (Engine is not null) return true;
         try
         {
@@ -124,8 +130,10 @@ internal sealed class AppController
         ?? Cameras.FirstOrDefault(c => c.Kind == CameraKind.Color)
         ?? Cameras.FirstOrDefault();
 
-    public async Task StartAsync(CameraInfo camera, CameraFormat? format)
+    public async Task StartAsync(CameraInfo camera, CameraFormat? format, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(IsClosed, this);
         if (!EnsureEngine()) throw new InvalidOperationException(ModelProblem);
         var (adapter, name, note) = ResolveAdapter();
         if (adapter == NoAdapter) throw new InvalidOperationException(note);
@@ -152,7 +160,9 @@ internal sealed class AppController
             PreviewMaxWidth = width,
             Mirror = Settings.Mirror,
             Scheduling = Settings.Scheduling,
-        });
+        }, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(IsClosed, this);
     }
 
     public Task StopAsync() => Engine?.StopAsync() ?? Task.CompletedTask;
@@ -172,9 +182,13 @@ internal sealed class AppController
     }
 
     public string SaveProfile(string? path = null)
+        => SaveProfile(Profile, path);
+
+    internal string SaveProfile(GestureProfile profile, string? path = null)
     {
-        path ??= Profile.FilePath ?? Path.Combine(AppPaths.ProfilesDir, GestureProfile.SafeFileName(Profile.Name) + ".handgi.json");
-        Profile.Save(path);
+        ObjectDisposedException.ThrowIf(IsClosed, this);
+        path ??= profile.FilePath ?? Path.Combine(AppPaths.ProfilesDir, GestureProfile.SafeFileName(profile.Name) + ".handgi.json");
+        profile.Save(path);
         Settings.LastProfile = path;
         Settings.Save(Log);
         Log.Info($"Profile saved: {path}");
@@ -204,6 +218,8 @@ internal sealed class AppController
 
     public void Shutdown()
     {
+        if (IsClosed) return;
+        IsClosed = true;
         try
         {
             // The message loop is gone: stop on the thread pool so no continuation waits for it.

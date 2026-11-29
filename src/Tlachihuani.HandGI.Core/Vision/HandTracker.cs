@@ -48,6 +48,11 @@ public sealed class HandObservation
         PalmMs = 0;
         HandMs = 0;
         GpuRuns = 0;
+        Array.Clear(Landmarks);
+        Array.Clear(GestureInput);
+        Array.Clear(Embedding);
+        Array.Clear(Ready);
+        Array.Clear(Own);
     }
 }
 
@@ -180,15 +185,21 @@ public sealed class HandTracker : IDisposable
         if (!_tracking && !Detect(frame, observation)) return;
 
         RunHand(frame, observation);
-        if (observation.Presence < _options.PresenceThreshold)
+        if (!AcceptPresence(observation.Presence, _options.PresenceThreshold))
         {
             if (!_tracking) return; // a fresh detection that did not hold up
             _tracking = false;      // lost: re-detect on this same frame
             if (!Detect(frame, observation)) return;
             RunHand(frame, observation);
-            if (observation.Presence < _options.PresenceThreshold) return;
+            if (!AcceptPresence(observation.Presence, _options.PresenceThreshold)) return;
         }
 
+        if (!Finite(_landmarks.B) || !Finite(_gestureInput.B) || !Finite(_embedding.B)
+            || !Finite(_ready.B) || !Finite(_probs.B) || !float.IsFinite(observation.Handedness))
+        {
+            _tracking = false;
+            return;
+        }
         observation.HasHand = true;
         Array.Copy(_landmarks.B, observation.Landmarks, observation.Landmarks.Length);
         Array.Copy(_gestureInput.B, observation.GestureInput, observation.GestureInput.Length);
@@ -206,6 +217,16 @@ public sealed class HandTracker : IDisposable
         {
             _tracking = false;
         }
+    }
+
+    internal static bool AcceptPresence(float presence, float threshold) =>
+        float.IsFinite(presence) && float.IsFinite(threshold) && threshold >= 0 && threshold <= 1f
+        && presence >= 0 && presence >= threshold && presence <= 1f;
+
+    internal static bool Finite(ReadOnlySpan<float> values)
+    {
+        foreach (float value in values) if (!float.IsFinite(value)) return false;
+        return true;
     }
 
     private bool Detect(OrtValue frame, HandObservation observation)

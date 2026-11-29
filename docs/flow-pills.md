@@ -25,7 +25,9 @@ need your desktop, your profile and your models. There is one window per Windows
 second launch hands its files to the open window and brings it forward. **Opening a file
 never runs it.**
 
-It is a process of its own: exiting XT's tray does not stop your flows.
+It is a process of its own: **Exit Tray… → Hide XT and keep running** preserves your flows.
+**End everything and exit** ends Flow Pills and its owned runs. **Start Services** opens
+Flow Pills when it is not running; opening it does not execute any flow.
 
 While the window is open it records its process and how many flows run or wait in it, so
 XT's **Services… → Runtime → Flow Pills** section can show it. That section's **Stop** asks

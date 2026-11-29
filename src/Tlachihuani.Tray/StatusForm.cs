@@ -81,6 +81,12 @@ internal sealed class StatusForm : StudioForm
         restart.Enabled = !busy && result.Capabilities?.Restart == true && service?.ScmState == "running";
     }
 
+    internal void SetEnding(bool ending)
+    {
+        HeaderCommands.Enabled = Commands.Enabled = !ending;
+        if (ending) FooterNote.Text = "Ending all Tlachihuani activity. Waiting for service recovery checks…";
+    }
+
     internal static string Pretty(string value) => value switch
     {
         "not_installed" => "Not installed", "stopped" => "Stopped", "start_pending" => "Starting…", "running" => "Running",

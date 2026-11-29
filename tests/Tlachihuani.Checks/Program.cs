@@ -8,6 +8,8 @@ using Tlachihuani.Core;
 using Tlachihuani.Windows;
 
 if (args is ["--flow-pills-sleeper"]) return FlowPillsChecks.Sleeper();
+if (args is ["--tray-start-checks"]) { await TrayLifecycleChecks.StartAll(); return 0; }
+if (args is ["--tray-exit-checks", var exitDirectory, var exitMode]) return TrayLifecycleChecks.Visual(exitDirectory, exitMode);
 if (args is ["-I", "-B", var compilerScript] && Path.GetFileName(compilerScript) == "flowpills_compile.py") return CompilerLifetimeChecks.Compiler();
 if (args is ["--compiler-descendant", var compilerMarker]) return CompilerLifetimeChecks.Descendant(compilerMarker);
 if (args is ["--compiler-parent", var compilerFolder]) return CompilerLifetimeChecks.Parent(compilerFolder);
@@ -37,11 +39,12 @@ Request RequestFor(string operation) => new(1, 0, Guid.NewGuid(), operation);
 
 try
 {
+    await Check("Start Services attempts every component and aggregates failures", TrayLifecycleChecks.StartAll);
     await Check("Worker reply ownership and genuine hung detection", () => WorkerChannelChecks.Run());
     await Check("Compiler cancellation, output and parent-exit containment", () => CompilerLifetimeChecks.Run(Path.Combine(AppContext.BaseDirectory, "compiler-lifetime-checks")));
     await Check("Website command relay: real envelopes, lease snapshots and bounded transport", XaihtCommandChecks.Run);
     await Check("Flow Pills: Tlamatini's flow rules, independent log tails, owned agent processes and machine limits", FlowPillsChecks.Run);
-    await Check("XT exit label follows service state and keeps the exit action", () =>
+    await Check("XT offers exit choices and retains all-component start/stop actions", () =>
     {
         int exits = 0, remoteOpens = 0, flowPillsOpens = 0, serviceActions = 0;
         using var menu = new Tlachihuani.Tray.TrayMenu(() => { }, () => remoteOpens++, () => flowPillsOpens++, _ => { serviceActions++; return Task.CompletedTask; }, () => exits++);
@@ -52,16 +55,19 @@ try
         flowPills.PerformClick();
         Require(flowPillsOpens == 1 && serviceActions == 0, "Opening Flow Pills must not start any service");
         var exit = menu.Items[menu.Items.Count - 1];
-        const string warning = "Exit tray (service keeps running)";
+        const string warning = "Exit Tray…";
         Require(exit.Text == warning, "Unobserved services must retain the warning");
         foreach (var (ready, stopped, busy, label) in new[]
         {
-            (false, true, false, "Exit tray"), (false, true, true, warning),
-            (false, false, false, warning), (true, false, false, warning), (false, true, false, "Exit tray")
+            (false, true, false, warning), (false, true, true, warning),
+            (false, false, false, warning), (true, false, false, warning), (false, true, false, warning)
         })
         {
             menu.UpdateActions(null, ready, stopped, busy);
             Require(exit.Text == label, $"Unexpected exit label: {exit.Text}");
+            foreach (string caption in new[] { "Start Services", "Stop Services" })
+                Require(menu.Items.Cast<System.Windows.Forms.ToolStripItem>().Single(item => item.Text == caption).Enabled == !busy,
+                    "All-component actions must remain available when SCM-only readiness changes.");
         }
         exit.PerformClick();
         Require(exits == 1, "Exit command lost its handler");

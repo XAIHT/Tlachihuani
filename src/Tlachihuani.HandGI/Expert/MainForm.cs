@@ -42,7 +42,7 @@ internal sealed class MainForm : Form
     private int _tick;
     private volatile string _lastLog = "";
 
-    public MainForm(AppController app, Action toggleArmed)
+    public MainForm(AppController app, Action toggleArmed, IHandGIHost? host = null)
     {
         _app = app;
         _toggleArmed = toggleArmed;
@@ -58,7 +58,7 @@ internal sealed class MainForm : Form
         MinimumSize = new Size(1080, 700);
 
         _armButton = Ui.Button("SAFE · dry run", (_, _) => _toggleArmed());
-        _setup = new SetupStage(app);
+        _setup = new SetupStage(app, host);
         _trainer = new TrainerStage(app, _preview);
         _tester = new TesterStage(app, toggleArmed);
         BuildLayout();
@@ -179,10 +179,25 @@ internal sealed class MainForm : Form
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        try { await InitializeAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (IsDisposed || Disposing || _app.IsClosed) return;
+            _app.Log.Error("Expert view could not initialize", ex);
+            _preview.Placeholder = ex.Message;
+            _preview.Invalidate();
+        }
+    }
+
+    private async Task InitializeAsync()
+    {
         ShowStage(_setup);
         _app.RefreshGpus();
         await _app.RefreshCamerasAsync();
+        if (IsDisposed || Disposing || _app.IsClosed) return;
         await _setup.ReloadDevicesAsync();
+        if (IsDisposed || Disposing || _app.IsClosed) return;
         _timer.Start();
         SlowTick();
         // The service usually has the camera on already: show its state and do not restart it.

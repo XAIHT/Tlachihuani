@@ -38,7 +38,7 @@ flowchart LR
     ELEV -->|"verified own-process termination"| SVC
 ```
 
-The service continues when no browser is open, Tlamatini is closed, the tray exits, or the user logs off. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
+The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
 
 ## Implemented planes · 1.0.1 and the current source
 

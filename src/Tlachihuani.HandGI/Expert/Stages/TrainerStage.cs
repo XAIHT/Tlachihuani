@@ -46,6 +46,7 @@ internal sealed class TrainerStage : StageBase
     private readonly List<Control> _lockWhileBusy = new();
     private bool _updating;
     private bool _busy;
+    private readonly CancellationTokenSource _lifetime = new();
 
     public TrainerStage(AppController app, PreviewView preview)
         : base(app, "Trainer", "Google's 7 ready-made gestures work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning runs on the GPU in a few seconds.")
@@ -529,8 +530,10 @@ internal sealed class TrainerStage : StageBase
     private async Task RecordAsync()
     {
         var engine = App.Engine;
-        if (_busy || SelectedIndex is not int index) return;
-        int label = App.Profile.MineOrdinal(index);
+        if (_busy || IsDisposed || SelectedIndex is not int index) return;
+        var expected = new SignLearning.Snapshot(App.Profile);
+        var profile = expected.Copy();
+        int label = profile.MineOrdinal(index);
         if (label < 0)
         {
             Fail("Google's gestures need no recording. Select one of your own gestures (★), or press \"Replace with my own\".");
@@ -541,7 +544,14 @@ internal sealed class TrainerStage : StageBase
             Fail("Start the camera in Setup first.");
             return;
         }
-        string name = App.Profile.Classes[index].Name;
+        if (engine.IsRecording)
+        {
+            Fail("Another window is recording a sign. Finish that recording first.");
+            return;
+        }
+        string name = profile.Classes[index].Name;
+        bool recording = false;
+        var token = _lifetime.Token;
         SetBusy(true);
         try
         {
@@ -550,37 +560,58 @@ internal sealed class TrainerStage : StageBase
             {
                 _preview.Countdown = $"{name}  ·  {n}";
                 _preview.Invalidate();
-                await Task.Delay(800);
+                await Task.Delay(800, token);
             }
             double seconds = (double)_seconds.Value;
+            if (engine.IsRecording) throw new InvalidOperationException("Another window is recording a sign. Finish that recording first.");
             engine.BeginRecording(label);
+            recording = true;
             var sw = Stopwatch.StartNew();
             while (sw.Elapsed.TotalSeconds < seconds)
             {
                 _recordProgress.Value = (int)Math.Clamp(sw.Elapsed.TotalSeconds / seconds * 1000, 0, 1000);
                 _preview.Countdown = $"Recording {name}  ·  {engine.RecordedCount}";
                 _preview.Invalidate();
-                await Task.Delay(50);
+                await Task.Delay(50, token);
             }
             var samples = engine.EndRecording();
-            foreach (var s in samples) App.Profile.Samples.Add(s, label);
+            recording = false;
+            token.ThrowIfCancellationRequested();
+            expected.EnsureCurrent(App);
+            foreach (var s in samples) profile.Samples.Add(s, label);
+            if (samples.Count > 0)
+            {
+                App.SaveProfile(profile);
+                App.SetProfile(profile);
+            }
             _recordProgress.Value = 1000;
             RefreshRow(index);
-            int total = App.Profile.Samples.CountOf(label);
+            int total = profile.Samples.CountOf(label);
             _recordNote.ForeColor = samples.Count == 0 ? Theme.Warn : Theme.Muted;
             _recordNote.Text = samples.Count == 0
                 ? "No hand was seen during the recording. Keep the whole hand inside the picture and try again."
                 : $"+{samples.Count} examples of '{name}' ({total} in total). " +
                   (total < MinSamplesPerGesture ? "Record a little more." : "Record your other gestures too, then press Learn.");
             App.Log.Info($"Recorded {samples.Count} examples of '{name}' ({total} in total).");
-            if (samples.Count > 0) AutoSave();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            App.Log.Info("Recording was cancelled when the Trainer closed.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            App.Log.Error("Recording failed", ex);
+            if (!IsDisposed) Fail($"The recording could not be kept: {ex.Message}");
         }
         finally
         {
-            if (engine.IsRecording) engine.EndRecording();
-            _preview.Countdown = null;
-            _preview.Invalidate();
-            SetBusy(false);
+            if (recording) engine.EndRecording();
+            if (!IsDisposed)
+            {
+                _preview.Countdown = null;
+                _preview.Invalidate();
+                SetBusy(false);
+            }
         }
     }
 
@@ -588,8 +619,10 @@ internal sealed class TrainerStage : StageBase
 
     private async Task TrainAsync()
     {
-        if (_busy) return;
-        var p = App.Profile;
+        if (_busy || IsDisposed) return;
+        var expected = new SignLearning.Snapshot(App.Profile);
+        var p = expected.Copy();
+        var token = _lifetime.Token;
         var mine = p.MineIndices;
         if (mine.Length == 0)
         {
@@ -627,6 +660,7 @@ internal sealed class TrainerStage : StageBase
         _trainNote.Text = $"Learning on {deviceName}...";
         var progress = new Progress<TrainingProgress>(t =>
         {
+            if (IsDisposed || token.IsCancellationRequested) return;
             _trainProgress.Value = (int)Math.Clamp(t.Step * 1000.0 / t.Steps, 0, 1000);
             _chart.Add(t.Step, t.Loss, t.BatchAccuracy);
         });
@@ -636,23 +670,9 @@ internal sealed class TrainerStage : StageBase
             int mineCount = mine.Length;
             var options = new TrainingOptions { Steps = steps };
             bool fallback = App.Settings.AllowCpuFallback;
-            var result = await Task.Run(() => GpuTrainer.Train(samples, mineCount, model, options, adapter, fallback, progress));
-
-            p.Weights = result.Weights;
-            p.Training = new TrainingSummary
-            {
-                TrainedUtc = DateTime.UtcNow,
-                Device = deviceName,
-                Samples = result.Samples,
-                Negatives = result.Negatives,
-                Steps = result.Steps,
-                TotalMs = result.TotalMs,
-                TrainAccuracy = result.TrainAccuracy,
-                ValidationAccuracy = result.ValidationAccuracy,
-                Confusion = result.Confusion,
-            };
-            App.ProfileEdited();
-            string saved = App.SaveProfile();
+            var result = await Task.Run(() => GpuTrainer.Train(samples, mineCount, model, options, adapter, fallback, progress, token), token);
+            SignLearning.Publish(App, expected, p, result, deviceName, token);
+            string saved = p.FilePath!;
             _trainProgress.Value = 1000;
             bool good = result.ValidationAccuracy >= 0.9f;
             _trainNote.ForeColor = good ? Theme.Accent : Theme.Warn;
@@ -664,16 +684,26 @@ internal sealed class TrainerStage : StageBase
             _confusion.SetData(ConfusionNames(p), result.Confusion);
             App.Log.Info($"Learned '{p.Name}': {mineCount} gesture(s) of your own, held-out accuracy {result.ValidationAccuracy:P1}, {result.TotalMs:0} ms on {deviceName}.");
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            _trainNote.ForeColor = Theme.Danger;
-            _trainNote.Text = $"Learning failed: {ex.Message}";
+            App.Log.Info("Learning was cancelled when the Trainer closed.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!IsDisposed)
+            {
+                _trainNote.ForeColor = Theme.Danger;
+                _trainNote.Text = $"Learning failed: {ex.Message}";
+            }
             App.Log.Error("Learning failed", ex);
         }
         finally
         {
-            SetBusy(false);
-            RefreshAllRows();
+            if (!IsDisposed)
+            {
+                SetBusy(false);
+                RefreshAllRows();
+            }
         }
     }
 
@@ -730,4 +760,14 @@ internal sealed class TrainerStage : StageBase
     public override void OnProfileChanged() => LoadProfileIntoView();
 
     public override void OnShown() => LoadProfileIntoView();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !IsDisposed)
+        {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+        }
+        base.Dispose(disposing);
+    }
 }

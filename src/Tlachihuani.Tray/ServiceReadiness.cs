@@ -20,9 +20,7 @@ internal sealed record RemoteControllerState(string State, bool Ready = false, b
 internal sealed record ServiceSnapshot(ControlReply? Main, JobsState? Jobs, RemoteControllerState? RemoteController)
 {
     internal bool Ready => Main is { Ok: true, Service.ScmState: "running", Service.Health: "healthy" }
-        && Jobs?.ApiReady == true && RemoteController is not null
-        && (RemoteController.Ready || (!RemoteController.Included && RemoteController.Error is null
-            && RemoteController.State is "stopped" or "not_installed"));
+        && Jobs?.ApiReady == true && RemoteController?.Ready == true;
     internal bool Stopped => Main?.Service?.ScmState is "stopped" or "not_installed"
         && Jobs?.State is "stopped" or "not_installed"
         && RemoteController?.State is "stopped" or "not_installed";

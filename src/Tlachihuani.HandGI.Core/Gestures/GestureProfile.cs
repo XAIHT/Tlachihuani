@@ -96,16 +96,19 @@ public sealed class ClassifierWeights
     public bool HandsChecked { get; set; }
 
     /// <summary>Your gesture number <paramref name="mine"/> (0, 1, 2…) is recognised with both hands.</summary>
-    public bool BothHands(int mine) => mine >= 0 && mine < MirrorFloors.Length && MirrorFloors[mine] > 0;
+    public bool BothHands(int mine) => MirrorFloors is not null && mine >= 0 && mine < MirrorFloors.Length && float.IsFinite(MirrorFloors[mine]) && MirrorFloors[mine] > 0;
 
     public bool IsValid() =>
         ClassCount >= 2 && ClassCount <= K &&
-        Mean.Length == E && InvStd.Length == E &&
-        W1.Length == E * HandGraphs.Hidden1 && B1.Length == HandGraphs.Hidden1 &&
-        W2.Length == HandGraphs.Hidden1 * HandGraphs.Hidden2 && B2.Length == HandGraphs.Hidden2 &&
-        W3.Length == HandGraphs.Hidden2 * K && B3.Length == K &&
-        Centroids.Length == HandGraphs.MaxOwnGestures * E && Floors.Length == HandGraphs.MaxOwnGestures &&
-        MirrorCentroids.Length == HandGraphs.MaxOwnGestures * E && MirrorFloors.Length == HandGraphs.MaxOwnGestures;
+        ValidArray(Mean, E) && ValidArray(InvStd, E) &&
+        ValidArray(W1, E * HandGraphs.Hidden1) && ValidArray(B1, HandGraphs.Hidden1) &&
+        ValidArray(W2, HandGraphs.Hidden1 * HandGraphs.Hidden2) && ValidArray(B2, HandGraphs.Hidden2) &&
+        ValidArray(W3, HandGraphs.Hidden2 * K) && ValidArray(B3, K) &&
+        ValidArray(Centroids, HandGraphs.MaxOwnGestures * E) && ValidArray(Floors, HandGraphs.MaxOwnGestures) &&
+        ValidArray(MirrorCentroids, HandGraphs.MaxOwnGestures * E) && ValidArray(MirrorFloors, HandGraphs.MaxOwnGestures);
+
+    private static bool ValidArray(float[]? values, int length) =>
+        values is not null && values.Length == length && values.All(float.IsFinite);
 }
 
 /// <summary>Timing and threshold rules that turn per-frame probabilities into deliberate actions.</summary>
@@ -127,6 +130,14 @@ public sealed class DecisionSettings
     /// <summary>Volume change per full frame height of hand movement in lever mode.</summary>
     public float LeverGain { get; set; } = 1.6f;
     public float MaxVolume { get; set; } = 1.0f;
+
+    public bool IsValid() =>
+        Unit(Smoothing) && Smoothing > 0 && Unit(EnterThreshold) && EnterThreshold > 0 &&
+        Unit(ExitThreshold) && ExitThreshold < EnterThreshold && EnterFrames > 0 &&
+        RepeatMs > 0 && AccelerateAfterMs >= 0 && CooldownMs >= 0 &&
+        Unit(Step) && Unit(AcceleratedStep) && float.IsFinite(LeverGain) && LeverGain >= 0 && Unit(MaxVolume);
+
+    private static bool Unit(float value) => float.IsFinite(value) && value >= 0 && value <= 1;
 
     public DecisionSettings Clone() => (DecisionSettings)MemberwiseClone();
 }
@@ -156,11 +167,21 @@ public sealed class SampleSet
         }
         set
         {
+            // Validate the complete payload before replacing existing examples. A partial row must
+            // not silently shift sample/label correspondence when this profile is learned later.
+            byte[] bytes;
+            try { bytes = string.IsNullOrEmpty(value) ? Array.Empty<byte>() : Convert.FromBase64String(value); }
+            catch (FormatException ex) { throw new InvalidDataException("Recorded gesture samples are not valid Base64.", ex); }
+            if (bytes.Length % (Dimension * sizeof(float)) != 0)
+                throw new InvalidDataException($"Recorded gesture samples must contain complete rows of {Dimension} float32 values.");
+            var floats = MemoryMarshal.Cast<byte, float>(bytes);
+            foreach (float number in floats)
+                if (!float.IsFinite(number)) throw new InvalidDataException("Recorded gesture samples contain nonfinite coordinates.");
+            var rows = new List<float[]>();
+            for (int i = 0; i < floats.Length; i += Dimension)
+                rows.Add(floats.Slice(i, Dimension).ToArray());
             Features.Clear();
-            if (string.IsNullOrEmpty(value)) return;
-            var floats = MemoryMarshal.Cast<byte, float>(Convert.FromBase64String(value));
-            for (int i = 0; i + Dimension <= floats.Length; i += Dimension)
-                Features.Add(floats.Slice(i, Dimension).ToArray());
+            Features.AddRange(rows);
         }
     }
 
@@ -168,15 +189,30 @@ public sealed class SampleSet
 
     public void Add(float[] features, int label)
     {
+        ArgumentNullException.ThrowIfNull(features);
         if (features.Length != Dimension) throw new ArgumentException($"A sample has {Dimension} values, not {features.Length}.", nameof(features));
+        if (features.Any(value => !float.IsFinite(value))) throw new ArgumentException("A sample must contain finite coordinates.", nameof(features));
+        if (label < 0 || label >= HandGraphs.MaxOwnGestures) throw new ArgumentOutOfRangeException(nameof(label));
         Features.Add((float[])features.Clone());
         Labels.Add(label);
     }
 
     public int CountOf(int label) => Labels.Count(l => l == label);
 
+    /// <summary>Reject corrupt or mismatched examples before deletion, persistence or GPU training.</summary>
+    public void Validate(int mineCount = HandGraphs.MaxOwnGestures)
+    {
+        if (Labels is null || Labels.Count != Features.Count)
+            throw new InvalidDataException("Recorded gesture samples and labels have different counts.");
+        if (Labels.Any(label => label < 0 || label >= mineCount))
+            throw new InvalidDataException("A recorded gesture sample references a missing gesture.");
+        if (Features.Any(row => row is null || row.Length != Dimension || row.Any(value => !float.IsFinite(value))))
+            throw new InvalidDataException("Recorded gesture samples have invalid dimensions or nonfinite coordinates.");
+    }
+
     public void RemoveClass(int label, bool shiftHigherLabels)
     {
+        Validate();
         for (int i = Labels.Count - 1; i >= 0; i--)
         {
             if (Labels[i] == label)
@@ -287,9 +323,10 @@ public sealed class GestureProfile
     {
         var ready = Classes[readyIndex];
         if (!ready.IsReadyMade) throw new InvalidOperationException("Only a ready-made gesture can be replaced.");
-        ready.Enabled = false;
-        return AddMine($"My {ready.Name.ToLowerInvariant()}", ready.Action, ready.ReadyMadeId,
+        int added = AddMine($"My {ready.Name.ToLowerInvariant()}", ready.Action, ready.ReadyMadeId,
             $"Your own way of doing \"{ready.Name}\" ({ActionText(ready.Action)}). Show it steadily while HandGI records.");
+        ready.Enabled = false;
+        return added;
     }
 
     /// <summary>Removes one of your gestures with its examples; a ready-made gesture it replaced comes back.</summary>
@@ -336,6 +373,7 @@ public sealed class GestureProfile
 
     public void Save(string path)
     {
+        ValidateContents();
         Version = CurrentVersion;
         ModifiedUtc = DateTime.UtcNow;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -350,13 +388,28 @@ public sealed class GestureProfile
         string json = File.ReadAllText(path);
         var root = JsonNode.Parse(json) ?? throw new InvalidDataException("Empty profile file.");
         int version = root["Version"]?.GetValue<int>() ?? 1;
+        if (version < 1 || version > CurrentVersion)
+            throw new InvalidDataException($"Gesture profile version {version} is unsupported; this application supports versions 1 through {CurrentVersion}.");
         var profile = version < 2
             ? MigrateFromVersion1(root)
             : JsonSerializer.Deserialize<GestureProfile>(json, JsonOptions) ?? throw new InvalidDataException("Empty profile file.");
         profile.FilePath = path;
+        profile.ValidateContents();
         if (profile.Weights is not null && !profile.Weights.IsValid()) profile.Weights = null;
         profile.EnsureReadyMade();
         return profile;
+    }
+
+    private void ValidateContents()
+    {
+        if (Classes is null || Classes.Any(c => c is null || !Enum.IsDefined(c.Source) || !Enum.IsDefined(c.Action)))
+            throw new InvalidDataException("Gesture profile contains missing or invalid gesture definitions.");
+        if (MineCount > HandGraphs.MaxOwnGestures)
+            throw new InvalidDataException($"Gesture profile has more than {HandGraphs.MaxOwnGestures} custom gestures.");
+        if (Samples is null) throw new InvalidDataException("Gesture profile has no recorded-sample section.");
+        Samples.Validate(MineCount);
+        if (Decision is null || !Decision.IsValid())
+            throw new InvalidDataException("Gesture profile contains invalid action thresholds, timing or volume limits.");
     }
 
     /// <summary>Every ready-made gesture appears exactly once, first and in the standard order.</summary>

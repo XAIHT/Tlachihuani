@@ -28,14 +28,14 @@ Use Windows 11 x64. Extract the matching `Tlachihuani-1.0.1-windows-x64.zip` wit
 Before Review, choose **Show XT at Windows sign-in (all users of this PC)** or leave it unchecked. Review displays that choice. After **Installation complete**, the original unelevated wizard opens the gray tray icon once; all installed services remain stopped. **Start menu and Desktop shortcuts** always reopen XT. If the entire wizard was launched as administrator, use either shortcut from your normal Desktop session. Choose **Start Services** in XT when needed.
 
 The current packaging source adds `RCServer` and the independent **Remote-Controller**
-service, alongside the original service and Jobs. It is Manual/stopped and excluded
-from Start Services until explicitly selected in its Network settings. Stop Services
-includes it. See [its implementation boundary](../../docs/remote-controller.md);
+service, alongside the original service and Jobs. It is Manual/stopped. The user's explicit
+Start Services attempts all components, including RC; Stop Services includes it too.
+See [its implementation boundary](../../docs/remote-controller.md);
 the source change does not certify an already distributed or installed package.
 
 The package also carries **HandGI** (`HandGI/`, with its three models). It is a
-per-user program, not a Windows service: it joins Start Services only when its
-Camera settings say so, and Stop Services ends it. Installing or repairing stops
+per-user program, not a Windows service: Start Services always attempts it, preserving
+camera and pause choices, and Stop Services ends it. Installing or repairing stops
 with a message while an installed HandGI is running. See [HandGI](../../docs/handgi.md).
 
 The optional per-machine Startup shortcut displays only XT at sign-in. With the option unchecked, no login shortcut is installed. The services use Manual startup under separate virtual accounts and stay stopped after reboot. Signing out/in does not stop services already started by the operator. Windows enforces service permissions separately.

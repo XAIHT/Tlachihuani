@@ -117,6 +117,7 @@ public sealed class CameraCapture : IAsyncDisposable
     private long _withoutBitmap;
     private long _skippedBusy;
     private long _lastErrorLog;
+    private string? _failureMessage;
     private Windows.Media.Devices.ExposurePriorityVideoControl? _restoreExposurePriority;
 
     public event RawFrameHandler? FrameArrived;
@@ -130,90 +131,111 @@ public sealed class CameraCapture : IAsyncDisposable
     public CameraFormat? ActiveFormat { get; private set; }
     public long FramesArrived => Interlocked.Read(ref _arrived);
     public long FramesWithoutBitmap => Interlocked.Read(ref _withoutBitmap);
+    internal string? FailureMessage => Volatile.Read(ref _failureMessage);
     /// <summary>Frames Windows announced while the previous one was still being copied (dropped, newest wins).</summary>
     public long FramesSkippedBusy => Interlocked.Read(ref _skippedBusy);
 
-    public static async Task<CameraCapture> OpenAsync(CameraInfo camera, CameraFormat? format, bool shared, ILog log)
+    public static async Task<CameraCapture> OpenAsync(CameraInfo camera, CameraFormat? format, bool shared, ILog log, CancellationToken token = default)
     {
-        var group = await MediaFrameSourceGroup.FromIdAsync(camera.GroupId)
+        token.ThrowIfCancellationRequested();
+        var group = await MediaFrameSourceGroup.FromIdAsync(camera.GroupId).AsTask(token).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The selected camera is no longer connected.");
+        token.ThrowIfCancellationRequested();
 
         var result = new CameraCapture(log);
-        var capture = new MediaCapture();
         try
         {
-            await capture.InitializeAsync(Settings(group, shared));
+            var capture = new MediaCapture();
+            result._capture = capture;
+            try
+            {
+                await capture.InitializeAsync(Settings(group, shared)).AsTask(token).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException(
+                    "Windows blocked camera access. Open Settings → Privacy & security → Camera and allow camera access for desktop apps.");
+            }
+            catch (Exception ex) when (!shared && !token.IsCancellationRequested && ex is not OperationCanceledException)
+            {
+                log.Warn($"Exclusive camera access failed ({ex.Message}); retrying in shared read-only mode.");
+                capture.Dispose();
+                capture = new MediaCapture();
+                result._capture = capture;
+                await capture.InitializeAsync(Settings(group, shared: true)).AsTask(token).ConfigureAwait(false);
+                shared = true;
+            }
+            token.ThrowIfCancellationRequested();
+
+            if (!capture.FrameSources.TryGetValue(camera.SourceId, out var source))
+            {
+                throw new InvalidOperationException("The selected camera stream is not available.");
+            }
+
+            if (!shared && format is not null)
+            {
+                var match = source.SupportedFormats.FirstOrDefault(f =>
+                    f.VideoFormat is not null &&
+                    CameraCatalog.Normalize(f.Subtype) == format.Subtype &&
+                    f.VideoFormat.Width == format.Width &&
+                    f.VideoFormat.Height == format.Height &&
+                    (f.FrameRate?.Numerator ?? 0) == format.FpsNumerator &&
+                    (f.FrameRate?.Denominator ?? 1) == format.FpsDenominator);
+                if (match is not null) await source.SetFormatAsync(match).AsTask(token).ConfigureAwait(false);
+                else log.Warn($"Format {format} not offered any more; using the camera's current format.");
+            }
+            token.ThrowIfCancellationRequested();
+            if (!shared) result.KeepFullFrameRate(source);
+
+            var current = source.CurrentFormat;
+            var active = new CameraFormat(
+                CameraCatalog.Normalize(current.Subtype),
+                current.VideoFormat?.Width ?? 0,
+                current.VideoFormat?.Height ?? 0,
+                current.FrameRate?.Numerator ?? 0,
+                current.FrameRate?.Denominator ?? 1);
+            bool decode = !active.Uncompressed;
+
+            var reader = decode
+                ? await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Nv12).AsTask(token).ConfigureAwait(false)
+                : await capture.CreateFrameReaderAsync(source).AsTask(token).ConfigureAwait(false);
+            result._reader = reader;
+            token.ThrowIfCancellationRequested();
+            reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
+            reader.FrameArrived += result.OnFrameArrived;
+            capture.Failed += result.OnFailed;
+
+            var status = await reader.StartAsync().AsTask(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (status != MediaFrameReaderStartStatus.Success)
+            {
+                throw new InvalidOperationException($"The camera did not start ({status}).");
+            }
+
+            result.CpuDecode = decode;
+            result.Shared = shared;
+            result.ActiveFormat = active;
+            result.Description = $"{camera.DisplayName} · {active.Width}×{active.Height} @ {active.Fps:0.#} fps · {active.Subtype}"
+                                 + (decode ? " → NV12 (CPU decode)" : "")
+                                 + (shared ? " · shared" : "");
+            log.Info($"Camera started: {result.Description}");
+            return result;
         }
-        catch (UnauthorizedAccessException)
+        catch
         {
-            capture.Dispose();
-            throw new InvalidOperationException(
-                "Windows blocked camera access. Open Settings → Privacy & security → Camera and allow camera access for desktop apps.");
+            // Every failure stage owns its native resources, including failed Initialize,
+            // shared-mode retry, SetFormat, CreateFrameReader and StartAsync exceptions.
+            try { await result.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { log.Warn($"Camera initialization cleanup: {ex.Message}"); }
+            throw;
         }
-        catch (Exception ex) when (!shared)
-        {
-            log.Warn($"Exclusive camera access failed ({ex.Message}); retrying in shared read-only mode.");
-            capture.Dispose();
-            capture = new MediaCapture();
-            await capture.InitializeAsync(Settings(group, shared: true));
-            shared = true;
-        }
+    }
 
-        if (!capture.FrameSources.TryGetValue(camera.SourceId, out var source))
-        {
-            capture.Dispose();
-            throw new InvalidOperationException("The selected camera stream is not available.");
-        }
-
-        if (!shared && format is not null)
-        {
-            var match = source.SupportedFormats.FirstOrDefault(f =>
-                f.VideoFormat is not null &&
-                CameraCatalog.Normalize(f.Subtype) == format.Subtype &&
-                f.VideoFormat.Width == format.Width &&
-                f.VideoFormat.Height == format.Height &&
-                (f.FrameRate?.Numerator ?? 0) == format.FpsNumerator &&
-                (f.FrameRate?.Denominator ?? 1) == format.FpsDenominator);
-            if (match is not null) await source.SetFormatAsync(match);
-            else log.Warn($"Format {format} not offered any more; using the camera's current format.");
-        }
-        if (!shared) result.KeepFullFrameRate(source);
-
-        var current = source.CurrentFormat;
-        var active = new CameraFormat(
-            CameraCatalog.Normalize(current.Subtype),
-            current.VideoFormat?.Width ?? 0,
-            current.VideoFormat?.Height ?? 0,
-            current.FrameRate?.Numerator ?? 0,
-            current.FrameRate?.Denominator ?? 1);
-        bool decode = !active.Uncompressed;
-
-        var reader = decode
-            ? await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Nv12)
-            : await capture.CreateFrameReaderAsync(source);
-        reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
-        reader.FrameArrived += result.OnFrameArrived;
-        capture.Failed += (_, e) => result.Failed?.Invoke(e.Message);
-
-        var status = await reader.StartAsync();
-        if (status != MediaFrameReaderStartStatus.Success)
-        {
-            reader.Dispose();
-            result.RestoreExposurePriority();
-            capture.Dispose();
-            throw new InvalidOperationException($"The camera did not start ({status}).");
-        }
-
-        result._capture = capture;
-        result._reader = reader;
-        result.CpuDecode = decode;
-        result.Shared = shared;
-        result.ActiveFormat = active;
-        result.Description = $"{camera.DisplayName} · {active.Width}×{active.Height} @ {active.Fps:0.#} fps · {active.Subtype}"
-                             + (decode ? " → NV12 (CPU decode)" : "")
-                             + (shared ? " · shared" : "");
-        log.Info($"Camera started: {result.Description}");
-        return result;
+    private void OnFailed(MediaCapture sender, MediaCaptureFailedEventArgs args)
+    {
+        Volatile.Write(ref _failureMessage, args.Message);
+        try { Failed?.Invoke(args.Message); }
+        catch (Exception ex) { _log.Warn($"Camera failure handler: {ex.Message}"); }
     }
 
     private static MediaCaptureInitializationSettings Settings(MediaFrameSourceGroup group, bool shared) => new()
@@ -325,25 +347,30 @@ public sealed class CameraCapture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        var reader = _reader;
-        var capture = _capture;
-        _reader = null;
-        _capture = null;
-        if (reader is not null)
+        var reader = Interlocked.Exchange(ref _reader, null);
+        var capture = Interlocked.Exchange(ref _capture, null);
+        try
         {
-            try
+            if (capture is not null) capture.Failed -= OnFailed;
+            if (reader is not null)
             {
-                reader.FrameArrived -= OnFrameArrived;
-                await reader.StopAsync();
+                try
+                {
+                    reader.FrameArrived -= OnFrameArrived;
+                    await reader.StopAsync().AsTask().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // camera may already be gone or reader never started
+                }
+                reader.Dispose();
             }
-            catch
-            {
-                // camera may already be gone
-            }
-            reader.Dispose();
         }
-        RestoreExposurePriority();
-        capture?.Dispose();
+        finally
+        {
+            RestoreExposurePriority();
+            capture?.Dispose();
+        }
     }
 
     /// <summary>Gives the camera back the exposure-priority setting it had before HandGI opened it.</summary>

@@ -32,10 +32,11 @@ Run every command/test from a verified visible foreground console; use browser a
 | T01 | Actual XT tray icon at 100/150/200% DPI | Visible icon or Windows overflow; legible tooltip and keyboard menu |
 | T02 | Explorer restarts; tray launched twice | Icon re-registers; one instance per session |
 | T03 | Multiple Windows sessions | Session-specific tray status/consent; shared service state |
-| T04 | Exit tray / UAC denied / no interactive session | Service continues or operation cancels honestly; no invisible elevation |
+| T04 | Exit Tray: Cancel, Hide, End everything, exit during startup and a failed stop | Cancel changes nothing; Hide retains relay/broker and restores through either shortcut; End cancels and joins startup before stopping every component; failure leaves XT visible with its report |
+| T05 | Start Services with each component failing or blocked | Every independent component is attempted; all failures are named; legacy opt-in flags never skip RC or HandGI; opening Flow Pills runs no flow |
 | H01 | HandGI started twice in one session, and in two sessions | One HandGI per session; a second start that names a window opens it in the running HandGI; each session has its own pipe |
 | H02 | HandGI pipe opened by another user or a network client; spoofed pipe server; stale `service.json` | Refusal without crash or hang; no request reaches, and no reply is accepted from, another process |
-| H03 | Start Services with **Start with the other services** off and on; Stop Services; Runtime Stop | HandGI starts only when chosen; both stops end the recorded process; a recycled PID or another program is never touched |
+| H03 | Start Services with old inclusion flags off and on; Stop Services; Runtime Stop | HandGI is attempted in both cases; camera/pause choices remain; both stops end only the verified process; cancellation also ends a newly launched helper before it publishes its record |
 | H04 | No supported NVIDIA GPU; CPU compatibility mode | The GTX 1060 message, camera not started; CPU mode uses at most four threads and leaves a core for the window |
 | H05 | Camera on: hand control paused, on, and every HandGI window closed | Pictures stay on this computer, never saved or sent; paused hand control changes no volume; closing a window leaves the camera as it was |
 | H06 | HandGI windows at 100/150/200% DPI | No cut or covered text, reachable buttons; the volume display never takes the keyboard |

@@ -21,6 +21,8 @@ public sealed record ModelStatus(ModelFile Model, string? Path, bool Verified, s
 /// </summary>
 public static class ModelCatalog
 {
+    private static readonly SemaphoreSlim PublishGate = new(1, 1);
+    private const int MaxDownloadBytes = 16 * 1024 * 1024;
     public static readonly ModelFile Palm = new(
         "Palm detector · MediaPipe (OpenCV Zoo, 2023-02)",
         "palm_detection_mediapipe_2023feb.onnx",
@@ -99,33 +101,62 @@ public static class ModelCatalog
     public static async Task<string> DownloadAsync(ModelFile model, IProgress<(long Done, long Total)>? progress, CancellationToken cancellationToken)
     {
         string target = Path.Combine(AppPaths.UserModelsDir, model.FileName);
-        string partial = target + ".partial";
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HandGI/0.1");
+        return await DownloadAsync(model, target, http, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Transport seam for deterministic checks; no scratch files, network fallback or unbounded response buffers.</summary>
+    internal static async Task<string> DownloadAsync(ModelFile model, string target, HttpClient http,
+        IProgress<(long Done, long Total)>? progress, CancellationToken cancellationToken)
+    {
+        if (model.Bytes <= 0 || model.Bytes > MaxDownloadBytes)
+            throw new InvalidDataException("The pinned model size is outside the supported download limit.");
+        var bytes = new byte[(int)model.Bytes];
         using (var response = await http.GetAsync(model.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
-            long total = response.Content.Headers.ContentLength ?? model.Bytes;
+            if (response.Content.Headers.ContentLength is long length && length != model.Bytes)
+                throw new InvalidDataException($"The downloaded {model.FileName} has an unexpected Content-Length ({length}).");
             await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using var file = File.Create(partial);
-            var buffer = new byte[81920];
-            long done = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            int done = 0;
+            while (done < bytes.Length)
             {
-                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                int read = await source.ReadAsync(bytes.AsMemory(done, Math.Min(81920, bytes.Length - done)), cancellationToken).ConfigureAwait(false);
+                if (read == 0) throw new InvalidDataException($"The downloaded {model.FileName} ended before its pinned size.");
                 done += read;
-                progress?.Report((done, total));
+                progress?.Report((done, model.Bytes));
             }
+            if (await source.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false) != 0)
+                throw new InvalidDataException($"The downloaded {model.FileName} exceeds its pinned size.");
         }
 
-        var (ok, message) = Verify(model, await File.ReadAllBytesAsync(partial, cancellationToken).ConfigureAwait(false));
+        var (ok, message) = Verify(model, bytes);
         if (!ok)
-        {
-            File.Delete(partial);
             throw new InvalidDataException($"The downloaded {model.FileName} was rejected: {message}.");
+
+        await PublishGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(target) && Verify(model, File.ReadAllBytes(target)).Ok) return target;
+            // Publish only fully validated bytes. The tiny, bounded local write is deliberately
+            // non-cancellable, so cancellation never leaves half a model or a profile temp file.
+            bool opened = false;
+            try
+            {
+                using var file = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
+                opened = true;
+                file.Write(bytes);
+                file.Flush(flushToDisk: true);
+            }
+            catch
+            {
+                if (opened) File.Delete(target);
+                throw;
+            }
+            return target;
         }
-        File.Move(partial, target, overwrite: true);
-        return target;
+        finally { PublishGate.Release(); }
     }
 }

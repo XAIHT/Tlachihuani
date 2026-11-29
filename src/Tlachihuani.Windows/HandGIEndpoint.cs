@@ -77,7 +77,8 @@ public static partial class HandGIEndpoint
         return process is not null;
     }
 
-    // Start Services includes HandGI only when the user asked for it in HandGI's settings.
+    // Legacy preference retained for callers reading old settings. XT's explicit Start Services
+    // now includes HandGI unconditionally; this value no longer gates that command.
     public static bool StartsWithServices()
     {
         try
@@ -95,11 +96,18 @@ public static partial class HandGIEndpoint
     // is found by this app, never named by a caller.
     public static void Launch(params string[] arguments)
     {
+        using var owned = LaunchTracked(arguments);
+    }
+
+    public static ProcessIdentity LaunchTracked(params string[] arguments)
+    {
         string executable = FindExecutable() ?? throw new FileNotFoundException("HandGI is not installed next to Tlachihuani.", ExecutableName);
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(executable)! };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var launched = Process.Start(start) ?? throw new InvalidOperationException("Windows did not start HandGI.");
+        var owned = ProcessIdentity.Open(launched.Id, terminate: true);
         TraceLog.I($"HandGI started from {executable} as PID {launched.Id} ({string.Join(' ', arguments)})");
+        return owned;
     }
 
     // One request to the running HandGI: status, arm, disarm, show or stop. The reply comes from the

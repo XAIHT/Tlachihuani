@@ -59,12 +59,12 @@ public sealed record UserProcessRecord(int Pid, long Created, string Image, Date
     // live in different folders, so the folder is not compared; the creation time already rules
     // out a reused PID. terminate also asks for the right to end it (a user's own processes grant
     // it). Never returns the calling process.
-    public ProcessIdentity? OpenVerified(string expectedFileName, bool terminate = false)
+    public ProcessIdentity? OpenVerified(string expectedFileName, bool terminate = false, bool reportAccessDenied = false)
     {
         if (Pid == Environment.ProcessId) return null;
         ProcessIdentity identity;
         try { identity = ProcessIdentity.Open(Pid, terminate); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode is 5 or 87) { return null; }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 87 || (ex.NativeErrorCode == 5 && !reportAccessDenied)) { return null; }
         bool same = identity.CreationTime == Created && !identity.HasExited
             && SamePath(identity.ImagePath, Image)
             && string.Equals(Path.GetFileName(identity.ImagePath), expectedFileName, StringComparison.OrdinalIgnoreCase);

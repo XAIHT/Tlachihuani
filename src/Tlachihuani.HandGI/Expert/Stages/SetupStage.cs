@@ -47,10 +47,13 @@ internal sealed class SetupStage : StageBase
     private bool _loading;
     private bool _busy;
     private bool _needsRestart;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly IHandGIHost? _host;
 
-    public SetupStage(AppController app)
+    public SetupStage(AppController app, IHandGIHost? host = null)
         : base(app, "Setup", "Pick the camera and the GPU. HandGI hands the camera's raw frames to the GPU untouched: colour conversion, cropping, both neural networks and the gesture classifier run there.")
     {
+        _host = host;
         var s = app.Settings;
         _mirror = Ui.Check("Mirror (selfie view)", s.Mirror);
         _preview = Ui.Check("Show preview", s.Preview);
@@ -170,6 +173,7 @@ internal sealed class SetupStage : StageBase
 
     public async Task ReloadDevicesAsync()
     {
+        if (IsDisposed || _lifetime.IsCancellationRequested) return;
         _loading = true;
         try
         {
@@ -198,18 +202,29 @@ internal sealed class SetupStage : StageBase
         UpdateGpuNote();
         UpdateModelNote();
         await LoadFormatsAsync();
+        if (IsDisposed || _lifetime.IsCancellationRequested) return;
         if (App.Cameras.Count == 0) _cameraNote.Text = "No camera found. Connect one and press Refresh. (Settings → Privacy & security → Camera must allow desktop apps.)";
     }
 
     private async Task RefreshCamerasAsync()
     {
-        await App.RefreshCamerasAsync();
-        App.RefreshGpus();
-        await ReloadDevicesAsync();
+        try
+        {
+            await App.RefreshCamerasAsync(_lifetime.Token);
+            if (IsDisposed) return;
+            App.RefreshGpus();
+            await ReloadDevicesAsync();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!IsDisposed) Fail($"Cameras could not be listed: {ex.Message}");
+        }
     }
 
     private async Task LoadFormatsAsync()
     {
+        if (IsDisposed || _lifetime.IsCancellationRequested) return;
         if (_camera.SelectedItem is not CameraInfo camera)
         {
             _format.Items.Clear();
@@ -218,7 +233,9 @@ internal sealed class SetupStage : StageBase
         _loading = true;
         try
         {
-            _formats = await CameraCatalog.ListFormatsAsync(camera);
+            var formats = await CameraCatalog.ListFormatsAsync(camera).WaitAsync(_lifetime.Token);
+            if (IsDisposed || _lifetime.IsCancellationRequested) return;
+            _formats = formats;
             var recommended = CameraFormat.Recommend(_formats);
             _format.Items.Clear();
             foreach (var f in _formats) _format.Items.Add(new FormatItem(f, f == recommended));
@@ -229,8 +246,10 @@ internal sealed class SetupStage : StageBase
                 if (_format.Items[i] is FormatItem item && item.Format == wanted) _format.SelectedIndex = i;
             if (_format.SelectedIndex < 0 && _format.Items.Count > 0) _format.SelectedIndex = 0;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (IsDisposed) return;
             _cameraNote.Text = $"Could not read the camera's modes: {ex.Message}";
             App.Log.Warn(_cameraNote.Text);
         }
@@ -238,13 +257,14 @@ internal sealed class SetupStage : StageBase
         {
             _loading = false;
         }
-        UpdateCameraNote();
+        if (!IsDisposed) UpdateCameraNote();
     }
 
     // ------------------------------------------------------------------ run
 
     public async Task AutoStartAsync()
     {
+        if (IsDisposed || _lifetime.IsCancellationRequested) return;
         if (App.Cameras.Count == 0 || App.ModelProblem is not null) return;
         if (App.ResolveAdapter().Adapter == AppController.NoAdapter) return;
         await StartAsync();
@@ -252,7 +272,7 @@ internal sealed class SetupStage : StageBase
 
     public async Task StartAsync()
     {
-        if (_busy) return;
+        if (_busy || IsDisposed || _lifetime.IsCancellationRequested) return;
         if (_camera.SelectedItem is not CameraInfo camera)
         {
             _engineNote.Text = "No camera is selected.";
@@ -265,12 +285,27 @@ internal sealed class SetupStage : StageBase
         {
             _engineNote.ForeColor = Theme.Text;
             _engineNote.Text = "Starting...";
-            await App.StartAsync(camera, format);
+            if (_host is null) await App.StartAsync(camera, format, _lifetime.Token);
+            else await _host.ChangeCameraAsync(camera, format).WaitAsync(_lifetime.Token);
+            if (IsDisposed || _lifetime.IsCancellationRequested) return;
+            if (_host is not null && App.Engine?.State is not (EngineState.Running or EngineState.Starting or EngineState.Preparing))
+            {
+                _engineNote.ForeColor = Theme.Danger;
+                _engineNote.Text = _host.ProblemText.Length > 0 ? _host.ProblemText : "The camera is off. Press Start camera to try again.";
+                return;
+            }
+            if (App.Engine is { State: EngineState.Starting or EngineState.Preparing } starting)
+            {
+                _engineNote.ForeColor = Theme.Text;
+                _engineNote.Text = string.IsNullOrWhiteSpace(starting.StateMessage) ? "The camera is starting…" : starting.StateMessage;
+            }
             _needsRestart = false;
             UpdateCameraNote();
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (IsDisposed) return;
             _engineNote.ForeColor = Theme.Danger;
             _engineNote.Text = ex.Message;
             App.Log.Error("Start failed", ex);
@@ -289,7 +324,12 @@ internal sealed class SetupStage : StageBase
         UpdateButtons();
         try
         {
-            await App.StopAsync();
+            if (_host is null) await App.StopAsync();
+            else await _host.StopCameraAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!IsDisposed) Fail($"The camera could not be stopped: {ex.Message}");
         }
         finally
         {
@@ -322,20 +362,24 @@ internal sealed class SetupStage : StageBase
             {
                 if (ModelCatalog.Check(model).Verified) continue;
                 var progress = new Progress<(long Done, long Total)>(p =>
-                    _modelNote.Text = $"Downloading {model.FileName}: {p.Done / 1048576.0:0.0} of {p.Total / 1048576.0:0.0} MB...");
-                await ModelCatalog.DownloadAsync(model, progress, CancellationToken.None);
+                {
+                    if (!IsDisposed) _modelNote.Text = $"Downloading {model.FileName}: {p.Done / 1048576.0:0.0} of {p.Total / 1048576.0:0.0} MB...";
+                });
+                await ModelCatalog.DownloadAsync(model, progress, _lifetime.Token);
+                _lifetime.Token.ThrowIfCancellationRequested();
                 App.Log.Info($"Downloaded and verified {model.FileName}.");
             }
             App.EnsureEngine();
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Fail($"The download failed: {ex.Message}");
+            if (!IsDisposed) Fail($"The download failed: {ex.Message}");
         }
         finally
         {
             _busy = false;
-            UpdateModelNote();
+            if (!IsDisposed) UpdateModelNote();
             UpdateButtons();
         }
     }
@@ -349,6 +393,7 @@ internal sealed class SetupStage : StageBase
         Append($"Self-test started {DateTime.Now:HH:mm:ss}\n", Theme.Muted);
         var progress = new Progress<SelfTestResult>(r =>
         {
+            if (IsDisposed) return;
             var color = r.Outcome switch
             {
                 SelfTestOutcome.Pass => Theme.Accent,
@@ -362,13 +407,15 @@ internal sealed class SetupStage : StageBase
         try
         {
             var options = new SelfTestOptions { Adapter = App.Settings.Adapter, AllowCpuFallback = App.Settings.AllowCpuFallback };
-            var results = await SelfTests.RunAsync(options, App.Log, progress);
+            var results = await SelfTests.RunAsync(options, App.Log, progress, _lifetime.Token);
+            if (IsDisposed || _lifetime.IsCancellationRequested) return;
             int failed = results.Count(r => r.Outcome == SelfTestOutcome.Fail);
             int warned = results.Count(r => r.Outcome == SelfTestOutcome.Warn);
             int passed = results.Count(r => r.Outcome == SelfTestOutcome.Pass);
             await Task.Yield();
             Append($"\n{passed} passed · {warned} warnings · {failed} failed\n", failed == 0 ? Theme.Accent : Theme.Danger);
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             Append($"The self-test stopped: {ex.Message}\n", Theme.Danger);
@@ -382,6 +429,7 @@ internal sealed class SetupStage : StageBase
 
     private void Append(string text, Color color)
     {
+        if (IsDisposed) return;
         _results.SelectionStart = _results.TextLength;
         _results.SelectionLength = 0;
         _results.SelectionColor = color;
@@ -439,12 +487,23 @@ internal sealed class SetupStage : StageBase
 
     private void UpdateButtons()
     {
+        if (IsDisposed) return;
         bool running = App.Engine?.IsRunning == true;
         _start.Text = running ? "Restart camera" : "Start camera";
         _start.Enabled = !_busy;
         _stop.Enabled = !_busy && running;
         _selfTest.Enabled = !_busy;
         _download.Enabled = !_busy;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !IsDisposed)
+        {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     public override void OnShown()

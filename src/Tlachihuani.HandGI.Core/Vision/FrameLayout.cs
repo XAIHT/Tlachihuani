@@ -38,13 +38,49 @@ public sealed record FrameLayout(
 
     public override string ToString() => $"{Kind} {Width}×{Height}";
 
-    /// <summary>A tightly packed layout (used by tests and synthetic frames).</summary>
-    public static FrameLayout Packed(PixelLayoutKind kind, int width, int height) => kind switch
+    /// <summary>Verify every sampled pixel is inside the buffer, including padded or bottom-up planes.</summary>
+    public void Validate()
     {
-        PixelLayoutKind.Nv12 => new FrameLayout(kind, width, height, width * height * 3 / 2, 0, width, width * height, width),
-        PixelLayoutKind.Yuy2 => new FrameLayout(kind, width, height, width * height * 2, 0, width * 2, 0, 0),
-        PixelLayoutKind.Bgra8 or PixelLayoutKind.Rgba8 => new FrameLayout(kind, width, height, width * height * 4, 0, width * 4, 0, 0),
-        PixelLayoutKind.Gray8 => new FrameLayout(kind, width, height, width * height, 0, width, 0, 0),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+        if (!Enum.IsDefined(Kind) || Width <= 0 || Height <= 0 || ByteLength <= 0)
+            throw new ArgumentException("Frame layout requires a known pixel format and positive dimensions/buffer length.");
+        if ((Kind is PixelLayoutKind.Nv12 or PixelLayoutKind.Yuy2) && (Width & 1) != 0)
+            throw new ArgumentException("Subsampled YUV frames require an even width.");
+        if (Kind == PixelLayoutKind.Nv12 && (Height & 1) != 0)
+            throw new ArgumentException("NV12 frames require an even height.");
+        long rowBytes = (long)Width * (Kind switch
+        {
+            PixelLayoutKind.Bgra8 or PixelLayoutKind.Rgba8 => 4,
+            PixelLayoutKind.Yuy2 => 2,
+            _ => 1,
+        });
+        ValidatePlane(Offset0, Stride0, Height, rowBytes);
+        if (Kind == PixelLayoutKind.Nv12) ValidatePlane(Offset1, Stride1, Height / 2, Width);
+    }
+
+    private void ValidatePlane(int offset, int stride, int rows, long rowBytes)
+    {
+        long lastRow = offset + (long)(rows - 1) * stride;
+        if (Math.Abs((long)stride) < rowBytes || Math.Min(offset, lastRow) < 0 ||
+            Math.Max(offset, lastRow) + rowBytes > ByteLength)
+            throw new ArgumentException("Frame plane offsets or strides extend beyond the camera buffer.");
+    }
+
+    /// <summary>A tightly packed layout (used by tests and synthetic frames).</summary>
+    public static FrameLayout Packed(PixelLayoutKind kind, int width, int height)
+    {
+        FrameLayout result;
+        checked
+        {
+            result = kind switch
+            {
+                PixelLayoutKind.Nv12 => new FrameLayout(kind, width, height, width * height + width * (height / 2), 0, width, width * height, width),
+                PixelLayoutKind.Yuy2 => new FrameLayout(kind, width, height, width * height * 2, 0, width * 2, 0, 0),
+                PixelLayoutKind.Bgra8 or PixelLayoutKind.Rgba8 => new FrameLayout(kind, width, height, width * height * 4, 0, width * 4, 0, 0),
+                PixelLayoutKind.Gray8 => new FrameLayout(kind, width, height, width * height, 0, width, 0, 0),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+            };
+        }
+        result.Validate();
+        return result;
+    }
 }

@@ -32,6 +32,8 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly object _reportGate = new();
     private readonly object _previewGate = new();
     private readonly object _recordGate = new();
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private long _stopGeneration;
     private readonly ConcurrentQueue<GestureEvent> _eventQueue = new();
     private readonly List<GestureEvent> _events = new();
     private readonly HandObservation _obs = new();
@@ -144,67 +146,93 @@ public sealed class GestureEngine : IAsyncDisposable
 
     // ------------------------------------------------------------------ lifecycle
 
-    public async Task StartAsync(CameraInfo camera, CameraFormat? format, bool shared, EngineOptions options)
+    public async Task StartAsync(CameraInfo camera, CameraFormat? format, bool shared, EngineOptions options, CancellationToken token = default)
     {
-        await StopAsync().ConfigureAwait(false);
+        long generation = Interlocked.Read(ref _stopGeneration);
+        await _lifecycle.WaitAsync(token).ConfigureAwait(false);
+        try { await StartCoreAsync(camera, format, shared, options, generation, token).ConfigureAwait(false); }
+        finally { _lifecycle.Release(); }
+    }
 
-        _options = options.Clone();
-        _faulted = false;
-        LastError = null;
-        _mirror = options.Mirror;
-        _mirrorChanged = false;
-        _previewWanted = true;
-        Interlocked.Exchange(ref _frames, 0);
-        _intervalEma = 0;
-        _lastFrameMs = double.NaN;
-        _consecutiveErrors = 0;
-        _cameraClockWarned = false;
-        _liveAt100ns = 0;
-        _latency.Clear();
-        lock (_reportGate) _reportSeq = 0;
-        lock (_previewGate) _previewSeq = 0;
-        while (_eventQueue.TryDequeue(out _)) { }
-
-        Scheduling = SchedulingPolicy.Decide(options.Scheduling, Environment.ProcessorCount);
-        _log.Info($"Scheduling: {Scheduling.Reason}");
-
-        _trackerOptions = new HandTrackerOptions
-        {
-            DxgiIndex = options.DxgiIndex,
-            AllowCpuFallback = options.AllowCpuFallback || options.DxgiIndex < 0,
-            Range = options.Range,
-            PalmThreshold = options.PalmThreshold,
-            PresenceThreshold = options.PresenceThreshold,
-        };
-        _tracker = new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log);
-        var profile = _profile.RuntimeCopy();
-        _active = profile;
-        _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
-        _decider = new GestureDecider(profile, _volume, ActionsArmed);
-        Volatile.Write(ref _pendingProfile, null);
-        _slot = new LatestFrameSlot();
-        _stop = false;
-
-        SetState(EngineState.Starting, $"Opening {camera.DisplayName}...");
-        _thread = new Thread(Loop) { IsBackground = true, Name = "HandGI engine" };
-        _thread.Start();
+    private async Task StartCoreAsync(CameraInfo camera, CameraFormat? format, bool shared, EngineOptions options, long generation, CancellationToken token)
+    {
+        bool requestedArmed = _armed;
+        await StopCoreAsync().ConfigureAwait(false);
+        CheckStartup(generation, token);
 
         try
         {
-            var capture = await CameraCapture.OpenAsync(camera, format, shared, _log).ConfigureAwait(false);
+            _options = options.Clone();
+            _faulted = false;
+            LastError = null;
+            _mirror = options.Mirror;
+            _mirrorChanged = false;
+            _previewWanted = true;
+            Interlocked.Exchange(ref _frames, 0);
+            _intervalEma = 0;
+            _lastFrameMs = double.NaN;
+            _consecutiveErrors = 0;
+            _cameraClockWarned = false;
+            _liveAt100ns = 0;
+            _latency.Clear();
+            lock (_reportGate) _reportSeq = 0;
+            lock (_previewGate) _previewSeq = 0;
+            while (_eventQueue.TryDequeue(out _)) { }
+
+            Scheduling = SchedulingPolicy.Decide(options.Scheduling, Environment.ProcessorCount);
+            _log.Info($"Scheduling: {Scheduling.Reason}");
+
+            _trackerOptions = new HandTrackerOptions
+            {
+                DxgiIndex = options.DxgiIndex,
+                AllowCpuFallback = options.AllowCpuFallback || options.DxgiIndex < 0,
+                Range = options.Range,
+                PalmThreshold = options.PalmThreshold,
+                PresenceThreshold = options.PresenceThreshold,
+            };
+            _tracker = new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log);
+            var profile = _profile.RuntimeCopy();
+            _active = profile;
+            _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
+            _decider = new GestureDecider(profile, _volume, ActionsArmed);
+            Volatile.Write(ref _pendingProfile, null);
+            _slot = new LatestFrameSlot();
+            _stop = false;
+
+            SetState(EngineState.Starting, $"Opening {camera.DisplayName}...");
+            var worker = new Thread(Loop) { IsBackground = true, Name = "HandGI engine" };
+            worker.Start();
+            _thread = worker;
+
+            CheckStartup(generation, token);
+            var capture = await CameraCapture.OpenAsync(camera, format, shared, _log, token).ConfigureAwait(false);
             capture.FrameArrived += OnFrame;
             capture.Failed += OnCameraFailed;
             _camera = capture;
+            lock (_stateGate)
+            {
+                CheckStartup(generation, token);
+                if (_faulted || capture.FailureMessage is not null)
+                    throw new InvalidOperationException(capture.FailureMessage ?? LastError ?? "The camera failed during startup.");
+                _armed = requestedArmed;
+            }
             CameraDescription = capture.Description;
             CpuDecode = capture.CpuDecode;
             if (capture.CpuDecode)
                 _log.Warn("This camera mode is compressed (MJPEG): Windows decodes it on the CPU before HandGI sees it. Pick an NV12 or YUY2 mode for the lowest latency.");
             SetStateIf(EngineState.Starting, EngineState.Preparing, "Waiting for the first camera frame...");
         }
+        catch (OperationCanceledException)
+        {
+            await StopCoreAsync().ConfigureAwait(false);
+            LastError = null;
+            SetState(EngineState.Stopped, "Camera startup cancelled.");
+            throw;
+        }
         catch (Exception ex)
         {
             LastError = ex.Message;
-            await StopAsync().ConfigureAwait(false);
+            await StopCoreAsync().ConfigureAwait(false);
             SetState(EngineState.Faulted, ex.Message);
             throw;
         }
@@ -212,6 +240,25 @@ public sealed class GestureEngine : IAsyncDisposable
 
     public async Task StopAsync()
     {
+        // Suppress decisions before the first asynchronous camera/driver operation, including
+        // when another lifecycle request owns the gate. A stopped driver may still deliver a frame.
+        lock (_stateGate)
+        {
+            Interlocked.Increment(ref _stopGeneration);
+            _armed = false;
+            _stop = true;
+        }
+        _slot?.Wake();
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try { await StopCoreAsync().ConfigureAwait(false); }
+        finally { _lifecycle.Release(); }
+    }
+
+    private async Task StopCoreAsync()
+    {
+        _armed = false;
+        _stop = true;
+        _slot?.Wake();
         var capture = Interlocked.Exchange(ref _camera, null);
         if (capture is not null)
         {
@@ -228,22 +275,25 @@ public sealed class GestureEngine : IAsyncDisposable
         }
 
         var thread = _thread;
-        bool joined = true;
         if (thread is not null)
         {
-            _stop = true;
-            _slot?.Wake();
-            joined = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
-            if (!joined) _log.Warn("The processing thread did not stop within 5 s; its GPU resources are left to the process exit.");
+            bool joined = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+            if (!joined)
+            {
+                // The live worker still owns these fields. Clearing them allowed a restart to
+                // replace its tracker/slot while it was using them: retain ownership and refuse.
+                const string message = "The processing thread did not stop within 5 seconds. Restart is unavailable until that worker exits; close HandGI if its driver remains blocked.";
+                _faulted = true;
+                LastError = message;
+                SetState(EngineState.Faulted, message);
+                throw new TimeoutException(message);
+            }
             _thread = null;
         }
 
-        if (joined)
-        {
-            _preview?.Dispose();
-            _tracker?.Dispose();
-            _slot?.Dispose();
-        }
+        _preview?.Dispose();
+        _tracker?.Dispose();
+        _slot?.Dispose();
         _preview = null;
         _tracker = null;
         _slot = null;
@@ -251,6 +301,13 @@ public sealed class GestureEngine : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
+
+    private void CheckStartup(long generation, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (generation != Interlocked.Read(ref _stopGeneration))
+            throw new OperationCanceledException("A stop request superseded camera startup.");
+    }
 
     // ------------------------------------------------------------------ live controls
 
@@ -261,7 +318,6 @@ public sealed class GestureEngine : IAsyncDisposable
         _profile = profile;
         var runtime = profile.RuntimeCopy();
         Volatile.Write(ref _pendingProfile, runtime);
-        _tracker?.SetClassifier(runtime.IsTrained ? runtime.Weights : null, HeadClasses(runtime));
     }
 
     public void SetMirror(bool mirror)
@@ -320,13 +376,20 @@ public sealed class GestureEngine : IAsyncDisposable
 
     // ------------------------------------------------------------------ processing thread
 
-    private bool ActionsArmed() => _armed && Volatile.Read(ref _recordLabel) < 0;
+    private bool ActionsArmed() => _armed && !_stop && !_faulted && Volatile.Read(ref _recordLabel) < 0;
 
     private void OnFrame(ReadOnlySpan<byte> data, FrameLayout layout, long timestamp100ns) =>
         _slot?.Publish(data, layout, timestamp100ns);
 
     private void OnCameraFailed(string message)
     {
+        lock (_stateGate)
+        {
+            _armed = false;
+            _faulted = true;
+            _stop = true;
+        }
+        _slot?.Wake();
         LastError = message;
         _log.Error($"Camera failed: {message}");
         SetState(EngineState.Faulted, $"The camera stopped: {message}");
@@ -542,6 +605,8 @@ public sealed class GestureEngine : IAsyncDisposable
         var profile = Interlocked.Exchange(ref _pendingProfile, null);
         if (profile is null) return;
         _active = profile;
+        // Keep model output indices and action mappings on the same profile for every frame.
+        _tracker?.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
         _decider = new GestureDecider(profile, _volume, ActionsArmed);
         int readyOn = profile.Classes.Count(c => c.IsReadyMade && c.Enabled);
         string mine = profile.MineCount == 0 ? "none of your own"
@@ -635,6 +700,7 @@ public sealed class GestureEngine : IAsyncDisposable
     {
         lock (_stateGate)
         {
+            if (_stop && (state is EngineState.Running or EngineState.Preparing)) return;
             _state = state;
             _stateMessage = message;
         }

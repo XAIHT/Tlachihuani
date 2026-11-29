@@ -67,9 +67,11 @@ the package or opening XT does not start it.
 Open **XT → Show panel → Services → Remote-Controller…**. The Runtime tab shows
 Windows service state separately from application readiness, and supplies Start,
 Stop, Restart and Open RC client. `Tlachihuani.Tray.exe --remote-controller` opens
-the same panel directly. Closing the panel or exiting XT leaves services alone.
+the same panel directly. Closing this panel leaves services alone. **Exit Tray…** offers
+keeping everything running with XT hidden, or ending all Tlachihuani activity and exiting.
 
-**Start Services** includes RC only when its Network setting explicitly opts in.
+**Start Services** always attempts RC, even if another component fails. Its old Network
+inclusion checkbox has been removed; legacy configuration files remain readable.
 **Stop Services** stops RC together with the original and Jobs services and ends
 any still running after three seconds; one failure never keeps the others running. Stopping RC alone disconnects
 its clients and suspends its scheduler. It neither stops Tlamatini nor controls

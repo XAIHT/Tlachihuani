@@ -3,6 +3,7 @@ namespace Tlachihuani.Tray;
 
 internal static class RemoteControllerLauncher
 {
+    internal static string RecordPath => Path.Combine(Tlachihuani.Windows.LogPaths.UserFolder, "rc-panel.json");
     internal static void Open(Form? owner)
     {
         try

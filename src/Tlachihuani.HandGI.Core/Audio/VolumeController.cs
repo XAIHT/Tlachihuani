@@ -30,43 +30,58 @@ public sealed class VolumeController : IVolumeSink, IDisposable
     private volatile float _level;
     private volatile bool _muted;
     private DateTime _lastRefresh = DateTime.MinValue;
+    private int _disposed;
 
     public event Action<float, bool>? Changed;
 
-    public VolumeController(ILog log)
+    public VolumeController(ILog log) : this(log, startWorker: true) { }
+
+    /// <summary>Allows queue lifecycle checks without opening the machine's audio endpoint.</summary>
+    internal VolumeController(ILog log, bool startWorker)
     {
         _log = log;
         _worker = new Thread(Run) { IsBackground = true, Name = "HandGI.Volume" };
         _worker.SetApartmentState(ApartmentState.MTA);
-        _worker.Start();
+        if (startWorker) _worker.Start();
     }
 
     public float Level => _level;
     public bool Muted => _muted;
     public bool Available => _endpoint is not null;
 
-    public void SetLevel(float level) => _queue.Add(() =>
+    public void SetLevel(float level)
+    {
+        if (!float.IsFinite(level)) throw new ArgumentOutOfRangeException(nameof(level), "Volume must be finite.");
+        Enqueue(() =>
+        {
+            var ep = Endpoint();
+            if (ep is null) return;
+            var ctx = EventContext;
+            Marshal.ThrowExceptionForHR(ep.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx));
+            if (_muted && level > 0)
+            {
+                Marshal.ThrowExceptionForHR(ep.SetMute(false, ref ctx));
+            }
+            Refresh(force: true);
+        });
+    }
+
+    public void ToggleMute() => Enqueue(() =>
     {
         var ep = Endpoint();
         if (ep is null) return;
         var ctx = EventContext;
-        ep.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), ref ctx);
-        if (_muted && level > 0)
-        {
-            ep.SetMute(false, ref ctx);
-        }
+        Marshal.ThrowExceptionForHR(ep.GetMute(out bool muted));
+        Marshal.ThrowExceptionForHR(ep.SetMute(!muted, ref ctx));
         Refresh(force: true);
     });
 
-    public void ToggleMute() => _queue.Add(() =>
+    private void Enqueue(Action action)
     {
-        var ep = Endpoint();
-        if (ep is null) return;
-        var ctx = EventContext;
-        ep.GetMute(out bool muted);
-        ep.SetMute(!muted, ref ctx);
-        Refresh(force: true);
-    });
+        if (Volatile.Read(ref _disposed) != 0) return;
+        try { _queue.Add(action); }
+        catch (InvalidOperationException) when (_queue.IsAddingCompleted) { /* Shutdown won the race. */ }
+    }
 
     private void Run()
     {
@@ -74,10 +89,13 @@ public sealed class VolumeController : IVolumeSink, IDisposable
         {
             try
             {
-                if (_queue.TryTake(out var action, 300)) action();
+                if (_queue.TryTake(out var action, 300))
+                {
+                    if (Volatile.Read(ref _disposed) == 0) action();
+                }
                 else Refresh(force: false);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException) when (_queue.IsAddingCompleted)
             {
                 break; // completed
             }
@@ -120,12 +138,15 @@ public sealed class VolumeController : IVolumeSink, IDisposable
             try
             {
                 if (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out var device) != 0 || device is null) return null;
-                var iid = typeof(IAudioEndpointVolume).GUID;
-                if (device.Activate(ref iid, 0x17 /* CLSCTX_ALL */, IntPtr.Zero, out object obj) != 0) return null;
-                _endpoint = (IAudioEndpointVolume)obj;
-                _acquiredAt = DateTime.UtcNow;
-                Marshal.ReleaseComObject(device);
-                return _endpoint;
+                try
+                {
+                    var iid = typeof(IAudioEndpointVolume).GUID;
+                    Marshal.ThrowExceptionForHR(device.Activate(ref iid, 0x17 /* CLSCTX_ALL */, IntPtr.Zero, out object obj));
+                    _endpoint = (IAudioEndpointVolume)obj;
+                    _acquiredAt = DateTime.UtcNow;
+                    return _endpoint;
+                }
+                finally { Marshal.ReleaseComObject(device); }
             }
             finally
             {
@@ -150,8 +171,9 @@ public sealed class VolumeController : IVolumeSink, IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _queue.CompleteAdding();
-        _worker.Join(1000);
+        if (_worker.IsAlive && Thread.CurrentThread != _worker) _worker.Join(1000);
     }
 
     // ---------------------------------------------------------------- Core Audio interop

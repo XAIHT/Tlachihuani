@@ -24,5 +24,6 @@
     <!-- Google's own answers (TensorFlow Lite) for 18 test hands; regenerate with tools/handgi/gesture_reference.py. -->
     <EmbeddedResource Include="SelfTest\gesture_vectors.json" LogicalName="HandGI.Core.SelfTest.gesture_vectors.json" />
     <InternalsVisibleTo Include="Tlachihuani.Checks" />
+    <InternalsVisibleTo Include="Tlachihuani.HandGI.Checks" />
   </ItemGroup>
 </Project>

@@ -9,7 +9,7 @@ using Tlachihuani.Windows;
 
 namespace Tlachihuani.Tray;
 
-internal sealed class TrayServices(Controller primary)
+internal sealed class TrayServices(Controller primary) : ITrayServices
 {
     private readonly ScmBackend jobs = ScmBackend.ForJobs();
     private static readonly HttpClient http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
@@ -18,13 +18,13 @@ internal sealed class TrayServices(Controller primary)
         ServiceProbes.RemoteAsync(() => ScmBackend.ForRemoteController().Query(), () =>
         {
             ScmBackend.ForRemoteController().ValidateRemoteControllerInstallation();
-            return RcInstallation.Configuration().IncludeInStartServices;
+            return true; // Manual Start Services includes every installed component.
         }, t => RcEndpoint.CallInstalledAsync(new() { ["op"] = "status" }, t), token);
 
     internal Task<JobsState> ObserveJobsAsync(CancellationToken token) =>
         ServiceProbes.JobsAsync(jobs.Query, JobsEndpoint.CallInstalledAsync, http, token);
 
-    internal async Task<ServiceSnapshot> ObserveAsync(CancellationToken token)
+    public async Task<ServiceSnapshot> ObserveAsync(CancellationToken token)
     {
         var main = primary.ExecuteAsync("status", token);
         var provider = ObserveJobsAsync(token);
@@ -33,18 +33,20 @@ internal sealed class TrayServices(Controller primary)
         return new(await main, await provider, await rc);
     }
 
-    internal async Task<ServiceSnapshot> StartAsync(CancellationToken token)
+    public async Task<ServiceSnapshot> StartAsync(CancellationToken token)
     {
         // A start the user asks for wins over a guard still stopping restarts after Stop Services.
         ForcedStop.CancelRestartGuards();
-        await ChangePrimaryAsync("start", token);
-        try
-        {
-            jobs.ValidateJobsInstallation();
-            await new Lifecycle(jobs).ExecuteAsync("start", TimeSpan.FromSeconds(30), token);
-        }
-        catch (Exception ex) when (!token.IsCancellationRequested && ex is not OutOfMemoryException)
-        { throw new InvalidOperationException("Tlachihuani.Jobs could not start: " + ex.Message, ex); }
+        await new TrayStartActions(t => ChangePrimaryAsync("start", t), StartJobsAsync,
+            async t => { await RcLifecycle.ExecuteAsync("start", t); },
+            t => HandGIControl.StartAsync(t), FlowPillsLauncher.StartAsync).StartAsync(token);
+        return await ServiceReadiness.WaitAsync(ObserveAsync, TimeSpan.FromSeconds(40), token);
+    }
+
+    private async Task StartJobsAsync(CancellationToken token)
+    {
+        jobs.ValidateJobsInstallation();
+        await new Lifecycle(jobs).ExecuteAsync("start", TimeSpan.FromSeconds(30), token);
         using (var enable = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             enable.CancelAfter(TimeSpan.FromSeconds(40));
@@ -53,29 +55,6 @@ internal sealed class TrayServices(Controller primary)
             catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
             { throw new TimeoutException("Tlachihuani.Jobs did not confirm enabling Torrenter within 40 seconds.", ex); }
         }
-        try
-        {
-            if (ScmBackend.ForRemoteController().Query().State != "not_installed" && RcInstallation.Configuration().IncludeInStartServices)
-                await RcLifecycle.ExecuteAsync("start", token);
-        }
-        catch (Exception ex) when (!token.IsCancellationRequested && ex is not OutOfMemoryException)
-        { throw new InvalidOperationException("Remote-Controller could not start: " + ex.Message, ex); }
-        StartHandGIIfChosen();
-        return await ServiceReadiness.WaitAsync(ObserveAsync, TimeSpan.FromSeconds(40), token);
-    }
-
-    // HandGI starts with the other services only when the user chose that in HandGI's Camera
-    // settings ("Start with the other services"). It is optional, so a failure is logged, never fatal.
-    private static void StartHandGIIfChosen()
-    {
-        if (!HandGIEndpoint.StartsWithServices()) return;
-        try
-        {
-            if (HandGIEndpoint.IsRunning()) { TraceLog.I("Start Services: HandGI is already running"); return; }
-            HandGIEndpoint.Launch("--service");
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
-        { TraceLog.W($"Start Services could not start HandGI: {ex.Message}"); }
     }
 
     private async Task ChangePrimaryAsync(string action, CancellationToken token)
@@ -89,7 +68,7 @@ internal sealed class TrayServices(Controller primary)
     // to stop, and whatever still runs a few seconds later is ended through the process Windows names
     // for it (ForcedStop). A service Windows restarts by itself (Jobs' recovery setting) is stopped
     // again. Each service's outcome goes to the log; any service left running is reported.
-    internal async Task StopAsync(CancellationToken token)
+    public async Task StopAsync(CancellationToken token)
     {
         TraceLog.W("Stop Services: ending every Tlachihuani service");
         var main = new ScmBackend();
@@ -119,6 +98,25 @@ internal sealed class TrayServices(Controller primary)
             throw new AggregateException("Service shutdown failed. " + string.Join("; ", failed.Select(o => o.Message)),
                 failed.Select(o => new InvalidOperationException(o.Message)));
         TraceLog.W("Stop Services: every Tlachihuani service is down");
+    }
+
+    public async Task EndAllAsync(CancellationToken token)
+    {
+        // Close the independent RC control window too, so it cannot start a service during exit.
+        var panel = await Guarded("Remote-Controller window", () => ForcedStop.UserProcessAsync(
+            "Remote-Controller window", RemoteControllerLauncher.RecordPath, "Tlachihuani.Tray.exe", token));
+        var failures = new List<Exception>();
+        if (!panel.Down) failures.Add(new InvalidOperationException(panel.Message));
+        try { await StopAsync(token); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { failures.Add(ex); }
+        // Remain visible while recovery guards settle. A closing icon must not conceal live
+        // guard threads or a Windows recovery restart. Verify every component again afterward.
+        await ForcedStop.FinishGuardsAsync(token);
+        if (failures.Count > 0) throw new AggregateException("Not all Tlachihuani activity could be ended. "
+            + string.Join("; ", failures.Select(f => f.Message)), failures);
+        var snapshot = await ObserveAsync(token);
+        if (!snapshot.Stopped || HandGIEndpoint.IsRunning() || FlowPillsLauncher.Observe().Running)
+            throw new InvalidOperationException("Not all Tlachihuani components remained stopped. XT will stay available; inspect Services and retry.");
     }
 
     // One service's stop never stops the others: a failure becomes that service's outcome.

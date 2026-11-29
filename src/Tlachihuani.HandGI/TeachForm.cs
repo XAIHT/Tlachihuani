@@ -34,6 +34,7 @@ internal sealed class TeachForm : StudioForm
     private readonly CancellationTokenSource stop = new();
     private long reportSeq, previewSeq;
     private bool running, closeWhenDone;
+    private GestureProfile? previewProfile;
 
     internal TeachForm(IHandGIHost host)
         : base(null, "HandGI · teach a sign", "HandGI   /   Teach a sign", "Teach HandGI a new sign", new Size(940, 600), new Size(860, 560))
@@ -112,43 +113,44 @@ internal sealed class TeachForm : StudioForm
         Close();
     }
 
-    private async Task TeachAsync()
+    internal async Task TeachAsync()
     {
-        if (running) return;
+        if (running || IsDisposed || stop.IsCancellationRequested) return;
         string text = name.Text.Trim();
         if (text.Length == 0)
         {
             name.Focus();
             return;
         }
-        var engine = app.Engine;
-        if (engine is null || engine.State != EngineState.Running)
-        {
-            nameNote.Text = "Turning the camera on…";
-            await host.StartCameraAsync();
-            engine = app.Engine;
-            if (engine is null || engine.State != EngineState.Running)
-            {
-                nameNote.Text = host.ProblemText.Length > 0 ? host.ProblemText : "The camera is off. Turn it on in HandGI's Camera page, then try again.";
-                return;
-            }
-        }
-
+        // Claim this operation before the first await: repeated clicks must not start
+        // another camera/teaching operation, and closing must cancel this one first.
         running = true;
         start.Enabled = false;
-        namePage.Visible = false;
-        showPage.Visible = true;
-        var profile = app.Profile;
-        var weights = profile.Weights;
-        var training = profile.Training;
-        var chosen = SettingsForm.Choices[Math.Max(0, action.SelectedIndex)];
-        int index = profile.AddMine(text, chosen);
-        app.ProfileEdited();
-        int label = profile.MineOrdinal(index);
-        TraceLog.I($"HandGI teaching starts: \"{text}\" ({SettingsForm.Describe(chosen).ToLowerInvariant()})");
-        bool kept = false;
+        var engine = app.Engine;
+        bool recording = false;
         try
         {
+            if (engine is null || engine.State != EngineState.Running)
+            {
+                nameNote.Text = "Turning the camera on…";
+                await host.StartCameraAsync().WaitAsync(stop.Token);
+                stop.Token.ThrowIfCancellationRequested();
+                engine = app.Engine;
+                if (engine is null || engine.State != EngineState.Running)
+                {
+                    nameNote.Text = host.ProblemText.Length > 0 ? host.ProblemText : "The camera is off. Turn it on in HandGI's Camera page, then try again.";
+                    return;
+                }
+            }
+
+            var expected = new SignLearning.Snapshot(app.Profile);
+            var profile = expected.Copy();
+            var chosen = SettingsForm.Choices[Math.Max(0, action.SelectedIndex)];
+            int index = profile.AddMine(text, chosen);
+            int label = profile.MineOrdinal(index);
+            namePage.Visible = false;
+            showPage.Visible = true;
+            TraceLog.I($"HandGI teaching starts: \"{text}\" ({SettingsForm.Describe(chosen).ToLowerInvariant()})");
             int round = 1, misses = 0;
             while (round <= Rounds)
             {
@@ -161,7 +163,10 @@ internal sealed class TeachForm : StudioForm
                     preview.Invalidate();
                     await Task.Delay(800, stop.Token);
                 }
+                expected.EnsureCurrent(app);
+                if (engine.IsRecording) throw new InvalidOperationException("Another window is already recording a sign. Finish that recording first.");
                 engine.BeginRecording(label);
+                recording = true;
                 var clock = Stopwatch.StartNew();
                 while (clock.Elapsed.TotalSeconds < RoundSeconds)
                 {
@@ -170,6 +175,7 @@ internal sealed class TeachForm : StudioForm
                     await Task.Delay(50, stop.Token);
                 }
                 var samples = engine.EndRecording();
+                recording = false;
                 preview.Countdown = null;
                 preview.Invalidate();
                 if (samples.Count == 0)
@@ -191,9 +197,12 @@ internal sealed class TeachForm : StudioForm
             heading.Text = "HandGI is learning your sign…";
             message.Text = "This takes a few seconds.";
             progress.Value = 0;
-            var outcome = await SignLearning.LearnAsync(app, new Progress<double>(p => progress.Value = (int)Math.Clamp(p * 1000, 0, 1000)));
+            var outcome = await SignLearning.LearnAsync(app, new Progress<double>(p =>
+            {
+                if (!IsDisposed && !stop.IsCancellationRequested)
+                    progress.Value = (int)Math.Clamp(p * 1000, 0, 1000);
+            }), stop.Token, profile, expected);
             if (!outcome.Learned) throw new InvalidOperationException(outcome.Message);
-            kept = true;
             heading.Text = "Done!";
             message.Text = outcome.Message + " Try it now: under the picture, HandGI says what it sees.";
             progress.Value = 1000;
@@ -209,33 +218,34 @@ internal sealed class TeachForm : StudioForm
             TraceLog.E($"HandGI could not learn \"{text}\"", ex);
             heading.Text = "HandGI could not learn this sign";
             message.Text = ex.Message;
+            nameNote.Text = ex.Message;
             cancel.Text = "Close";
         }
         finally
         {
-            if (engine.IsRecording) engine.EndRecording();
+            if (recording && engine is not null) engine.EndRecording();
             preview.Countdown = null;
-            if (!kept) Undo(index, weights, training, text);
             running = false;
+            start.Enabled = !stop.IsCancellationRequested;
+            if (closeWhenDone) Close();
         }
-        if (closeWhenDone) Close();
-    }
-
-    // Leaves the signs exactly as they were before this window started teaching.
-    private void Undo(int index, ClassifierWeights? weights, TrainingSummary? training, string text)
-    {
-        var profile = app.Profile;
-        if (index < profile.Classes.Count && !profile.Classes[index].IsReadyMade) profile.RemoveMine(index);
-        profile.Weights = weights;
-        profile.Training = training;
-        app.ProfileEdited();
-        TraceLog.I($"HandGI undid the teaching of \"{text}\"; the signs are as they were");
     }
 
     private void Tick()
     {
+        if (!ReferenceEquals(previewProfile, app.Profile))
+        {
+            previewProfile = app.Profile;
+            preview.SetClassNames(previewProfile.Classes.Select(c => c.Name));
+        }
         var engine = app.Engine;
-        if (engine is null || !engine.IsRunning) return;
+        if (engine is null || !engine.IsRunning)
+        {
+            preview.Placeholder = host.Starting ? "Turning the camera on…"
+                : host.ProblemText.Length > 0 ? host.ProblemText : "The camera is off.";
+            preview.ClearFrame();
+            return;
+        }
         engine.TryCopyPreview(ref previewSeq, preview.UpdateFrame);
         if (engine.TryGetReport(report, ref reportSeq)) preview.UpdateReport(report);
     }

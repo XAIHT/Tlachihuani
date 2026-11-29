@@ -175,9 +175,10 @@ internal static class ServiceReadinessChecks
                 Require(ex.Attempts.Count is > 0 and <= 8 && ex.Message.Contains("HTTP 503") && ex.Snapshot is { Ready: false }, "Timeout discarded evidence or grew without bound.");
             }
         });
-        await Check("Optional RC is allowed off; broken configuration and unhealthy main service are not ready", async () =>
+        await Check("Stopped or missing RC, broken configuration and unhealthy main service are not ready", async () =>
         {
-            Require((Snapshot() with { RemoteController = new("stopped") }).Ready, "Optional stopped RC blocked startup.");
+            Require(!(Snapshot() with { RemoteController = new("stopped") }).Ready, "Stopped RC incorrectly passed all-service readiness.");
+            Require(!(Snapshot() with { RemoteController = new("not_installed") }).Ready, "Missing RC incorrectly passed all-service readiness.");
             Require(!(Snapshot() with { Main = Main with { Ok = false, Error = new("timeout", "No heartbeat") } }).Ready, "Unconfirmed main service passed.");
             var rc = await ServiceProbes.RemoteAsync(() => new("stopped"), () => throw new InvalidDataException("Malformed configuration"), _ => Task.FromResult(new JsonObject()), default);
             Require(!(Snapshot() with { RemoteController = rc }).Ready && rc.Probes!.Last().ExceptionDetails!.Contains("InvalidDataException"), "RC configuration failure was treated as optional off.");

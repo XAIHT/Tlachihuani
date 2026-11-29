@@ -26,6 +26,24 @@ public sealed class TrainingOptions
     /// mirror images of each other keep to the hand they were recorded with. False: the recorded hand only.
     /// </summary>
     public bool EitherHand { get; set; } = true;
+
+    /// <summary>Reject options that would make the training split or numerical updates invalid.</summary>
+    public void Validate()
+    {
+        if (!float.IsFinite(ValidationFraction) || ValidationFraction < 0 || ValidationFraction >= 1)
+            throw new ArgumentOutOfRangeException(nameof(ValidationFraction), "The validation fraction must be at least zero and less than one.");
+        if (!float.IsFinite(LearningRate) || LearningRate <= 0)
+            throw new ArgumentOutOfRangeException(nameof(LearningRate));
+        if (!float.IsFinite(WeightDecay) || WeightDecay < 0)
+            throw new ArgumentOutOfRangeException(nameof(WeightDecay));
+        if (!float.IsFinite(LabelSmoothing) || LabelSmoothing < 0 || LabelSmoothing >= 1)
+            throw new ArgumentOutOfRangeException(nameof(LabelSmoothing));
+        if (!float.IsFinite(RotationDegrees) || RotationDegrees < 0)
+            throw new ArgumentOutOfRangeException(nameof(RotationDegrees));
+        if (!float.IsFinite(Noise) || Noise < 0)
+            throw new ArgumentOutOfRangeException(nameof(Noise));
+        if (Negatives < 0) throw new ArgumentOutOfRangeException(nameof(Negatives));
+    }
 }
 
 public sealed record TrainingProgress(int Step, int Steps, float Loss, float BatchAccuracy, double ElapsedMs);
@@ -87,6 +105,12 @@ public static class GpuTrainer
     {
         if (mineCount < 1 || mineCount > HandGraphs.MaxOwnGestures)
             throw new ArgumentOutOfRangeException(nameof(mineCount), $"HandGI learns 1 to {HandGraphs.MaxOwnGestures} gestures of your own.");
+        ArgumentNullException.ThrowIfNull(samples);
+        ArgumentNullException.ThrowIfNull(options);
+        samples.Validate(mineCount);
+        options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(model);
         for (int c = 0; c < mineCount; c++)
         {
             int count = samples.CountOf(c);
@@ -655,7 +679,10 @@ public static class GpuTrainer
         for (int c = 0; c < classCount; c++)
         {
             var rows = Enumerable.Range(0, labels.Count).Where(i => labels[i] == c).OrderBy(_ => rng.Next()).ToList();
-            int nVal = rows.Count >= 8 ? Math.Max(1, (int)Math.Round(rows.Count * fraction)) : 0;
+            // Rounding a fraction close to one must never remove the last training example.
+            int nVal = rows.Count >= 8 && fraction > 0
+                ? Math.Clamp((int)Math.Round(rows.Count * fraction), 1, rows.Count - 1)
+                : 0;
             validation.AddRange(rows.Take(nVal));
             train.AddRange(rows.Skip(nVal));
         }

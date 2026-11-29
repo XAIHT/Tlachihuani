@@ -59,25 +59,34 @@ public sealed class GestureDecider
     /// <param name="frameToNowMs">Latency from the camera timestamp to now (reported with actions).</param>
     public DecisionSnapshot Update(bool hasHand, ReadOnlySpan<float> probs, float wristY, double nowMs, double frameToNowMs, List<GestureEvent> events)
     {
-        int k = Math.Min(_profile.Classes.Count, Math.Min(probs.Length, _smoothed.Length));
+        int k = _profile.Classes.Count;
         var d = _profile.Decision;
 
-        if (!_profile.IsUsable || k < 1)
+        bool valid = d is not null && d.IsValid() && k > 0 && k <= _smoothed.Length && probs.Length >= k &&
+            float.IsFinite(wristY) && double.IsFinite(nowMs) && double.IsFinite(frameToNowMs);
+        if (valid)
         {
-            if (_active >= 0) End(nowMs, frameToNowMs, events);
-            return Snapshot();
+            for (int i = 0; i < k; i++)
+                if (!float.IsFinite(probs[i]) || probs[i] < 0 || probs[i] > 1)
+                {
+                    valid = false;
+                    break;
+                }
         }
 
-        if (!hasHand)
+        // Missing/truncated inference and NaN are loss of tracking, never evidence to keep holding
+        // a previous action. Clear the entry dwell as well so recovery needs fresh valid frames.
+        if (!hasHand || !valid || !_profile.IsUsable)
         {
-            if (_active >= 0) End(nowMs, frameToNowMs, events);
+            if (_active >= 0) End(double.IsFinite(nowMs) ? nowMs : 0, double.IsFinite(frameToNowMs) ? frameToNowMs : 0, events);
             Array.Clear(_smoothed);
             _candidate = -1;
             _candidateFrames = 0;
+            if (!double.IsFinite(nowMs)) _cooldownUntilMs = 0;
             return Snapshot();
         }
 
-        float alpha = Math.Clamp(d.Smoothing, 0.05f, 1f);
+        float alpha = Math.Clamp(d!.Smoothing, 0.05f, 1f);
         int best = 0;
         for (int i = 0; i < k; i++)
         {
@@ -199,6 +208,6 @@ public sealed class GestureDecider
         var c = _profile.Classes[_active];
         events.Add(new GestureEvent(GestureEventKind.Ended, _active, c.Name, c.Action, $"{c.Name} ended", _volume.Level, !_armed(), latencyMs, DateTime.Now));
         _active = -1;
-        _cooldownUntilMs = nowMs + _profile.Decision.CooldownMs;
+        _cooldownUntilMs = nowMs + Math.Max(0, _profile.Decision?.CooldownMs ?? 0);
     }
 }
