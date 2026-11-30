@@ -40,11 +40,11 @@ flowchart LR
 
 The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
 
-## Implemented planes · 1.0.1 and the current source
+## Implemented planes · 1.2.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and
-HandGI. HandGI is in the source after the `v1.0.1` tag (commit `41b045a`). The
+HandGI. HandGI was released in 1.1.0 (commit `41b045a`). The
 installer registers every service **Manual and stopped**, each under its own virtual
 account `NT SERVICE\<service name>`.
 

@@ -1,9 +1,9 @@
-# Project files · 1.0.1
+# Project files · 1.2.0
 
 Active checkout: `C:\Development\XAIHT\repo\Tlachihuani`.
 
-Latest version: **[Tlachihuani 1.0.1](releases/v1.0.1.md)**, a fix release for 1.0.0, the first official release. Source inventory
-updated 27 November 2026. Includes the tracked files; ignored installers, local evidence and build
+Latest version: **[Tlachihuani 1.2.0](releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release. Source inventory
+updated 30 November 2026. Includes the tracked files; ignored installers, local evidence and build
 intermediates are excluded.
 
 ~~~text
@@ -64,6 +64,7 @@ docs/releases/v0.37.0.md
 docs/releases/v0.38.0.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
+docs/releases/v1.2.0.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -91,7 +92,9 @@ docs/verification/2026-11-17-workspace-signin.md
 docs/verification/2026-11-19-xaiht-link.md
 docs/verification/2026-11-22-log-viewer.md
 docs/verification/2026-11-23-hosted-prompts.md
+docs/verification/2026-11-27-audit-repairs.md
 docs/verification/2026-11-27-handgi.md
+docs/verification/2026-11-29-gesture-control-audit.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -204,6 +207,7 @@ src/Tlachihuani.HandGI.Core/Vision/HandTracker.cs
 src/Tlachihuani.HandGI.Core/Vision/PalmAnchors.cs
 src/Tlachihuani.HandGI.Core/Vision/SamplerGraph.cs
 src/Tlachihuani.HandGI.Core/packages.lock.json
+src/Tlachihuani.HandGI/CameraStartGate.cs
 src/Tlachihuani.HandGI/ConfirmForm.cs
 src/Tlachihuani.HandGI/ControlPipe.cs
 src/Tlachihuani.HandGI/Expert/AppController.cs
@@ -298,6 +302,7 @@ src/Tlachihuani.Service/README.md
 src/Tlachihuani.Service/ServiceWorker.cs
 src/Tlachihuani.Service/Tlachihuani.Service.csproj
 src/Tlachihuani.Service/packages.lock.json
+src/Tlachihuani.Tray/ExitTrayForm.cs
 src/Tlachihuani.Tray/FlowCanvas.cs
 src/Tlachihuani.Tray/FlowPillsForm.cs
 src/Tlachihuani.Tray/FlowPillsHost.cs
@@ -328,11 +333,13 @@ src/Tlachihuani.Tray/TrayContext.cs
 src/Tlachihuani.Tray/TrayIcons.cs
 src/Tlachihuani.Tray/TrayMenu.cs
 src/Tlachihuani.Tray/TrayServices.cs
+src/Tlachihuani.Tray/TrayStartActions.cs
 src/Tlachihuani.Tray/UiTrace.cs
 src/Tlachihuani.Tray/WindowActivation.cs
 src/Tlachihuani.Tray/XaihtAccountsForm.cs
 src/Tlachihuani.Tray/XaihtCommands.cs
 src/Tlachihuani.Tray/XaihtLink.cs
+src/Tlachihuani.Tray/XaihtLinkAccess.cs
 src/Tlachihuani.Tray/packages.lock.json
 src/Tlachihuani.Windows/DownloadDelivery.cs
 src/Tlachihuani.Windows/ForcedStop.cs
@@ -351,6 +358,7 @@ src/Tlachihuani.Windows/Tlachihuani.Windows.csproj
 src/Tlachihuani.Windows/UserProcess.cs
 src/Tlachihuani.Windows/packages.lock.json
 tests/README.md
+tests/Tlachihuani.Checks/CompilerLifetimeChecks.cs
 tests/Tlachihuani.Checks/DesktopChecks.cs
 tests/Tlachihuani.Checks/DownloadAccessChecks.cs
 tests/Tlachihuani.Checks/FlowPillsChecks.cs
@@ -363,10 +371,18 @@ tests/Tlachihuani.Checks/ServiceReadinessChecks.cs
 tests/Tlachihuani.Checks/ServiceStopChecks.cs
 tests/Tlachihuani.Checks/Tlachihuani.Checks.csproj
 tests/Tlachihuani.Checks/TrayLayoutChecks.cs
+tests/Tlachihuani.Checks/TrayLifecycleChecks.cs
+tests/Tlachihuani.Checks/WorkerChannelChecks.cs
+tests/Tlachihuani.Checks/XaihtAccessChecks.cs
 tests/Tlachihuani.Checks/XaihtAccountsVisual.cs
 tests/Tlachihuani.Checks/XaihtCommandChecks.cs
 tests/Tlachihuani.Checks/XaihtRelayChecks.cs
 tests/Tlachihuani.Checks/packages.lock.json
+tests/Tlachihuani.HandGI.Checks/ControlPipeChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureDecisionChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureEngineChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureHostChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/Program.cs
 tests/Tlachihuani.HandGI.Checks/Tlachihuani.HandGI.Checks.csproj
@@ -381,9 +397,11 @@ tests/Tlachihuani.RC.ContainerChecks/Program.cs
 tests/Tlachihuani.RC.ContainerChecks/Tlachihuani.RC.ContainerChecks.csproj
 tests/Tlachihuani.RC.ContainerChecks/packages.lock.json
 tests/contracts/README.md
+tests/desktop/GestureControlAudit.ps1
 tests/desktop/README.md
 tests/desktop/ServicesAndHandGI.ps1
 tests/desktop/SetupWizard.ps1
+tests/desktop/TrayLifecycle.ps1
 tests/desktop/foreground_console.ps1
 tests/desktop/table_server.py
 tests/desktop/torrenter-table.md
@@ -438,6 +456,7 @@ tests/integration/rc_shoter_photo.py
 tests/integration/rc_source_checks.py
 tests/integration/test_delivery.py
 tests/integration/test_magnet_queue.py
+tests/integration/test_rc_contract_docs.py
 tests/integration/test_release_version.py
 tests/integration/test_transfer_recovery.py
 tests/tutorial/README.md

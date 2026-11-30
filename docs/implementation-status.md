@@ -1,8 +1,28 @@
-# Implementation status · 1.0.1
+# Implementation status · 1.2.0
 
-Latest version: **[1.0.1](releases/v1.0.1.md)**, a fix release for 1.0.0, the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.2.0](releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
 
-## In the source after 1.0.1 · commit 41b045a · 27 November 2026
+## 1.2.0 · approved website access · 30 November 2026
+
+The `v1.2.0` tag points to commit `59b4c0c`. XT recognizes the website's
+`rc_access_pending` and `rc_access_revoked` answers: waiting for approval keeps the key
+and its local account grants, while a revoked or removed key asks Remote-Controller to
+withdraw the connection's local grants. **Accounts…** shows the connected Google email.
+Visible checks on 30 November 2026: a Debug build with 0 warnings and 0 errors and 21/21
+XT access checks passed. These are source checks. See the [1.2.0 notes](releases/v1.2.0.md)
+and [xaiht.org link](xaiht-link.md).
+
+## 1.1.1 · HandGI audit · 29 November 2026
+
+The `v1.1.1` tag points to commit `415eac8`. A source audit of HandGI's Gesture Control
+corrected gesture decisions, capture buffers, camera lifecycle, worker lifetime, training,
+teaching publication, audio teardown and model recovery; the repaired Core passed all 27
+regression cases. It also carries the 27 November audit repairs (Torrenter's hung check,
+HandGI command cancellation and the Flow Pills compiler's process ownership) and the tray
+exit window. See the [29 November audit](verification/2026-11-29-gesture-control-audit.md)
+and the [27 November repairs](verification/2026-11-27-audit-repairs.md).
+
+## 1.1.0 · HandGI and Stop Services · commit 41b045a · 27 November 2026
 
 **HandGI** (`src/Tlachihuani.HandGI`, `src/Tlachihuani.HandGI.Core`) controls the sound
 volume with hand signs in front of a camera; XT controls it from **Services… → Runtime →
@@ -168,7 +188,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.0.1](releases/v1.0.1.md)**. The 0.3.3 documentation was
+Latest version: **[1.2.0](releases/v1.2.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -182,7 +202,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.0.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.2.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -259,7 +279,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.0.1 feature inventory.
+historical list as the current 1.2.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

@@ -1,9 +1,19 @@
-# Tlachihuani handoff · 27 November 2026 · 1.0.1
+# Tlachihuani handoff · 30 November 2026 · 1.2.0
 
-Latest version: **[1.0.1](docs/releases/v1.0.1.md)**, a fix release for
-[1.0.0](docs/releases/v1.0.0.md), Tlachihuani's first official release after several
+Latest version: **[1.2.0](docs/releases/v1.2.0.md)**, released 30 November 2026 as the
+companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1). `Directory.Build.props` and the internal project lock
-references declare 1.0.1. Dated sections below keep the versions they describe.
+references declare 1.2.0. Dated sections below keep the versions they describe.
+
+## 1.2.0 · approved website access · 30 November 2026
+
+The `v1.2.0` tag (`59b4c0c`) makes XT follow the website's access decision: a key
+waiting for approval keeps its local account grants, and a revoked or removed key
+withdraws them through Remote-Controller. It carries 1.1.1 (`415eac8`: the HandGI
+Gesture Control audit, the audit repairs and the tray exit window) and 1.1.0
+(`d135256`: HandGI and Stop Services). Read the [1.2.0 notes](docs/releases/v1.2.0.md)
+and [xaiht.org link](docs/xaiht-link.md). On 30 November 2026 Angela asked for the
+complete documentation to treat 1.2.0 as released; the sections below keep their dates.
 
 ## HandGI, Stop Services and the 1.0.1 package · 27 November 2026
 
@@ -746,12 +756,12 @@ The earlier handoff below is historical context.
 Work in `C:\Development\XAIHT\repo\Tlachihuani`. The separate Tlamatini reference checkout is `C:\Development\XAIHT\Tlamatini`. Read AGENTS.md, CLAUDE.md, [the Torrenter operating guide](docs/torrenter.md) and [implementation status](docs/implementation-status.md). The design baseline is Revision 05 of `TlachihuaniKickoffDesign.html` on Angela’s Desktop.
 
 The checkout path above supersedes the original location. Product metadata and
-internal project lock references now declare **1.0.1**; this documentation
+internal project lock references now declare **1.2.0**; this documentation
 pass preserves those existing edits. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
 
 ## Current version and installation evidence
 
-**Latest version: [1.0.1](docs/releases/v1.0.1.md), a fix release for 1.0.0, the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe the last documented pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.0.1 installation.
+**Latest version: [1.2.0](docs/releases/v1.2.0.md), released 30 November 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe the last documented pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.2.0 installation.
 
 The [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
 records 64 automated checks and 48 headed-browser checks across both development
@@ -777,14 +787,14 @@ The service and controller fixes require their respective installed updates.
 
 The root release command is now `Build-Release.cmd`; read [release building](docs/release-building.md). It rebuilds the current checkout at the latest numeric local Git-tag version and emits a checked ZIP/checksum in `dist`. Setup now asks for the optional common login shortcut and always creates Start/Desktop shortcuts. Services remain Manual/stopped after installation and reboot. The normal unelevated installer opens XT once after success; an elevated launch directs the operator to the normal Desktop shortcut.
 
-For 1.0.1, the builder selects the numeric `v1.0.1` tag; GitHub's release
+For 1.2.0, the builder selects the numeric `v1.2.0` tag; GitHub's release
 flags are independent, and suffixed tags are ignored. This documentation update
 does not stamp product metadata, build, install, modify services, create tags,
 commit or publish. The separate **Panels → Tlachihuani** lifecycle panel remains
 a design target; **Panels → Torrenter Workspace** is implemented.
 
 1. Complete the release acceptance gates with a sign-out/Explorer restart, reboot, power interruption, multi-day transfer, a second real Windows login and packaged signing/rollback qualification. Keep the original service’s force-stop consent helper on its own backlog.
-2. When authorized, qualify a fresh 1.0.1 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
+2. When authorized, qualify a fresh 1.2.0 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
 3. Keep the existing Tlamatini wrapped Torrenter client compatible with the scoped REST contract. The future Tlamatini Panels integration and agent catalog belong to that checkout. Preserve its protected database mechanics.
 
 Tlachihuani upstream is [angelahack1/Tlachihuani](https://github.com/angelahack1/Tlachihuani). Tlamatini upstream is [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini). Keep the implementation uncommitted until Angela requests otherwise. Snyk remains disabled.

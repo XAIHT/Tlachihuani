@@ -2,10 +2,10 @@
 
 Read [CLAUDE.md](CLAUDE.md) and [NEXT_SESSION.md](NEXT_SESSION.md) before implementation.
 
-Latest version: **[1.0.1](docs/releases/v1.0.1.md)**, a fix release for
-[1.0.0](docs/releases/v1.0.0.md), Tlachihuani's first official release after several
+Latest version: **[1.2.0](docs/releases/v1.2.0.md)**, released 30 November 2026;
+[1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases, as requested by Angela on 25 November 2026. Every current
-documentation pointer names 1.0.1. Historical versions and dated verification
+documentation pointer names 1.2.0. Historical versions and dated verification
 results remain historical. This documentation update does not authorize builds,
 tags, commits or publication.
 

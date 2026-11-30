@@ -3,16 +3,26 @@
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
 
-Latest version: **[1.0.1](docs/releases/v1.0.1.md)**, a fix release for
-[1.0.0](docs/releases/v1.0.0.md), Tlachihuani's first official release after several
+Latest version: **[1.2.0](docs/releases/v1.2.0.md)**, released 30 November 2026 as the
+companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. This checkout declares `1.0.1` in `Directory.Build.props` and internal
+for source verification. This checkout declares `1.2.0` in `Directory.Build.props` and internal
 project lock references. Preserve those matching values. Future stamps must update
 both together; documentation changes do not rebuild existing binaries or create Git tags.
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically, stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
+
+## Website approval · 1.2.0 · 30 November 2026
+
+XT treats the website's structured `rc_access_pending` and `rc_access_revoked`
+answers as account policy. Both stop the relay watchers and clear cached identity
+and answer snapshots. Pending keeps the key and its local account grants; revoked,
+or a removed key (401), asks Remote-Controller to revoke the connection's local
+grants and stops polling until that succeeds. A generic proxy or firewall 403
+stays a network error and never erases grants. Read [xaiht.org link](docs/xaiht-link.md)
+and the [1.2.0 notes](docs/releases/v1.2.0.md).
 
 ## Hosted prompt integration · 23 November review
 
@@ -78,10 +88,10 @@ kill-on-close Windows job, with every log tailed independently. Opening never ru
 Runs use only the agent templates, Python and `config.json` of the Tlamatini that publishes
 itself in `HKCU\Software\XAIHT\Tlamatini`. End processes only through the run's job; wait
 for `FlowRegistry.Idle` before closing. Keep the compiler and the pill validator in step with
-Tlamatini. In the current source (after 1.0.1, commit `41b045a`) the open window publishes
+Tlamatini. Since 1.1.0 (commit `41b045a`) the open window publishes
 its process record (`process.json`): **Services… → Runtime → Flow Pills → Stop** asks it to
 stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](docs/flow-pills.md)
-for behavior, limits and dated evidence. It ships in 1.0.0 and 1.0.1 and is verified from
+for behavior, limits and dated evidence. It ships in 1.0.0 through 1.2.0 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI · 27 November 2026
@@ -93,8 +103,8 @@ Ctrl+Alt+H shortcut belong to that session. XT reaches it through a pipe only th
 open and ends it only through its `service.json` record, whose PID, start time and executable
 are verified first. Stop Services ends it at once. Tests run it in a test folder
 (`TLACHIHUANI_USER_DIR`) with `--camera-off`: never turn on Angela's camera in a test. Read
-[HandGI](docs/handgi.md) and run its visible checks (`tests/desktop/ServicesAndHandGI.ps1`). It is in the
-source after 1.0.1 (commit `41b045a`); see the [27 November verification](docs/verification/2026-11-27-handgi.md).
+[HandGI](docs/handgi.md) and run its visible checks (`tests/desktop/ServicesAndHandGI.ps1`). It was released in
+1.1.0 (commit `41b045a`) and audited in 1.1.1; see the [27 November verification](docs/verification/2026-11-27-handgi.md) and the [29 November audit](docs/verification/2026-11-29-gesture-control-audit.md).
 
 ## Original service design decisions
 

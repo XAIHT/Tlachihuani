@@ -1,6 +1,6 @@
 # Verification
 
-Latest version: **[1.0.1](../docs/releases/v1.0.1.md)**, a fix release for 1.0.0, the first official release. The documentation incorporates
+Latest version: **[1.2.0](../docs/releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.

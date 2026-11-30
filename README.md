@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/releases/v1.0.1.md"><img src="assets/branding/badge-version.svg" alt="Tlachihuani v1.0.1, latest release — release notes" /></a>
+  <a href="docs/releases/v1.2.0.md"><img src="assets/branding/badge-version.svg" alt="Tlachihuani v1.2.0, latest release — release notes" /></a>
   <a href="#installation"><img src="assets/branding/badge-windows.svg" alt="Windows 11 x64 installation" /></a>
   <a href="packaging/setup/README.md"><img src="assets/branding/badge-package.svg" alt="Offline ZIP installation package" /></a>
   <a href="#build-from-source"><img src="assets/branding/badge-dotnet.svg" alt="Build with .NET 10" /></a>
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b>Latest release: <a href="docs/releases/v1.0.1.md">v1.0.1</a></b> · first official release <a href="docs/releases/v1.0.0.md">v1.0.0</a> (after pre-releases 0.1.0–0.40.1) ·
+  <b>Latest release: <a href="docs/releases/v1.2.0.md">v1.2.0</a></b> · first official release <a href="docs/releases/v1.0.0.md">v1.0.0</a> (after pre-releases 0.1.0–0.40.1) ·
   <a href="LICENSE"><b>MIT License</b></a><br />
   Offline Windows installer &amp; uninstaller · Self-contained .NET 10 + CPython/libtorrent · Optional XT at sign-in · Control Panel removal
 </p>
@@ -108,7 +108,7 @@
 Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 0 background services. Each Windows service runs as its own virtual account (`NT SERVICE\*`), and remote phone prompts travel exclusively over XT's outgoing HTTPS connection.
 
 <p align="center">
-  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.0.1 architecture diagram: outgoing HTTPS link to xaiht.org with zero open ports, unelevated Windows User Session (XT System Tray, HandGI hand-sign volume control with its camera, hand models on the DirectML GPU and Windows volume, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
+  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.2.0 architecture diagram: outgoing HTTPS link to xaiht.org with zero open ports, unelevated Windows User Session (XT System Tray, HandGI hand-sign volume control with its camera, hand models on the DirectML GPU and Windows volume, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
 </p>
 
 <details>
@@ -248,14 +248,14 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 
 ## Security and current boundaries
 
-| Area | Implemented guarantee | Current 1.0.1 boundary |
+| Area | Implemented guarantee | Current 1.2.0 boundary |
 | :--- | :--- | :--- |
-| **Service privilege & startup** | Three separate own-process virtual accounts (`NT SERVICE\*`), Manual/stopped on install and reboot. Optional login shortcut starts XT only—never services or downloads. | Clean-Windows installation and reboot acceptance of the 1.0.1 package remain open gates ([1.0.1 notes](docs/releases/v1.0.1.md)). |
+| **Service privilege & startup** | Three separate own-process virtual accounts (`NT SERVICE\*`), Manual/stopped on install and reboot. Optional login shortcut starts XT only—never services or downloads. | Clean-Windows installation and reboot acceptance of the 1.2.0 package remain open gates ([1.2.0 notes](docs/releases/v1.2.0.md)). |
 | **Closed operation surface** | ACL-protected local named pipes and loopback-only HTTP (`Host`, `Origin`, `Sec-Fetch-Site`, CSP, `no-store`, rate limiting). Never executes arbitrary commands, executable paths, or browser-supplied PIDs. XT's **Stop Services** ends a service only through the process Windows names for it, after checking its executable against the installation. | `Tlachihuani.Elevated` force-stop helper and the separate **Panels → Tlachihuani** lifecycle modal remain planned design targets. |
-| **xaiht.org phone prompts** | Outgoing-only HTTPS long polling (no open ports/firewall rules), DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
+| **xaiht.org phone prompts** | Outgoing-only HTTPS long polling (no open ports/firewall rules), DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). Since 1.2.0 a key waiting for website approval keeps its local grants, and a revoked or removed key withdraws them ([xaiht.org link](docs/xaiht-link.md)). | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
 | **Local Remote-Controller** | Loopback-only (`127.0.0.1:12481`), P-256 non-exportable browser signing keys, 5-minute single-use invitations with full fingerprint comparison, DOMPurify HTML sanitization, `outcome_unknown` on disconnect instead of replay. | Direct LAN/VPN/Internet transport, ML-KEM-1024 / ML-DSA-87 post-quantum profile (`post-quantum-required` fails closed) and phone audio capture remain disabled ([Remote-Controller](docs/remote-controller.md)). |
 | **Flow Pills & Torrenter** | Flow Pills uses only the installed Tlamatini's agents/Python/models and terminates processes solely via per-run Windows Job Objects. Torrenter sanitizes metainfo paths/symlinks, verifies SHA-256 after disk-complete pause, and requires native XT approval to erase files. | Flow Pills passed visible source runs with installed Tlamatini agents; a real Ollama-answered pill and Terminater steps are not yet verified ([Flow Pills](docs/flow-pills.md#verification--25-november-2026)). |
-| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent. | In the source after 1.0.1 (commit `41b045a`). Verified in visible source runs with the camera off and installed from a locally built 1.0.1 package; real signs on the installed package and a computer without a supported NVIDIA card are not yet tested ([27 Nov evidence](docs/verification/2026-11-27-handgi.md)). |
+| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent. | Released in 1.1.0 (commit `41b045a`) and audited in 1.1.1. Verified in visible source runs with the camera off and installed from a locally built 1.0.1 package; real signs on the installed package and a computer without a supported NVIDIA card are not yet tested ([27 Nov evidence](docs/verification/2026-11-27-handgi.md)). |
 | **Packaging & verification** | Self-contained offline ZIP with `manifest.json`, `SHA256SUMS.txt` and `.zip.sha256`; MSI cabinet payloads are verified byte-for-byte against published files. | Current builds are **unsigned**; Authenticode signing requires a publisher certificate. |
 
 ---
@@ -266,8 +266,8 @@ Requires **Windows 11 x64**. The offline package bundles private **.NET 10** and
 
 ### Install with the Windows wizard
 
-1. **Extract the release archive.** Download `Tlachihuani-1.0.1-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even 1.0.0, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
-2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.0.1**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
+1. **Extract the release archive.** Download `Tlachihuani-1.2.0-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
+2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.2.0**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
 3. **Locate XT.** After **Installation complete**, XT opens gray in your normal session (check the hidden-icons arrow beside the clock). **Start menu** and **Desktop** shortcuts always reopen it. If the wizard itself was launched elevated, launch XT from either shortcut in your normal desktop session.
 4. **Start services on demand.** All three services remain **Stopped / Manual** after installation and reboot. Signing in opens XT only if you opted in and never starts services or downloads. Choose **XT → Start Services** when you want them online.
 
@@ -302,7 +302,7 @@ Create the complete, verified offline distributable from a visible Command Promp
 Build-Release.cmd
 ```
 
-Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.0.1, `v1.0.1`; suffixed tags like `v1.0.1-rc.1` are ignored), stamps product metadata and internal project locks, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
+Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.2.0, `v1.2.0`; suffixed tags like `v1.2.0-rc.1` are ignored), stamps product metadata and internal project locks, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
 
 * `dist\Tlachihuani-<version>-windows-x64.zip`
 * `dist\Tlachihuani-<version>-windows-x64.zip.sha256`
@@ -348,11 +348,21 @@ This development profile does not enable Internet access, modify installed appli
 
 ---
 
-## What's new in 1.0.1
+## What's new in 1.2.0
+
+Tlachihuani **1.2.0** follows the website's access decision. When xaiht.org answers that a Google account is **waiting for approval**, XT keeps the computer key and its local account grants, so the same key works again once the administrator approves it. When access is **revoked** or the key is removed, XT asks Remote-Controller to withdraw that connection's local grants, and says so when Remote-Controller must be started first. **Accounts…** shows the connected Google email beside the immutable website user number. It is the companion release of Tlamatini v1.99.0. See the [1.2.0 release notes](docs/releases/v1.2.0.md) and [xaiht.org link](docs/xaiht-link.md).
+
+### 1.1.1 · HandGI checked and audit repairs
+
+A source audit of HandGI's Gesture Control corrected gesture decisions, capture, camera start and stop, training and teaching; the repaired Core passed all 27 regression cases. **Exit tray** offers ending all Tlachihuani activity or hiding XT while its background work continues, and Torrenter's hung check, HandGI's command cancellation and the Flow Pills compiler's process ownership were repaired. See the [29 November audit](docs/verification/2026-11-29-gesture-control-audit.md) and the [27 November repairs](docs/verification/2026-11-27-audit-repairs.md).
+
+### 1.1.0 · HandGI and Stop Services
+
+[HandGI](docs/handgi.md) hand signs, a **Stop Services** that ends every service at once, and **Services… → Runtime** sections that give every service the same light, status line and buttons (commit `41b045a`). See the [27 November verification](docs/verification/2026-11-27-handgi.md).
+
+### 1.0.1 · fix release
 
 Tlachihuani **1.0.1** fixes **Start Services** when the Torrenter engine is slow to answer after a start. A slow answer now means busy, not dead: Jobs keeps the engine and the web workspace running instead of restarting them until XT's readiness check gave up, and the engine traces far less. See the [1.0.1 release notes](docs/releases/v1.0.1.md).
-
-**In the source after 1.0.1 (commit `41b045a`):** [HandGI](docs/handgi.md) hand signs, a **Stop Services** that ends every service at once, and **Services… → Runtime** sections that give every service the same light, status line and buttons. See the [27 November verification](docs/verification/2026-11-27-handgi.md).
 
 ### 1.0.0 · first official release
 
@@ -391,7 +401,7 @@ Tlachihuani **1.0.0** is the first official release after pre-releases `0.1.0` t
 
 | For operators & users | For developers & verification |
 | :--- | :--- |
-| [1.0.1 release notes](docs/releases/v1.0.1.md) · [1.0.0](docs/releases/v1.0.0.md) · [0.38.0](docs/releases/v0.38.0.md) · [0.37.0](docs/releases/v0.37.0.md) · [0.36.0](docs/releases/v0.36.0.md) · [0.3.3](docs/releases/v0.3.3.md) | [Architecture & process planes](docs/architecture.md) |
+| [1.2.0 release notes](docs/releases/v1.2.0.md) · [1.0.1](docs/releases/v1.0.1.md) · [1.0.0](docs/releases/v1.0.0.md) · [0.38.0](docs/releases/v0.38.0.md) · [0.37.0](docs/releases/v0.37.0.md) · [0.36.0](docs/releases/v0.36.0.md) · [0.3.3](docs/releases/v0.3.3.md) | [Architecture & process planes](docs/architecture.md) |
 | [Flow Pills guide](docs/flow-pills.md) · [HandGI hand signs](docs/handgi.md) | [Controller commands & JSON protocol](docs/control-protocol.md) |
 | [xaiht.org link, phone prompts & Tlachihuani.log](docs/xaiht-link.md) | [Release building guide](docs/release-building.md) · [Visible execution policy](docs/development-execution.md) |
 | [Exploring Tlachihuani.log (log viewer)](docs/log-viewer.md) | [Tlamatini integration design](docs/tlamatini-integration.md) |

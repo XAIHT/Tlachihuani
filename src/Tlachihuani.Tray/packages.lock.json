@@ -5,7 +5,7 @@
       "tlachihuani.client": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Windows": "[1.1.0, )"
+          "Tlachihuani.Windows": "[1.2.0, )"
         }
       },
       "tlachihuani.contracts": {
@@ -14,26 +14,26 @@
       "tlachihuani.core": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Contracts": "[1.1.0, )"
+          "Tlachihuani.Contracts": "[1.2.0, )"
         }
       },
       "tlachihuani.flowpills": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Windows": "[1.1.0, )"
+          "Tlachihuani.Windows": "[1.2.0, )"
         }
       },
       "tlachihuani.rc": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Contracts": "[1.1.0, )"
+          "Tlachihuani.Contracts": "[1.2.0, )"
         }
       },
       "tlachihuani.windows": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Core": "[1.1.0, )",
-          "Tlachihuani.RC": "[1.1.0, )"
+          "Tlachihuani.Core": "[1.2.0, )",
+          "Tlachihuani.RC": "[1.2.0, )"
         }
       }
     },
