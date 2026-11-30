@@ -28,7 +28,8 @@ internal static class XaihtAccountsVisual
                         new JsonObject{["id"]=en,["display_name"]="angela QA",["edition"]="english",["application_state"]="ready"},
                         new JsonObject{["id"]=es,["display_name"]="angela QA",["edition"]="spanish",["application_state"]="offline"})});
                 }
-                using var dialog=new XaihtAccountsForm(owner,new XaihtIdentity(new string('a',64),"https://xaiht.org",42,7),Native);
+                using var dialog=new XaihtAccountsForm(owner,new XaihtIdentity(new string('a',64),"https://xaiht.org",42,7),Native,
+                    new XaihtLinkOwner("alice@xaiht.org","Alice"));
                 using var timer=new System.Windows.Forms.Timer{Interval=1000};var phase=0;
                 var focusWait=System.Diagnostics.Stopwatch.StartNew();var focusAttempts=0;
                 timer.Tick+=(_,_)=>
@@ -50,6 +51,7 @@ internal static class XaihtAccountsVisual
                         if(phase==0)
                         {
                             Require(list.Items.Count==2 && list.CheckedItems.Count==0,"English and Spanish remain separate and unselected");
+                            Require(controls.OfType<Label>().Any(label=>label.Text.Contains("alice@xaiht.org (website user #7)")),"Approval identifies the Google account being authorized");
                             Require(Screen.FromControl(dialog).WorkingArea.Contains(dialog.Bounds),"Dialog fits visible desktop");
                             Capture(dialog,Path.Combine(output,"accounts-unselected.png"));
                             list.SetItemChecked(0,true);save.PerformClick();phase++;

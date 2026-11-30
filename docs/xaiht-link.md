@@ -68,13 +68,26 @@ starts or reconnects answers at once, so XT and the page show Online together.
 
 ## Connect a computer
 
-1. Sign in at xaiht.org with Google, open **Tlamatini-RC** in the menu (shown
-   only after sign-in), type a name under **Add a computer** and choose
+1. Sign in at xaiht.org with the Google account approved by the website
+   administrator. Approval is specific to that verified Google identity; knowing
+   another person's email address does not grant access. Open **Tlamatini-RC**,
+   type a name under **Add a computer** and choose
    **Create key**. The key starts with `xrc_` and is shown only once.
 2. In XT open **Services… → xaiht.org → Connect…**. Leave the website as
    `https://xaiht.org`, paste the key and choose **Connect**.
 3. The xaiht.org tab shows **Online** with the computer's name, and the page
    shows the computer online with its Windows name, XT version and address.
+
+Each person creates their own computer entry and key while signed in to their
+own Google account. Do not distribute Angela's key or reuse one person's key
+on somebody else's machine. No shared account or shared computer list is needed.
+The key is a saved computer credential, not a code requested again on every page
+refresh. Google sign-in remains on the website; XT never asks for the Google password.
+
+With the matching website update, **Accounts…** shows the connected Google email
+and its immutable website user number. Check that identity before granting any
+local account. Older website responses without profile fields still show the
+immutable user number; email is a display aid and never replaces identity checks.
 
 **Disconnect** in the same tab stops asking and deletes the saved key. Use
 **Remove** on the page to make a key stop working at once, for example for a
@@ -104,6 +117,36 @@ work and withdraws authority from work already running. Disconnecting the websit
 link stops transport and forgets its key; reconnecting with a different key requires
 fresh account approval. Remote launch, remote shutdown, audio and arbitrary shell
 commands are not added to this website command interface.
+
+The website administrator can withdraw a person's RC approval separately from
+the local account owner. The updated website denies that person's computer poll,
+command and result requests. Updated XT recognizes the website's structured
+`rc_access_pending` and `rc_access_revoked` responses. For both it stops its
+active relay watchers and clears cached account identity and full-answer snapshots.
+
+- **Waiting for approval** (`rc_access_pending`) keeps the key and its local
+  account grants. Once the administrator approves the Google account, the same
+  key works again; nothing has to be replaced or re-approved in XT.
+- **Revoked** (`rc_access_revoked`), and a removed key (**401**), make XT ask
+  Remote-Controller to revoke the known connection's local grants. If
+  Remote-Controller is stopped, XT shows **Access not accepted** with a request
+  to start it, and does not poll xaiht.org again until that revocation succeeds.
+  The retry lives in the running XT; after an XT restart the old key is still
+  refused by the website, so its remaining local grants cannot be reached
+  through xaiht.org. To remove them anyway, use **Disable remote access** on
+  that account's Tlamatini **Panels → Tlachihuani · Remote-Controller** page.
+
+The existing adapter authorization check then requests cancellation of running work;
+this cannot undo actions that have already completed. After a known connection
+is revoked, restore website approval, remove its old computer entry and create
+a replacement key, then reconnect XT and explicitly check the local accounts
+again before using it remotely. Restoring membership never revives an old
+computer key.
+
+A generic proxy/firewall **403** remains a network error and does not erase
+local grants. The error body is bounded, and only the two defined JSON error
+codes trigger account-policy rejection. The website administrator cannot grant
+themselves access to a computer's local Tlamatini accounts through this UI.
 
 ## Reliable command and answer delivery
 
@@ -250,7 +293,10 @@ boundary before expecting these controls in an older installed binary.
 | Not connected | No key saved. Use **Connect…**. |
 | Connecting… | XT is making its first request. |
 | Offline / retrying | xaiht.org could not be reached; XT retries every 2 to 60 seconds. Check the network. **See log** names the cause. |
-| Key not accepted | The computer was removed on xaiht.org or the key is wrong. Create a new key and connect again. |
+| Access not accepted · key | The computer was removed on xaiht.org or the key is wrong. Create a new key and connect again. |
+| Access not accepted · waiting for approval | Sign in with the intended Google account and ask the website administrator to approve RC access. The key and local account approvals are kept and work again after approval. |
+| Access not accepted · start Remote-Controller | The website revoked this connection and XT is waiting for Remote-Controller to revoke its local grants. Start **Services… → Remote-Controller…**; XT then continues. |
+| Access not accepted · revoked | Account access or this computer's authorization was revoked. After account approval is restored, replace the computer entry/key, reconnect XT and approve the intended local accounts again. |
 | Key unreadable | The saved key cannot be read by this Windows user. Connect again. |
 
 ## Limits

@@ -80,22 +80,39 @@ internal sealed class XaihtLink
     private CancellationTokenSource restart = new();
     private XaihtLinkStatus status = new("off", "Not connected to xaiht.org.", null, null, null, null, 0);
     private XaihtIdentity? identity;
-    private readonly XaihtCommands commands = new();
+    private XaihtIdentity? pendingRevocation;
+    private XaihtLinkOwner? owner;
+    private CancellationTokenSource authority = new();
+    private readonly XaihtCommands commands;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonObject>> native;
+    private readonly Func<XaihtLinkSettings?> loadSettings;
+    private readonly Func<HttpClient> client;
+
+    internal XaihtLink(Func<JsonObject, CancellationToken, Task<JsonObject>>? call = null,
+        Func<XaihtLinkSettings?>? load = null, Func<HttpClient>? clientFactory = null)
+    {
+        native = call ?? Tlachihuani.Windows.RcEndpoint.CallInstalledAsync;
+        commands = new(native);
+        loadSettings = load ?? XaihtLinkStore.Load;
+        client = clientFactory ?? (() => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            { Timeout = TimeSpan.FromSeconds(WaitSeconds + 20) });
+    }
 
     internal XaihtLinkStatus Status { get { lock (gate) return status; } }
     internal XaihtIdentity? Identity { get { lock (gate) return identity; } }
+    internal XaihtLinkOwner? Owner { get { lock (gate) return owner; } }
 
     // Settings changed (Connect or Disconnect): drop the current request and start again.
     internal void Reconfigure()
     {
-        lock (gate) { identity = null; restart.Cancel(); }
+        lock (gate) { identity = null; owner = null; authority.Cancel(); restart.Cancel(); }
         commands.ClearSnapshots();
     }
 
     internal async Task RunAsync(CancellationToken closing)
     {
-        using var cleanup = closing.Register(commands.ClearSnapshots);
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(WaitSeconds + 20) };
+        using var cleanup = closing.Register(() => { lock (gate) { identity = null; owner = null; authority.Cancel(); } commands.ClearSnapshots(); });
+        using var http = client();
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Tlachihuani", version));
         var backoff = TimeSpan.FromSeconds(2);
         while (!closing.IsCancellationRequested)
@@ -112,7 +129,7 @@ internal sealed class XaihtLink
             }
             using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, changed);
             XaihtLinkSettings? settings;
-            try { settings = XaihtLinkStore.Load(); }
+            try { settings = loadSettings(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidDataException or CryptographicException)
             {
                 Set("error", "The saved xaiht.org key could not be read. Connect again.", null, null);
@@ -130,13 +147,35 @@ internal sealed class XaihtLink
             if (Status.State is "off" or "error") Set("connecting", "Connecting to " + settings.Server + "…", settings.Server, null);
             try
             {
-                await PollOnce(http, settings, both.Token, changed, closing);
+                await RevokeRejectedConnection(both.Token);
+                await PollOnce(http, settings, both.Token, closing);
                 backoff = TimeSpan.FromSeconds(2);
             }
             catch (OperationCanceledException) when (changed.IsCancellationRequested || closing.IsCancellationRequested) { }
+            catch (LocalRevocationPendingException pending)
+            {
+                // xaiht.org already refused this connection; only the local grant
+                // revocation is waiting for Remote-Controller. Say that, instead of
+                // reporting the website as unreachable, and do not poll before it ends.
+                Set("rejected", pending.Message, settings.Server, null);
+                pass.Dispose();
+                if (!await Pause(backoff, both.Token, closing)) return;
+                backoff = TimeSpan.FromSeconds(Math.Min(60, backoff.TotalSeconds * 2));
+            }
             catch (RejectedException rejected)
             {
+                lock (gate)
+                {
+                    // Only a revoked or removed key withdraws local grants. Waiting for
+                    // approval keeps them: the same key works again once it is approved.
+                    if (rejected.RevokesLocalGrants) pendingRevocation ??= identity;
+                    identity = null; owner = null; authority.Cancel();
+                }
+                commands.ClearSnapshots();
                 Set("rejected", rejected.Message, settings.Server, null);
+                try { await RevokeRejectedConnection(both.Token); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                { TlachihuaniLog.Warn("xaiht.org", "Remote account access rejected; local grant revocation will retry when Remote-Controller is available."); }
                 pass.Dispose();
                 if (!await Pause(TimeSpan.FromSeconds(60), both.Token, closing)) return;
             }
@@ -152,6 +191,19 @@ internal sealed class XaihtLink
         }
     }
 
+    private async Task RevokeRejectedConnection(CancellationToken token)
+    {
+        XaihtIdentity? rejected;
+        lock (gate) rejected = pendingRevocation;
+        if (rejected is null) return;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        try { await native(new JsonObject { ["op"] = "xaiht-revoke-connection", ["connection_id"] = rejected.ConnectionId }, deadline.Token); }
+        catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested)
+        { throw new LocalRevocationPendingException(ex); }
+        lock (gate) if (pendingRevocation == rejected) pendingRevocation = null;
+    }
+
     private static async Task<bool> Pause(TimeSpan delay, CancellationToken wake, CancellationToken closing)
     {
         try { await Task.Delay(delay, wake); }
@@ -159,7 +211,7 @@ internal sealed class XaihtLink
         return !closing.IsCancellationRequested;
     }
 
-    private async Task PollOnce(HttpClient http, XaihtLinkSettings settings, CancellationToken token, CancellationToken changed, CancellationToken closing)
+    private async Task PollOnce(HttpClient http, XaihtLinkSettings settings, CancellationToken token, CancellationToken closing)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(WaitSeconds + 20));
@@ -171,22 +223,26 @@ internal sealed class XaihtLink
         Authorize(request, settings);
         request.Headers.TryAddWithoutValidation("X-Tlachihuani-Command-Protocol", "1");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-        // Only xaiht.org's own 401 means the key is wrong; a 403 usually comes from
-        // a firewall in front of the website (for example a bot check).
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new RejectedException("xaiht.org did not accept this computer's key. Create a new key on xaiht.org and connect again.");
+        if (await XaihtLinkAccess.Rejection(response, token) is { } rejection)
+            throw new RejectedException(rejection.Message, rejection.RevokesLocalGrants);
         if (response.StatusCode == HttpStatusCode.Forbidden)
             throw new HttpRequestException("xaiht.org answered 403 Forbidden; a firewall in front of the website may be blocking XT.");
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"xaiht.org answered {(int)response.StatusCode} {response.ReasonPhrase}.");
         var body = JsonNode.Parse(await XaihtCommands.ReadBounded(response.Content, 512 * 1024, token)) as JsonObject ?? throw new InvalidDataException("xaiht.org sent an unexpected answer.");
         var computer = (string?)body["computer"]?["name"];
-        Set("online", "Connected. xaiht.org shows this computer as online.", settings.Server, computer);
-        if ((long?)body["computer"]?["id"] is long computerId && (long?)body["computer"]?["user_id"] is long userId)
+        if ((long?)body["computer"]?["id"] is not long computerId || (long?)body["computer"]?["user_id"] is not long userId)
+            throw new InvalidDataException("xaiht.org did not identify this computer's owner.");
+        var current = XaihtAccess.Validate(new XaihtIdentity(RcProtocol.Hash(settings.Server + "\n" + settings.Key), settings.Server, computerId, userId));
+        CancellationToken authorized;
+        lock (gate)
         {
-            var current = XaihtAccess.Validate(new XaihtIdentity(RcProtocol.Hash(settings.Server + "\n" + settings.Key), settings.Server, computerId, userId));
-            lock (gate) identity = current;
-            commands.Receive(http, settings, current, body["commands"] as JsonArray, changed, closing);
+            token.ThrowIfCancellationRequested();
+            if (identity is not null && identity != current) authority.Cancel();
+            if (authority.IsCancellationRequested) { authority.Dispose(); authority = new(); }
+            identity = current; owner = XaihtLinkOwner.Read(body["owner"]); authorized = authority.Token;
         }
+        Set("online", "Connected. xaiht.org shows this computer as online.", settings.Server, computer);
+        commands.Receive(http, settings, current, body["commands"] as JsonArray, authorized, closing);
         var ids = new List<long>();
         foreach (var item in body["messages"]?.AsArray() ?? [])
         {
@@ -265,5 +321,18 @@ internal sealed class XaihtLink
         }
     }
 
-    private sealed class RejectedException(string message) : Exception(message);
+    private sealed class RejectedException(string message, bool revokesLocalGrants) : Exception(message)
+    {
+        internal bool RevokesLocalGrants { get; } = revokesLocalGrants;
+    }
+
+    // The website refused the connection, but Remote-Controller could not yet
+    // revoke its local account grants. Not an IOException: it is not a network fault.
+    private sealed class LocalRevocationPendingException(Exception inner) : Exception(Describe(inner), inner)
+    {
+        private static string Describe(Exception inner) =>
+            "xaiht.org withdrew this computer's access. Start Remote-Controller in XT (Services… → Remote-Controller…) "
+            + "so XT can finish revoking this connection's local account grants; XT does not contact xaiht.org again until it has."
+            + (inner is RcFault ? " Remote-Controller answered: " + inner.Message : "");
+    }
 }

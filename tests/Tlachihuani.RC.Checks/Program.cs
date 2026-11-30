@@ -378,6 +378,23 @@ Test("316 website: queued cancellation cannot target another account", f =>
     Eq("accepted",f.Ops.Get(p,prompt.Id).State);
 });
 
+Test("317 website: revoking one owner preserves the other owner's connection", f =>
+{
+    var (access, first) = ApproveWebsite(f);
+    var otherIdentity = Website() with { ConnectionId = new string('b', 64), ComputerId = 22, UserId = 23 };
+    access.SetAccounts(otherIdentity, [f.Binding.Id], f.Sid);
+    var second = access.Principal(otherIdentity, f.Binding.Id, f.Sid);
+    var running = f.Ops.Submit(first, "first-running", "conversation.submit", J("{\"text\":\"First owner\"}"), 300);
+    Eq(running.Id, f.Ops.TakeNext(f.Adapter, f.Sid, "application")!.Id);
+    var queued = f.Ops.Submit(second, "second-queued", "conversation.submit", J("{\"text\":\"Second owner\"}"), 300);
+    access.RevokeConnection(Website().ConnectionId, f.Sid);
+    Fault("website_not_approved", () => access.Principal(Website(), f.Binding.Id, f.Sid));
+    Fault("device_unavailable", () => f.Ops.Progress(running.Id, f.Adapter, f.Sid, J("{\"type\":\"status\"}")));
+    Eq(second.DeviceId, access.Principal(otherIdentity, f.Binding.Id, f.Sid).DeviceId);
+    Eq("accepted", f.Ops.Get(second, queued.Id).State);
+    Eq(queued.Id, f.Ops.TakeNext(f.Adapter, f.Sid, "application")!.Id);
+});
+
 var results = new List<object>(); var failed = 0;
 foreach (var test in tests)
 {

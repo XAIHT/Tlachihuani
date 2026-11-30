@@ -100,7 +100,7 @@ internal sealed class ServiceDialogs : StudioForm
         var key = new TextBox { UseSystemPasswordChar = true, PlaceholderText = "xrc_…" };
         form.Controls.Add(Studio.Label("Website", Studio.Small), 0, 0); form.Controls.Add(Studio.Field(website, "Website"), 0, 1);
         form.Controls.Add(Studio.Label("Computer key", Studio.Small), 0, 3); form.Controls.Add(Studio.Field(key, "Computer key"), 0, 4);
-        var help = Studio.Label("Sign in at xaiht.org, open Tlamatini-RC and choose Add this computer. Paste the key it shows here. "
+        var help = Studio.Label("Sign in at xaiht.org with your approved Google account, open Tlamatini-RC and choose Add a computer. Paste its computer key here. "
             + "The key is kept for your Windows account only.", Studio.Small, Studio.Muted);
         help.AutoEllipsis = false; help.TextAlign = ContentAlignment.TopLeft; help.Padding = new Padding(0, 6, 0, 0);
         form.Controls.Add(help, 0, 5);

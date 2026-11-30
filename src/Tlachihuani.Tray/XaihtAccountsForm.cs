@@ -19,12 +19,13 @@ internal sealed class XaihtAccountsForm : StudioForm
     private sealed record Choice(string Id, string Label) { public override string ToString() => Label; }
 
     internal XaihtAccountsForm(Form owner, XaihtIdentity identity,
-        Func<JsonObject, CancellationToken, Task<JsonObject>>? call = null)
+        Func<JsonObject, CancellationToken, Task<JsonObject>>? call = null, XaihtLinkOwner? websiteOwner = null)
         : base(owner.Icon, "Tlachihuani · Website accounts", "Tlachihuani   /   xaiht.org", "Choose remote accounts", new(700, 470), new(620, 430))
     {
         this.identity = identity; native = call ?? RcEndpoint.CallInstalledAsync;
-        var layout = Studio.Grid([-1], [82, 10, -1, 10, 54]);
-        var explanation = Studio.Label($"Allow website user #{identity.UserId} on {identity.Origin}, computer #{identity.ComputerId}, to chat with the accounts checked below. "
+        var layout = Studio.Grid([-1], [106, 10, -1, 10, 54]);
+        var recipient = websiteOwner?.Label(identity.UserId) ?? $"website user #{identity.UserId}";
+        var explanation = Studio.Label($"Allow {recipient} on {identity.Origin}, computer #{identity.ComputerId}, to chat with the accounts checked below. "
             + "The website carries prompts and answers over HTTPS; this connection is not end-to-end or post-quantum encrypted. Uncheck an account to revoke its access.", Studio.Small, Studio.Body);
         explanation.AutoEllipsis = false; explanation.TextAlign = ContentAlignment.TopLeft;
         layout.Controls.Add(explanation, 0, 0);

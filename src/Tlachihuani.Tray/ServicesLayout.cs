@@ -145,7 +145,7 @@ internal sealed partial class ServicesForm
         websiteAccounts = Command("Accounts…", () =>
         {
             if (XaihtLink.Shared.Identity is not { } identity) return;
-            using var dialog = new XaihtAccountsForm(this, identity); dialog.ShowDialog(this);
+            using var dialog = new XaihtAccountsForm(this, identity, websiteOwner: XaihtLink.Shared.Owner); dialog.ShowDialog(this);
         });
         foreach (var button in new[] { connect, websiteAccounts, disconnect }) button.Width = Math.Max(button.Width, ButtonWidth);
         page.Controls.Add(Section(linkLine.Build(connect, websiteAccounts, disconnect)), 0, 0);
@@ -195,7 +195,7 @@ internal sealed partial class ServicesForm
             "online" => (Mood.On, "Online" + (s.Computer is null ? "" : $"   ·   {s.Computer}")),
             "connecting" => (Mood.Busy, "Connecting…"),
             "offline" => (Mood.Busy, "Offline   ·   retrying"),
-            "rejected" => (Mood.Problem, "Key not accepted"),
+            "rejected" => (Mood.Problem, "Access not accepted"),
             "error" => (Mood.Problem, "Key unreadable"),
             _ => (Mood.Off, saved ? "Waiting for XT" : "Not connected")
         });

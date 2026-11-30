@@ -28,6 +28,7 @@ if (args is ["--log-viewer-preview", var logFile]) return LogViewerChecks.Previe
 if (args is ["--service-readiness", var serviceEvidence]) return ServiceReadinessChecks.Run(serviceEvidence);
 if (args.Length > 0 && args[0] == "--xaiht-relay") return await XaihtRelayChecks.Run(args[1..]);
 if (args is ["--xaiht-accounts-dialog", var websiteDialogOutput]) return XaihtAccountsVisual.Run(websiteDialogOutput);
+if (args is ["--xaiht-access-checks"]) { await XaihtAccessChecks.Run(); return 0; }
 if (args is ["--handgi-lifecycle", var handgiExe]) return await ServiceStopChecks.HandGILifecycle(handgiExe);
 if (args is ["--flow-pills-lifecycle", var trayExe]) return await ServiceStopChecks.FlowPillsLifecycle(trayExe);
 
@@ -43,6 +44,7 @@ try
     await Check("Worker reply ownership and genuine hung detection", () => WorkerChannelChecks.Run());
     await Check("Compiler cancellation, output and parent-exit containment", () => CompilerLifetimeChecks.Run(Path.Combine(AppContext.BaseDirectory, "compiler-lifetime-checks")));
     await Check("Website command relay: real envelopes, lease snapshots and bounded transport", XaihtCommandChecks.Run);
+    await Check("Website access: verified owner display and revocation", XaihtAccessChecks.Run);
     await Check("Flow Pills: Tlamatini's flow rules, independent log tails, owned agent processes and machine limits", FlowPillsChecks.Run);
     await Check("XT offers exit choices and retains all-component start/stop actions", () =>
     {
