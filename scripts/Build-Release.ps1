@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $savedEnvironment=@{}
-foreach($name in 'TEMP','TMP','DOTNET_CLI_HOME','NUGET_PACKAGES','DOTNET_CLI_TELEMETRY_OPTOUT','DOTNET_GENERATE_ASPNET_CERTIFICATE','PYTHONDONTWRITEBYTECODE','TL_PUBLISH_DIR','TL_SETUP_WORK','TL_SETUP_OUTPUT'){
+foreach($name in 'TEMP','TMP','DOTNET_CLI_HOME','NUGET_PACKAGES','DOTNET_CLI_TELEMETRY_OPTOUT','DOTNET_GENERATE_ASPNET_CERTIFICATE','PYTHONDONTWRITEBYTECODE','TLACHIHUANI_USER_DIR','TL_PUBLISH_DIR','TL_SETUP_WORK','TL_SETUP_OUTPUT'){
     $savedEnvironment[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
 }
 $lock=$null
@@ -23,6 +23,8 @@ try {
     [void][IO.Directory]::CreateDirectory($cache)
     # Set scratch BEFORE the visibility probe compiles its native declarations.
     $env:TEMP=$env:TMP=$cache
+    # Developer build traces and test state belong to the checkout, not AppData.
+    $env:TLACHIHUANI_USER_DIR=Join-Path $cache 'user-state'
     $env:DOTNET_CLI_HOME=Join-Path $cache 'dotnet'
     $env:NUGET_PACKAGES=Join-Path $cache 'packages'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'

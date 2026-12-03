@@ -7,6 +7,24 @@ using Tlachihuani.FlowPills;
 internal static class CompilerLifetimeChecks
 {
     private static string Self => Path.ChangeExtension(typeof(CompilerLifetimeChecks).Assembly.Location, ".exe");
+    private sealed record MarkerIdentity(int Pid, long StartTimeUtcTicks);
+
+    private static string MarkerText(Process process) => JsonSerializer.Serialize(
+        new MarkerIdentity(process.Id, process.StartTime.ToUniversalTime().Ticks));
+
+    private static void PublishMarker(string marker)
+    {
+        // Publish only after the complete identity is closed. File existence must
+        // not signal readiness while File.WriteAllText still owns a write handle.
+        string staging = marker + ".writing-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            File.WriteAllText(staging, MarkerText(process));
+            File.Move(staging, marker);
+        }
+        finally { if (File.Exists(staging)) File.Delete(staging); }
+    }
 
     // Stand-in for Python: uses the real compiler's stdin/stdout contract. It never runs agents.
     internal static int Compiler()
@@ -17,7 +35,7 @@ internal static class CompilerLifetimeChecks
         if (mode == "hang")
         {
             using var descendant = Spawn("--compiler-descendant", Path.Combine(folder, "descendant.pid"));
-            File.WriteAllText(Path.Combine(folder, "compiler.pid"), Environment.ProcessId.ToString());
+            PublishMarker(Path.Combine(folder, "compiler.pid"));
             Thread.Sleep(TimeSpan.FromMinutes(2));
         }
         if (mode == "invalid") { Console.Write("not JSON"); return 1; }
@@ -29,7 +47,7 @@ internal static class CompilerLifetimeChecks
 
     internal static int Descendant(string marker)
     {
-        File.WriteAllText(marker, Environment.ProcessId.ToString());
+        PublishMarker(marker);
         Thread.Sleep(TimeSpan.FromMinutes(2));
         return 0;
     }
@@ -50,6 +68,7 @@ internal static class CompilerLifetimeChecks
         Environment.SetEnvironmentVariable("TLACHIHUANI_USER_DIR", Path.Combine(root, "user-state"));
         try
         {
+            await MarkerReadChecks(root);
             foreach (string stop in new[] { "force", "graceful", "dispose" })
             {
                 string folder = NewFolder(root, stop);
@@ -148,25 +167,125 @@ internal static class CompilerLifetimeChecks
         foreach (string arg in args) start.ArgumentList.Add(arg);
         return Process.Start(start)!;
     }
-    private static async Task<Process> Observe(string folder, string name)
+    internal static async Task MarkerReadChecks(string root)
+    {
+        string folder = NewFolder(root, "marker-sharing");
+        using var child = Spawn("--compiler-descendant", Path.Combine(folder, "owned-child.pid"));
+        _ = child.Handle;
+        try
+        {
+            string marker = Path.Combine(folder, "compiler.pid");
+            Task<Process> observation;
+            using (var writer = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                writer.Write(System.Text.Encoding.UTF8.GetBytes(MarkerText(child)));
+                writer.Flush();
+                observation = Observe(folder, "compiler.pid", TimeSpan.FromSeconds(3));
+                await Task.Delay(150);
+                if (observation.IsCompleted)
+                {
+                    using var premature = await observation;
+                    throw new InvalidOperationException("Observer read a marker before its exclusive writer released it");
+                }
+            }
+            using (var observed = await observation)
+                Require(observed.Id == child.Id, "Observer returned a different process after marker publication");
+            Console.WriteLine("PASS compiler marker: sharing violation retries until the writer closes");
+
+            using (var writer = new FileStream(marker, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                await ExpectMarkerTimeout(folder, "compiler.pid", expectSharingError: true);
+            }
+            Console.WriteLine("PASS compiler marker: a permanently locked record times out");
+
+            File.WriteAllText(marker, "not-a-pid");
+            await ExpectMarkerTimeout(folder, "compiler.pid");
+            Console.WriteLine("PASS compiler marker: malformed record times out without attaching to a process");
+
+            await ExpectMarkerTimeout(folder, "missing.pid");
+            Console.WriteLine("PASS compiler marker: missing record times out");
+
+            File.WriteAllText(marker, JsonSerializer.Serialize(new MarkerIdentity(child.Id,
+                child.StartTime.ToUniversalTime().Ticks - 1)));
+            try
+            {
+                using var unexpected = await Observe(folder, "compiler.pid");
+                throw new InvalidOperationException("A stale process identity was accepted");
+            }
+            catch (InvalidOperationException error) when (error.Message.StartsWith("Unexpected test child identity", StringComparison.Ordinal))
+            {
+                Require(!child.HasExited, "Refusing a stale marker must not terminate its process");
+            }
+            Console.WriteLine("PASS compiler marker: stale start time is refused without terminating the process");
+        }
+        finally { End(child); }
+    }
+
+    private static async Task ExpectMarkerTimeout(string folder, string name, bool expectSharingError = false)
+    {
+        var elapsed = Stopwatch.StartNew();
+        try
+        {
+            using var unexpected = await Observe(folder, name, TimeSpan.FromMilliseconds(200));
+            throw new InvalidOperationException("Unpublished marker unexpectedly identified a process");
+        }
+        catch (TimeoutException error)
+        {
+            Require(error.Message.Contains(name, StringComparison.Ordinal), "Marker timeout must name the record");
+            if (expectSharingError) Require(error.InnerException is IOException, "Locked marker timeout must retain its sharing-error diagnostic");
+            Require(elapsed.Elapsed < TimeSpan.FromSeconds(3), "Marker observation exceeded its bounded timeout");
+        }
+    }
+
+    private static async Task<Process> Observe(string folder, string name, TimeSpan? timeout = null)
     {
         string marker = Path.Combine(folder, name);
         var wait = Stopwatch.StartNew();
-        while (wait.Elapsed < TimeSpan.FromSeconds(10))
+        Exception? lastReadError = null;
+        while (wait.Elapsed < (timeout ?? TimeSpan.FromSeconds(10)))
         {
-            if (File.Exists(marker) && int.TryParse(File.ReadAllText(marker), out int pid))
+            MarkerIdentity? identity = null;
+            try
             {
-                var process = Process.GetProcessById(pid);
-                Require(string.Equals(process.MainModule?.FileName, Self, StringComparison.OrdinalIgnoreCase), "Unexpected test child identity");
-                _ = process.Handle; // Retain the exact process identity for all cleanup.
-                return process;
+                if (File.Exists(marker)) identity = JsonSerializer.Deserialize<MarkerIdentity>(File.ReadAllText(marker));
+            }
+            catch (IOException error) when (error is FileNotFoundException || (error.HResult & 0xffff) is 32 or 33)
+            {
+                // A visible name is not proof that a writer (or scanner) released
+                // the file. Retry only transient sharing/lock/publication races.
+                lastReadError = error;
+            }
+            catch (JsonException error) { lastReadError = error; }
+            if (identity is { Pid: > 0, StartTimeUtcTicks: > 0 })
+            {
+                var process = Process.GetProcessById(identity.Pid);
+                try
+                {
+                    _ = process.Handle; // Pin identity before validation and retain it for cleanup.
+                    Require(process.StartTime.ToUniversalTime().Ticks == identity.StartTimeUtcTicks &&
+                        string.Equals(process.MainModule?.FileName, Self, StringComparison.OrdinalIgnoreCase),
+                        "Unexpected test child identity in " + marker);
+                    return process;
+                }
+                catch { process.Dispose(); throw; }
             }
             await Task.Delay(25);
         }
-        throw new TimeoutException("Compiler did not publish " + marker);
+        throw new TimeoutException("Compiler did not publish a readable complete identity: " + marker, lastReadError);
     }
     private static void End(Process process)
-    { if (!process.HasExited) { process.Kill(entireProcessTree: true); process.WaitForExit(5000); } }
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                Require(process.WaitForExit(5000), "Owned fixture process did not exit during cleanup");
+            }
+        }
+        catch (InvalidOperationException) when (process.HasExited) { }
+        catch (System.ComponentModel.Win32Exception) when (process.HasExited) { }
+    }
     private static void Require(bool value, string message)
     { if (!value) throw new InvalidOperationException(message); }
 }

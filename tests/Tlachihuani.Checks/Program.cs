@@ -14,6 +14,7 @@ if (args is ["-I", "-B", var compilerScript] && Path.GetFileName(compilerScript)
 if (args is ["--compiler-descendant", var compilerMarker]) return CompilerLifetimeChecks.Descendant(compilerMarker);
 if (args is ["--compiler-parent", var compilerFolder]) return CompilerLifetimeChecks.Parent(compilerFolder);
 if (args is ["--compiler-lifetime-checks", var compilerRoot]) { await CompilerLifetimeChecks.Run(compilerRoot); return 0; }
+if (args is ["--compiler-marker-checks", var markerRoot]) { await CompilerLifetimeChecks.MarkerReadChecks(markerRoot); return 0; }
 if (args is ["--compiler-real-python", var realCompilerRoot, var compilerPython]) { CompilerLifetimeChecks.RealPython(realCompilerRoot, compilerPython); return 0; }
 if (args is ["--worker-channel-echo"]) return WorkerChannelChecks.Echo();
 if (args is ["--worker-channel-checks"]) { await WorkerChannelChecks.Run(); return 0; }

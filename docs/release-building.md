@@ -73,6 +73,15 @@ If an earlier run was cancelled with Ctrl+C, its failure can read "SDK could not
 resolved by the SDK resolver because the worker node was shut down". That message
 comes from the cancellation itself, not from a fault in the build.
 
+## Compiler marker sharing errors in older checks
+
+An older Flow Pills check could fail with an `IOException` while reading
+`compiler.pid`, even after compilation succeeded. The fixture now publishes a
+closed, complete process identity atomically, and the observer handles transient
+file locks within its deadline. Use the repaired checkout and rerun
+`Build-Release.cmd`; do not disable the lifetime checks or kill processes by name.
+See the [reproduction and regression evidence](verification/2026-11-30-release-compiler-marker.md).
+
 ## Version and source
 
 The numeric product version is **1.2.0**. The existing builder selects the
