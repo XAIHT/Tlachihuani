@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI lets a person control Windows with simple hand signs in front of a camera. Nothing has to
+HandGI controls sound volume. Nothing has to
 be set up or taught first: it comes with ready-made signs. It is part of Tlachihuani and runs as a
 service of the signed-in user, because the camera, the sound volume and its keyboard shortcut
 belong to that user's session (never Session 0).
