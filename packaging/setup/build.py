@@ -48,17 +48,24 @@ config.write_text(f'[assembly:System.Reflection.AssemblyProduct("{NAME}")]\n'
                   f'[assembly:System.Reflection.AssemblyFileVersion("{VERSION}.0")]\n'
                   f'internal static class Product {{ public const string Code="{CODE}", Name="{NAME}", Family="{FAMILY}"; }}\n')
 
-def compile_tool(name, source, *extra):
+# The wizards: plain-language results, the administrator helper's single Windows
+# Installer transaction (live progress, Abort, undo) and the window itself.
+WIZARD = ("Explain.cs", "Transaction.cs", "Wizard.cs")
+
+def compile_tool(name, sources, *extra, generated=()):
     target = WORK / name
+    if isinstance(sources, str):
+        sources = (sources,)
     args = [str(CSC), "/nologo", "/platform:x64", "/target:winexe", "/optimize+",
             "/win32icon:" + str(ICON), "/out:" + str(target),
             "/reference:System.ServiceProcess.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Web.Extensions.dll",
-            *extra, str(config), str(SRC / "Ownership.cs"), str(SRC / "ServiceIdentity.cs"), str(SRC / source)]
+            *extra, str(config), *(str(g) for g in generated), str(SRC / "Ownership.cs"), str(SRC / "ServiceIdentity.cs"),
+            *(str(SRC / s) for s in sources)]
     subprocess.run(args, check=True)
     return target
 
 guard = compile_tool("SetupIdentity.exe", "Guard.cs")
-remove = compile_tool("Uninstaller.exe", "Wizard.cs", "/define:REMOVE")
+remove = compile_tool("Uninstaller.exe", WIZARD, "/define:REMOVE")
 def child(parent, tag, **attrs):
     return ET.SubElement(parent, tag, attrs)
 def ident(prefix, key):
@@ -83,6 +90,8 @@ child(pkg,"SetProperty",Id="ARPINSTALLLOCATION",Value="[appRoot]",Before="Instal
 child(pkg,"SetProperty",Id="ARPREADME",Value="[appRoot]Setup\\START-HERE.html",Before="InstallValidate",Sequence="execute")
 child(pkg,"Property",Id="TLOPERATOR",Secure="yes")
 child(pkg,"Property",Id="TLTRAYSTARTUP",Value="0",Secure="yes")
+# The wizard's transaction id: binds the identity journal to this one transaction.
+child(pkg,"Property",Id="TLSTAMP",Secure="yes")
 child(pkg,"SetProperty",Id="TLOPERATOR",Value="[UserSID]",Before="CostFinalize",Sequence="execute",Condition="NOT TLOPERATOR")
 files=child(child(child(pkg,"StandardDirectory",Id="ProgramFiles64Folder"),"Directory",Id="vendor",Name="XAIHT"),"Directory",Id="appRoot",Name=NAME)
 feature=child(pkg,"Feature",Id="Complete",Title=NAME,Level="1")
@@ -154,13 +163,24 @@ seq=child(pkg,"InstallExecuteSequence")
 for name,mode,condition in [("InspectInstall","install","NOT Installed"),("InspectRepair","repair",'Installed AND NOT (REMOVE~="ALL")'),("InspectRemove","remove",'Installed AND REMOVE~="ALL"')]:
     child(pkg,"CustomAction",Id=name,BinaryRef="Guard",ExeCommand=mode+' [TLOPERATOR] "[appRoot]."',Execute="deferred",Impersonate="no",Return="check")
     child(seq,"Custom",Action=name,Before="StopServices",Condition=condition)
-child(pkg,"CustomAction",Id="CreateIdentity",FileRef=ident("F","Setup/SetupIdentity.exe"),ExeCommand="state [TLOPERATOR]",Execute="deferred",Impersonate="no",Return="check")
-child(seq,"Custom",Action="CreateIdentity",After="InstallServices",Condition='NOT (REMOVE~="ALL")')
+# Creating the identities is the one change Windows Installer cannot undo by itself:
+# UndoIdentity (rollback) removes exactly what this transaction created, and
+# ForgetIdentity (commit) closes the identity journal once the installation is final.
+child(pkg,"CustomAction",Id="UndoIdentity",BinaryRef="Guard",ExeCommand="undo-state [TLSTAMP]",Execute="rollback",Impersonate="no",Return="ignore")
+child(pkg,"CustomAction",Id="CreateIdentity",FileRef=ident("F","Setup/SetupIdentity.exe"),ExeCommand="state [TLOPERATOR] [TLSTAMP]",Execute="deferred",Impersonate="no",Return="check")
+child(pkg,"CustomAction",Id="ForgetIdentity",BinaryRef="Guard",ExeCommand="forget-state [TLSTAMP]",Execute="commit",Impersonate="no",Return="ignore")
+child(seq,"Custom",Action="UndoIdentity",After="InstallServices",Condition='NOT (REMOVE~="ALL")')
+child(seq,"Custom",Action="CreateIdentity",After="UndoIdentity",Condition='NOT (REMOVE~="ALL")')
+child(seq,"Custom",Action="ForgetIdentity",After="CreateIdentity",Condition='NOT (REMOVE~="ALL")')
 wxs=WORK/"Package.wxs"
 ET.ElementTree(xml).write(wxs,encoding="utf-8",xml_declaration=True)
 msi=WORK/(NAME+".msi")
 subprocess.run([str(ROOT/"artifacts/setup-tools/wix.exe"),"build","-arch","x64","-intermediatefolder",str(WORK/"obj"),"-o",str(msi),str(wxs)],check=True)
-setup=compile_tool("Installer.exe","Wizard.cs","/resource:"+str(msi)+",package.msi")
+# Exact sizes for the wizard's free-space check: installed files and the package.
+installed=sum(p.stat().st_size for _,p in payload)+sum(p.stat().st_size for p in (guard,remove,guide))
+sizes=WORK/"Payload.cs"
+sizes.write_text(f"internal static class Payload {{ public const long InstalledBytes={installed}L, PackageBytes={msi.stat().st_size}L; }}\n",encoding="ascii")
+setup=compile_tool("Installer.exe",WIZARD,"/resource:"+str(msi)+",package.msi",generated=(sizes,))
 import shutil
 for p in (setup,remove,guide):
     stage=OUT/(p.name+".new")

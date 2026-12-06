@@ -7,8 +7,14 @@ internal static class Guard {
     static int Main(string[] args){
         try{
             SetupLog.Write("installer action started: "+String.Join(" ",args)+" (as "+System.Security.Principal.WindowsIdentity.GetCurrent().Name+")");
-            if(args.Length==2 && args[0]=="state") Ownership.Provision(args[1]);
-            else if(args.Length==3 && (args[0]=="install"||args[0]=="repair"||args[0]=="remove")){
+            string mode=args.Length>0?args[0]:"";
+            if(mode=="state" && (args.Length==2 || args.Length==3)) Ownership.Provision(args[1],args.Length==3?args[2]:null);
+            // Rollback and commit actions of the identity journal (Return="ignore" in the package).
+            else if((mode=="undo-state" || mode=="forget-state") && args.Length<=2){
+                string stamp=args.Length==2?args[1]:null;
+                if(mode=="undo-state") Ownership.UndoProvision(stamp); else Ownership.ForgetProvision(stamp);
+            }
+            else if(args.Length==3 && (mode=="install"||mode=="repair"||mode=="remove")){
                 if(!String.Equals(Ownership.Program,Path.GetFullPath(args[2]).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unexpected install root.");
                 // Windows Installer selects the action from its own Installed/REMOVE
                 // state. A deferred LocalSystem process cannot infer that transaction

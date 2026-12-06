@@ -98,12 +98,14 @@ docs/verification/2026-11-29-gesture-control-audit.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
+packaging/setup/Explain.cs
 packaging/setup/Fixture.cs
 packaging/setup/Guard.cs
 packaging/setup/Ownership.cs
 packaging/setup/README.md
 packaging/setup/START-HERE.html
 packaging/setup/ServiceIdentity.cs
+packaging/setup/Transaction.cs
 packaging/setup/Wizard.cs
 packaging/setup/build.py
 packaging/windows/Install-Jobs.ps1
@@ -400,6 +402,7 @@ tests/contracts/README.md
 tests/desktop/GestureControlAudit.ps1
 tests/desktop/README.md
 tests/desktop/ServicesAndHandGI.ps1
+tests/desktop/SetupTransactions.ps1
 tests/desktop/SetupWizard.ps1
 tests/desktop/TrayLifecycle.ps1
 tests/desktop/foreground_console.ps1
@@ -459,6 +462,8 @@ tests/integration/test_magnet_queue.py
 tests/integration/test_rc_contract_docs.py
 tests/integration/test_release_version.py
 tests/integration/test_transfer_recovery.py
+tests/setup/Run-SetupUnitTests.ps1
+tests/setup/SetupTests.cs
 tests/tutorial/README.md
 tests/tutorial/hosted_video_runtime.mjs
 tests/tutorial/record_hosted_walkthrough.mjs

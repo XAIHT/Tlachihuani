@@ -58,7 +58,8 @@ function Apply-Wizard($name,$action,$success){
  Open-Wizard $name
  Click Review
  Click $action
- [void](Wait-For $success {if(Button 'Setup did not finish'){Click Finish;Close-Check;throw 'Wizard reported failure. Inspect the Windows Installer log.'};Button $success} 180)
+ # Every result other than success offers "Try again" (the heading names the cause).
+ [void](Wait-For $success {if(Button 'Try again'){Click Finish;Close-Check;throw 'Wizard reported a problem. Read its result page in Tlachihuani.log and the Windows Installer log.'};Button $success} 180)
  Say "PASS $success"
  Click Finish
  Close-Check
