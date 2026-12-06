@@ -14,10 +14,10 @@ The README uses local SVG badges for the current version/channel, Windows platfo
 .NET and REST API. They share the hero's slate, blue, teal and gold palette and do not
 depend on an external badge service. Keep `badge-version.svg` aligned with
 the README's release notes. The current documentation badge reads **LATEST
-RELEASE v1.2.0**, using the existing gold accent; its title and accessible label
+RELEASE v1.2.1**, using the existing gold accent; its title and accessible label
 match. Angela declared 1.0.0 the first official release, after the pre-releases,
-on 25 November 2026; 1.0.1 followed on 26 November as a fix release, and 1.2.0
-is the latest release (30 November). Preserve an
+on 25 November 2026; 1.0.1 followed on 26 November as a fix release, 1.2.0 on 30 November,
+and 1.2.1 is the latest release (6 December). Preserve an
 explicitly requested channel designation. A
 future package stamp uses
 `Directory.Build.props` and internal project locks together. Preserve historical

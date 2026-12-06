@@ -1,6 +1,17 @@
-# Implementation status · 1.2.0
+# Implementation status · 1.2.1
 
-Latest version: **[1.2.0](releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.2.1 · setup transactions · 6 December 2026
+
+The `v1.2.1` tag marks the commit that declares 1.2.1; it carries `31e248f`. Installer.exe and
+Uninstaller.exe run Windows Installer from their administrator helper as one transaction: Abort
+undoes every change, including the identity folders the transaction created, the bar follows
+Windows Installer's own progress, and every result is explained in plain words. Visible checks on
+6 December 2026 on the isolated QA package: 97/97 checks in 10 cases passed, and the control on
+the previous package failed only its two progress-bar checks, as intended. Setup unit checks:
+629/629. The 1.2.1 package has not been installed on a clean Windows. See the
+[1.2.1 notes](releases/v1.2.1.md) and the [setup guide](../packaging/setup/README.md).
 
 ## 1.2.0 · approved website access · 30 November 2026
 
@@ -188,7 +199,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.2.0](releases/v1.2.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.2.1](releases/v1.2.1.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -202,7 +213,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.2.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.2.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -279,7 +290,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.2.0 feature inventory.
+historical list as the current 1.2.1 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

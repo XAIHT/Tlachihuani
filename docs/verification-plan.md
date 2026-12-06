@@ -1,10 +1,10 @@
 # Verification plan
 
-Latest version: **[1.2.0](releases/v1.2.0.md)**. Consult
+Latest version: **[1.2.1](releases/v1.2.1.md)**. Consult
 [implementation status](implementation-status.md) and the
 [10 November source results](verification/2026-11-10-torrenter-recovery.md) before
 marking any gate complete. Historical source checks and MSI fixtures do not
-certify a newly built 1.2.0 installation. HandGI's checks are in the
+certify a newly built 1.2.1 installation. HandGI's checks are in the
 [27 November record](verification/2026-11-27-handgi.md). Remote-Controller gates are in the
 [predeployment checklist](remote-control-predeployment-checklist.md); the XT
 workspace sign-in source evidence is the [17 November record](verification/2026-11-17-workspace-signin.md);

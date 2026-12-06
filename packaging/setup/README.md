@@ -1,6 +1,6 @@
 # Windows setup
 
-Latest version: **[1.2.0](../../docs/releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release after several pre-releases.
+Latest version: **[1.2.1](../../docs/releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release after several pre-releases.
 
 The two x64 Windows wizards use Tlamatini's dark setup palette, Segoe UI and the original XT icon. Their title and version label use the compiled assembly version sourced from the project's `Directory.Build.props`. Installer.exe contains a compressed Windows Installer package. Uninstaller.exe targets the corresponding registered product. Neither needs the source tree at runtime.
 
@@ -23,7 +23,7 @@ existing version identifiers and installed services remain unchanged.
 
 ## Install and operate
 
-Use Windows 11 x64. Extract the matching `Tlachihuani-1.2.0-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.2.0**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
+Use Windows 11 x64. Extract the matching `Tlachihuani-1.2.1-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.2.1**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
 
 Before Review, choose **Show XT at Windows sign-in (all users of this PC)** or leave it unchecked. Review displays that choice. After **Installation complete**, the original unelevated wizard opens the gray tray icon once; all installed services remain stopped. **Start menu and Desktop shortcuts** always reopen XT. If the entire wizard was launched as administrator, use either shortcut from your normal Desktop session. Choose **Start Services** in XT when needed.
 
@@ -46,9 +46,9 @@ Stop all services from XT. Exit the tray in every active Windows session. Start 
 
 Windows Installer removes registered services, its own shortcuts and packaged files. Downloads, application-generated exports, job state and account manifests are retained. Reinstall as the original operator. Windows Installed apps also provides removal if the standalone uninstaller is lost. A different-version installation or a script-managed deployment must be maintained using the tools for that installation. An in-place upgrade is not offered by these wizards.
 
-### Moving from an earlier wizard installation to 1.2.0
+### Moving from an earlier wizard installation to 1.2.1
 
-This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Stop Services, exit XT, remove the old wizard installation through Windows or its original uninstaller and run the 1.2.0 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.2.0-windows-x64.zip` when its selected numeric tag is 1.2.0. Existing historical packages and tags remain unchanged.
+This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Stop Services, exit XT, remove the old wizard installation through Windows or its original uninstaller and run the 1.2.1 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.2.1-windows-x64.zip` when its selected numeric tag is 1.2.1. Existing historical packages and tags remain unchanged.
 
 For a legacy PowerShell installation, use its [unregister scripts](../windows/README.md) first. Disable its per-user XT startup entry. Preserve the legacy program directory and both ProgramData directories under separate backup names before a fresh wizard install. A journal in a renamed legacy folder is a backup, not an imported queue. Leave it intact.
 
@@ -73,7 +73,7 @@ If Review reports an existing service, unexpected image, different operator, or 
 
 For the complete release, run **`Build-Release.cmd`** from a visible Command Prompt at the repository root (or `.\Build-Release.cmd` in PowerShell). It reads the latest numeric local release tag, stamps product versions, rebuilds into fresh staging, checks the payload and writes the ZIP plus SHA-256 into **`dist/`**. It performs no Git writes or publication. See [the full command guide](../../docs/release-building.md).
 
-The latest version is 1.2.0, released 30 November 2026; 1.0.0 was the first official release. The existing builder
+The latest version is 1.2.1, released 6 December 2026; 1.0.0 was the first official release. The existing builder
 selects numeric tags and ignores suffixes such as `-rc.1`; the offline guide's
 `{{VERSION}}` is replaced from the actual package version. The documentation
 update did not regenerate installers or certify their acceptance.
@@ -108,7 +108,7 @@ identity state and does not touch the production installation or downloads.
 A successful workstation review or isolated SCM test does not certify production Jobs startup. Use the guest test or a clean Windows QA machine for that release gate.
 
 * **Setup unit checks.** `tests\setup\Run-SetupUnitTests.ps1` compiles the wizard sources with `tests\setup\SetupTests.cs`, once as the Installer and once as the Uninstaller, and checks the words for every result and the reading of Windows Installer's progress, step, cancel and error messages. It changes nothing on the PC.
-* **Transaction checks.** `tests\desktop\SetupTransactions.ps1 -Bundle <QA package>` runs from an elevated, verified foreground console on the isolated QA package only. It installs and removes it, aborts an installation and a removal in the middle (holding Windows Installer at a step read from the previous run's log, where the progress bar must show how far Windows Installer really is), closes the setup window and ends the administrator helper mid-transaction, starts a second installation while a first one holds Windows Installer, refuses an unmanaged program folder, removes with the installed Uninstaller.exe's temporary copy and repeats install/remove cycles, checking the PC after each. Shoter photographs every checkpoint.
+* **Transaction checks.** `tests\desktop\SetupTransactions.ps1 -Bundle <QA package>` runs from an elevated, verified foreground console on the isolated QA package only. It installs and removes it, aborts an installation and a removal in the middle (holding Windows Installer at a step read from the previous run's log, where the progress bar must show how far Windows Installer really is), closes the setup window and ends the administrator helper mid-transaction, starts a second installation while a first one holds Windows Installer, refuses an unmanaged program folder, removes with the installed Uninstaller.exe's temporary copy and repeats install/remove cycles, checking the PC after each. Its clicks reach a button only while it is visible on screen, as one input batch, and never twice. Shoter photographs every checkpoint.
 
 ## Native Windows registration
 

@@ -3,16 +3,27 @@
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
 
-Latest version: **[1.2.0](docs/releases/v1.2.0.md)**, released 30 November 2026 as the
+Latest version: **[1.2.1](docs/releases/v1.2.1.md)**, released 6 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
 companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. This checkout declares `1.2.0` in `Directory.Build.props` and internal
+for source verification. This checkout declares `1.2.1` in `Directory.Build.props` and internal
 project lock references. Preserve those matching values. Future stamps must update
 both together; documentation changes do not rebuild existing binaries or create Git tags.
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically, stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
+
+## Setup transactions · 1.2.1 · 6 December 2026
+
+Installer.exe and Uninstaller.exe run Windows Installer from their administrator helper as one
+transaction (`packaging/setup/Transaction.cs`). Abort undoes every change, including the identity
+folders the transaction created (the `UndoIdentity` and `ForgetIdentity` actions, bound by
+`TLSTAMP`); the bar follows Windows Installer's own progress; every result is explained in plain
+words (`packaging/setup/Explain.cs`). Unit checks: `tests/setup/Run-SetupUnitTests.ps1`. Visible
+transaction checks: `tests/desktop/SetupTransactions.ps1`, only on the isolated QA package from
+`packaging/setup/build.py --isolated-acceptance`, never on the real Tlachihuani identities. Read the
+[1.2.1 notes](docs/releases/v1.2.1.md) and the [setup guide](packaging/setup/README.md).
 
 ## Website approval · 1.2.0 · 30 November 2026
 
@@ -91,7 +102,7 @@ for `FlowRegistry.Idle` before closing. Keep the compiler and the pill validator
 Tlamatini. Since 1.1.0 (commit `41b045a`) the open window publishes
 its process record (`process.json`): **Services… → Runtime → Flow Pills → Stop** asks it to
 stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](docs/flow-pills.md)
-for behavior, limits and dated evidence. It ships in 1.0.0 through 1.2.0 and is verified from
+for behavior, limits and dated evidence. It ships in 1.0.0 through 1.2.1 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI · 27 November 2026

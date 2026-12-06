@@ -40,7 +40,7 @@ flowchart LR
 
 The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
 
-## Implemented planes · 1.2.0
+## Implemented planes · 1.2.1
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and

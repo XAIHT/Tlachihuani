@@ -1,6 +1,6 @@
 # Verification
 
-Latest version: **[1.2.0](../docs/releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.2.1](../docs/releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
@@ -20,6 +20,11 @@ metadata queue, delivery, release packaging and setup tests. Start with the
 The [foundation results](../docs/verification/2026-10-11-foundation.md) remain
 historical evidence. SCM registration, cross-account security and shell tray
 behavior require separate installed acceptance.
+
+`tests/setup/Run-SetupUnitTests.ps1` checks the setup wizards' result texts and their reading
+of Windows Installer's progress, once as the Installer and once as the Uninstaller; 629 checks
+passed on 6 December 2026. The visible transaction checks, `tests/desktop/SetupTransactions.ps1`,
+run only on the isolated QA package; see the [setup guide](../packaging/setup/README.md#reproduce-a-build).
 
 `scripts/Test-ServiceReadiness.ps1` builds a separate optimized configuration in
 a verified visible console and runs `--service-readiness <evidence directory>`.

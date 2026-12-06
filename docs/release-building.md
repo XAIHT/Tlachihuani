@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.2.0](releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release.
+Latest version: **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -84,10 +84,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.2.0**. The existing builder selects the
-`v1.2.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.2.1**. The existing builder selects the
+`v1.2.1` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.2.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.2.1-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting

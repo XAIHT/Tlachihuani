@@ -1,8 +1,8 @@
-# Project files · 1.2.0
+# Project files · 1.2.1
 
 Active checkout: `C:\Development\XAIHT\repo\Tlachihuani`.
 
-Latest version: **[Tlachihuani 1.2.0](releases/v1.2.0.md)**, released 30 November 2026; 1.0.0 was the first official release. Source inventory
+Latest version: **[Tlachihuani 1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release. Source inventory
 updated 30 November 2026. Includes the tracked files; ignored installers, local evidence and build
 intermediates are excluded.
 
@@ -65,6 +65,7 @@ docs/releases/v0.38.0.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
 docs/releases/v1.2.0.md
+docs/releases/v1.2.1.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md

@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.2.0](../../docs/releases/v1.2.0.md)** workspace, use
+For the **[1.2.1](../../docs/releases/v1.2.1.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -62,7 +62,7 @@ and the layout screenshots.
 
 Real XT tray presence/menu, Explorer restart, per-session behavior, DPI, keyboard operation and host consent. Every harness must be visible, monitored and retain truthful evidence; no headless mode. See [the execution policy](../../docs/development-execution.md).
 
-For the installer and uninstaller UI, use [the setup acceptance commands](../../packaging/setup/README.md#reproduce-a-build).
+For the installer and uninstaller UI and their transactions (`SetupWizard.ps1`, `SetupTransactions.ps1`), use [the setup acceptance commands](../../packaging/setup/README.md#reproduce-a-build).
 
 From a verified foreground PowerShell console, build the solution in Release, then run the native dialog audit at the desktop DPI and the Windows 96-DPI baseline. Both runs display the production forms, measure their controls at default and minimum size, and save screenshots. Credential and erasure views use fixtures.
 
