@@ -22,15 +22,18 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     private readonly SynchronizationContext ui;
     private readonly HotkeyWindow shortcut = new();
     private readonly VolumeOsd osd = new();
-    private readonly System.Windows.Forms.Timer pump = new() { Interval = 50 };
+    private readonly GestureOsd gestureOsd = new();
+    private readonly System.Windows.Forms.Timer pump = new() { Interval = 33 };
     private readonly ControlPipe pipe;
     private SettingsForm? settings;
     private MainForm? expert;
     private string problem = "";
     private readonly CameraStartGate cameraStarts = new();
     private bool exiting;
+    private bool? pendingHandControl;
+    private readonly bool previewMode;
 
-    internal static int Run(string? page, bool cameraOff = false)
+    internal static int Run(string? page, bool cameraOff = false, bool previewMode = false)
     {
         using var singleton = new Mutex(true, HandGIEndpoint.SingletonName, out bool first);
         if (!first)
@@ -49,13 +52,13 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             if (e.ExceptionObject is Exception ex) TraceLog.E("HandGI was stopped by an unexpected error", ex);
         };
         Native.DisableProcessPowerThrottling();
-        LegacyImport.Run();
+        if (!previewMode) LegacyImport.Run();
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         var log = new HandGiLog(null) { MinimumLevel = LogLevel.Debug };
         LogBridge.Attach(log);
         var app = new AppController(log);
         HandGIService service;
-        try { service = new HandGIService(app, page, cameraOff); }
+        try { service = new HandGIService(app, page, cameraOff, previewMode); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
         {
             TraceLog.E("HandGI could not start", ex);
@@ -81,11 +84,16 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         }
     }
 
-    private HandGIService(AppController app, string? page, bool cameraOff)
+    private HandGIService(AppController app, string? page, bool cameraOff, bool previewMode)
     {
         this.app = app;
+        this.previewMode = previewMode;
+        app.AttachHost(this);
+        app.GestureBannerVisibilityChanged += OnGestureBannerVisibilityChanged;
+        app.GestureNotificationReady += OnGestureNotification;
+        app.GestureLiveFeedbackReady += OnGestureLiveFeedback;
         ui = SynchronizationContext.Current ?? throw new InvalidOperationException("HandGI needs a window message loop.");
-        shortcut.Pressed += () => SetHandControl(app.Engine?.Armed != true, "Ctrl+Alt+H");
+        shortcut.Pressed += () => SetHandControl(!HandControlOn, "Ctrl+Alt+H");
         if (!shortcut.Registered)
             TraceLog.W("Ctrl+Alt+H is already used by another program; hand control can still be paused and resumed in Tlachihuani");
         app.EngineStateChanged += (state, message) => ui.Post(_ => OnEngineState(state, message), null);
@@ -106,7 +114,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     public Task StartCameraAsync() => cameraStarts.StartAsync(token => StartCameraCoreAsync(token));
 
     public Task ChangeCameraAsync(CameraInfo camera, CameraFormat? format) =>
-        cameraStarts.RestartAsync(token => StartCameraCoreAsync(token, camera, format), app.StopAsync);
+        cameraStarts.RestartAsync(token => StartCameraCoreAsync(token, camera, format), app.StopForCameraChangeAsync);
 
     private async Task StartCameraCoreAsync(CancellationToken token, CameraInfo? chosenCamera = null, CameraFormat? chosenFormat = null)
     {
@@ -118,6 +126,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             await app.RefreshCamerasAsync(token);
             token.ThrowIfCancellationRequested();
             if (!app.EnsureEngine()) { Problem("HandGI's files are incomplete: " + app.ModelProblem); return; }
+            ApplyPendingHandControl();
             var camera = chosenCamera ?? app.SavedCamera();
             if (camera is null)
             {
@@ -129,8 +138,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             var formats = await CameraCatalog.ListFormatsAsync(camera).WaitAsync(token);
             token.ThrowIfCancellationRequested();
             var format = chosenFormat ?? formats.FirstOrDefault(f => f.Key == app.Settings.CameraFormatKey) ?? CameraFormat.Recommend(formats);
-            app.Engine!.Armed = app.Settings.StartArmed;
-            TraceLog.I($"HandGI turns the camera on: {camera.DisplayName}; hand control {(app.Engine.Armed ? "on" : "paused")}");
+            TraceLog.I($"HandGI turns the camera on: {camera.DisplayName}; hand control {(app.Engine!.Armed ? "on" : "paused")}");
             await app.StartAsync(camera, format, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -144,6 +152,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
 
     public async Task StopCameraAsync()
     {
+        pendingHandControl = app.Engine is null ? false : null;
         TraceLog.I("HandGI turns the camera off (HandGI keeps running)");
         try { await cameraStarts.StopAsync(app.StopAsync); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { TraceLog.E("HandGI could not turn the camera off", ex); }
@@ -156,7 +165,16 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         TraceLog.W("HandGI: " + text);
     }
 
-    public bool HandControlOn => app.Engine?.Armed == true;
+    public bool HandControlOn => app.Engine?.Armed ?? pendingHandControl ?? false;
+
+    private void ApplyPendingHandControl()
+    {
+        if (app.Engine is { } engine && pendingHandControl is bool requested)
+        {
+            engine.Armed = requested;
+            pendingHandControl = null;
+        }
+    }
 
     // Hand control on: recognised signs act on Windows. Paused: HandGI watches and shows what it
     // sees, and changes nothing.
@@ -165,9 +183,12 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         var engine = app.Engine;
         if (engine is null)
         {
-            TraceLog.W($"Hand control cannot be turned {(on ? "on" : "off")} ({source}): HandGI is not ready");
+            pendingHandControl = on;
+            TraceLog.I($"HandGI hand control will be {(on ? "on" : "paused")} when ready ({source}); camera state is unchanged");
+            settings?.RefreshState();
             return;
         }
+        pendingHandControl = null;
         engine.Armed = on;
         TraceLog.I($"HandGI hand control {(on ? "on" : "paused")} ({source})");
         if (app.Settings.ShowOsd) osd.ShowLevel(app.Volume.Level, app.Volume.Muted, on ? "Hand control on" : "Hand control paused");
@@ -182,7 +203,13 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         if (settings is null || settings.IsDisposed)
         {
             settings = new SettingsForm(this);
-            settings.FormClosed += (_, _) => { settings = null; TraceLog.I("HandGI's window closed; HandGI keeps running"); };
+            if (previewMode) settings.Text = $"HandGI — {AppController.Version}";
+            settings.FormClosed += (_, _) =>
+            {
+                settings = null;
+                if (previewMode) { TraceLog.I("HandGI preview closed; stopping its isolated process"); ExitThread(); }
+                else TraceLog.I("HandGI's window closed; HandGI keeps running");
+            };
         }
         settings.ShowPage(page);
         Bring(settings);
@@ -243,10 +270,12 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             ["ok"] = true,
             ["state"] = word,
             ["message"] = word == "problem" ? (problem.Length > 0 ? problem : "The camera stopped unexpectedly.") : "",
-            ["hand_control"] = engine?.Armed == true ? "on" : "paused",
+            ["hand_control"] = HandControlOn ? "on" : "paused",
             ["camera"] = engine?.IsRunning == true ? engine.ActiveCameraText() : "",
             ["signs_in_use"] = inUse,
             ["own_signs"] = profile.MineCount,
+            ["gestures_enabled"] = app.GestureLibrary.Items.Count(gesture => gesture.Enabled),
+            ["gesture_status"] = app.GestureStatus,
             ["needs_learning"] = profile.NeedsTraining,
             ["shortcut"] = shortcut.Registered,
             ["start_with_services"] = true, // Explicit Start Services always includes HandGI.
@@ -266,14 +295,38 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         settings?.OnEngineState(state, message);
     }
 
+    private void OnGestureBannerVisibilityChanged(bool visible)
+    {
+        if (!visible) gestureOsd.ClearFeedback();
+        else if (app.CurrentLiveFeedback is { CameraRunning: true } current) OnGestureLiveFeedback(current);
+    }
+
+    private void OnGestureLiveFeedback(GestureLiveFeedback feedback)
+    {
+        if (exiting || !app.Settings.ShowGestureBanner) return;
+        try { gestureOsd.ShowLiveFeedback(feedback); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        { TraceLog.W($"HandGI could not show live hand feedback: {error.Message}"); }
+    }
+
+    private void OnGestureNotification(GestureNotification notification)
+    {
+        if (exiting || !app.Settings.ShowGestureBanner) return;
+        try { gestureOsd.ShowNotification(notification); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        { TraceLog.W($"HandGI could not show gesture feedback: {error.Message}"); }
+    }
+
     // One consumer for the engine's gesture events: the volume display and every open window.
     private void Pump()
     {
+        app.PumpGestures();
         var engine = app.Engine;
         if (engine is null || !engine.IsRunning) return;
-        engine.PreviewWanted = Watching(settings) || Watching(expert);
+        engine.PreviewWanted = Watching(settings) || Watching(expert) || app.GesturePracticeVisible;
         while (engine.TryDequeueEvent(out var ev))
         {
+            app.NotifyStaticGesture(ev);
             if (ev.Kind == GestureEventKind.Action && !ev.DryRun && app.Settings.ShowOsd)
             {
                 bool muted = ev.Action == GestureAction.MuteToggle ? ev.Description == "Mute" : app.Volume.Muted;
@@ -300,12 +353,16 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             cameraStarts.Close();
             TraceLog.I("HandGI is stopping");
             Microsoft.Win32.SystemEvents.SessionEnded -= OnSessionEnded;
+            app.GestureBannerVisibilityChanged -= OnGestureBannerVisibilityChanged;
+            app.GestureNotificationReady -= OnGestureNotification;
+            app.GestureLiveFeedbackReady -= OnGestureLiveFeedback;
             pump.Stop();
             pipe.Dispose();
             shortcut.Dispose();
             settings?.Close();
             expert?.Close();
             osd.Close();
+            gestureOsd.Close();
             app.Shutdown();
             UserProcessRecord.Clear(HandGIEndpoint.RecordPath, Environment.ProcessId);
             TraceLog.I("HandGI stopped");
@@ -318,7 +375,11 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         if (disposing)
         {
             pump.Dispose();
+            app.GestureBannerVisibilityChanged -= OnGestureBannerVisibilityChanged;
+            app.GestureNotificationReady -= OnGestureNotification;
+            app.GestureLiveFeedbackReady -= OnGestureLiveFeedback;
             osd.Dispose();
+            gestureOsd.Dispose();
         }
         base.Dispose(disposing);
     }

@@ -57,9 +57,125 @@ public sealed class EngineOptions
 }
 
 /// <summary>Everything the window or the service host needs to know about one processed frame (a copy).</summary>
+/// <summary>One anatomically identified hand in this frame; coordinates are never preview-mirrored.</summary>
+public sealed class HandFrame
+{
+    public bool HasHand;
+    public long TrackId;
+    public string? SignName;
+    public float Confidence;
+    public float OpenPalmGeometrySupport;
+    public float HandednessConfidence;
+    public float Presence;
+    public float CenterX;
+    public float CenterY;
+    public readonly float[] Landmarks = new float[HandGraphs.LandmarkCount * 3];
+    public readonly float[] Ready = new float[HandGraphs.ReadyCount];
+
+    public void Clear()
+    {
+        HasHand = false;
+        TrackId = 0;
+        SignName = null;
+        Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
+        Array.Clear(Landmarks);
+        Array.Clear(Ready);
+    }
+
+    public void CopyTo(HandFrame destination)
+    {
+        destination.HasHand = HasHand;
+        destination.TrackId = TrackId;
+        destination.SignName = SignName;
+        destination.Confidence = Confidence;
+        destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
+        destination.HandednessConfidence = HandednessConfidence;
+        destination.Presence = Presence;
+        destination.CenterX = CenterX;
+        destination.CenterY = CenterY;
+        Landmarks.CopyTo(destination.Landmarks, 0);
+        Ready.CopyTo(destination.Ready, 0);
+    }
+
+    internal void Set(HandObservation observation, int width, int height)
+    {
+        Clear();
+        if (!observation.HasHand || observation.TrackId <= 0) return;
+        HasHand = true;
+        TrackId = observation.TrackId;
+        HandednessConfidence = Math.Max(observation.Handedness, 1 - observation.Handedness);
+        Presence = observation.Presence;
+        var center = TwoHandIdentityTracker.Center(observation);
+        CenterX = Math.Clamp(center.X / Math.Max(1, width), 0, 1);
+        CenterY = Math.Clamp(center.Y / Math.Max(1, height), 0, 1);
+        observation.Landmarks.CopyTo(Landmarks, 0);
+        observation.Ready.CopyTo(Ready, 0);
+        // Sequence recognition applies the confidence saved with each gesture downstream.
+        // Preserve the classifier's winner here instead of imposing the static-volume gate.
+        SignName = SequenceSign(Ready, out Confidence);
+        if (SignName is null or "Open hand")
+        {
+            float shape = OpenPalmEvidence.Support(observation, width, height);
+            // Use the weakest measured joint alignment and the raw Open score as
+            // equally weighted evidence. Capping the model term at the binary-tie
+            // boundary limits this ambiguity correction to .75, and preserves the
+            // original neural score wherever it is stronger.
+            float combined = (MathF.Min(.5f, Ready[4]) + shape) * .5f;
+            if (shape > 0 && combined > Confidence)
+            {
+                OpenPalmGeometrySupport = shape;
+                SignName = "Open hand";
+                Confidence = combined;
+            }
+        }
+    }
+
+    internal static string? SequenceSign(float[]? ready, out float confidence)
+        => ClassifierWinner(ready, out confidence, out _);
+
+    /// <summary>A confidence-filtered classifier view; sequence reservations use SequenceSign without these extra cutoffs.</summary>
+    internal static string? RecognizedSign(float[]? ready, out float confidence)
+    {
+        confidence = 0;
+        string? sign = ClassifierWinner(ready, out float probability, out float margin);
+        if (sign is null || probability < .55f || margin < .10f) return null;
+        confidence = probability;
+        return sign;
+    }
+
+    private static string? ClassifierWinner(float[]? ready, out float confidence, out float margin)
+    {
+        confidence = 0;
+        margin = 0;
+        if (ready is null || ready.Length != HandGraphs.ReadyCount) return null;
+        foreach (float score in ready)
+            if (!float.IsFinite(score) || score is < 0 or > 1) return null;
+        int best = 0;
+        for (int i = 1; i < ready.Length; i++) if (ready[i] > ready[best]) best = i;
+        float runnerUp = 0;
+        for (int i = 0; i < ready.Length; i++) if (i != best) runnerUp = Math.Max(runnerUp, ready[i]);
+        // None and tied winners do not identify a sign. A unique valid winner is passed
+        // through at its actual confidence; the gesture runtime decides whether it is enough.
+        if (best == 0 || ready[best] <= runnerUp) return null;
+        string? sign = best switch
+        {
+            1 => "Thumb down", 2 => "Thumb up", 3 => "Closed fist",
+            4 => "Open hand", 5 => "Peace and love", _ => null,
+        };
+        confidence = sign is null ? 0 : ready[best];
+        margin = sign is null ? 0 : ready[best] - runnerUp;
+        return sign;
+    }
+}
+
 public sealed class FrameReport
 {
     public long Sequence;
+    /// <summary>QPC frame-arrival time, shared by both hands; not wall-clock time.</summary>
+    public long Timestamp100ns;
+    public readonly HandFrame LeftHand = new();
+    public readonly HandFrame RightHand = new();
+    public bool HandPresenceUncertain;
     public int Width;
     public int Height;
     public bool Mirror;
@@ -70,7 +186,7 @@ public sealed class FrameReport
     public float PalmScore;
     public RotatedRect Roi;
     public readonly float[] Landmarks = new float[HandGraphs.LandmarkCount * 3];
-    /// <summary>Google's eight answers (None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou).</summary>
+    /// <summary>The built-in classifier's six answers: None and the five sequence signs.</summary>
     public readonly float[] Ready = new float[HandGraphs.ReadyCount];
     /// <summary>Your own gestures' head: 0 = "not one of yours", then your gestures in order.</summary>
     public readonly float[] Own = new float[HandGraphs.MaxClasses];
@@ -99,6 +215,10 @@ public sealed class FrameReport
     public void CopyTo(FrameReport d)
     {
         d.Sequence = Sequence;
+        d.Timestamp100ns = Timestamp100ns;
+        LeftHand.CopyTo(d.LeftHand);
+        RightHand.CopyTo(d.RightHand);
+        d.HandPresenceUncertain = HandPresenceUncertain;
         d.Width = Width;
         d.Height = Height;
         d.Mirror = Mirror;

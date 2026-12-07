@@ -110,7 +110,12 @@ internal sealed class PreviewView : Control
         g.PixelOffsetMode = PixelOffsetMode.Default;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        if (_hasReport && _report.HasHand && ShowSkeleton && _report.Width > 0) DrawHand(g, dest);
+        if (_hasReport && ShowSkeleton && _report.Width > 0)
+        {
+            if (_report.LeftHand.HasHand) DrawTrackedHand(g, dest, _report.LeftHand, Theme.Accent);
+            if (_report.RightHand.HasHand) DrawTrackedHand(g, dest, _report.RightHand, Theme.Info);
+            if (!_report.LeftHand.HasHand && !_report.RightHand.HasHand && _report.HasHand) DrawHand(g, dest);
+        }
         DrawHud(g, dest);
         DrawCountdown(g, client);
     }
@@ -139,6 +144,18 @@ internal sealed class PreviewView : Control
         foreach (var p in points) g.FillEllipse(joint, p.X - r, p.Y - r, 2 * r, 2 * r);
     }
 
+    private void DrawTrackedHand(Graphics g, RectangleF dest, HandFrame hand, Color color)
+    {
+        var points = new PointF[21];
+        for (int i = 0; i < points.Length; i++) points[i] = Map(hand.Landmarks[i * 3], hand.Landmarks[i * 3 + 1], dest);
+        float width = Math.Max(2f, dest.Width / 320f);
+        using var bone = new Pen(Color.FromArgb(230, color), width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        foreach (var chain in Bones) g.DrawLines(bone, chain.Select(i => points[i]).ToArray());
+        using var joint = new SolidBrush(Color.White);
+        float radius = width;
+        foreach (var point in points) g.FillEllipse(joint, point.X - radius, point.Y - radius, radius * 2, radius * 2);
+    }
+
     private void DrawHud(Graphics g, RectangleF dest)
     {
         if (!_hasReport) return;
@@ -146,6 +163,11 @@ internal sealed class PreviewView : Control
             ? "No hand"
             : _report.ActiveClass >= 0 && _report.ActiveClass < _names.Length ? _names[_report.ActiveClass] : "Hand tracked";
         var color = _report.ActiveClass >= 0 ? Theme.ClassColor(_report.ActiveClass) : _report.HasHand ? Theme.Muted : Theme.Border;
+        if (_report.LeftHand.HasHand || _report.RightHand.HasHand)
+        {
+            gesture = $"Left: {_report.LeftHand.SignName ?? (_report.LeftHand.HasHand ? "unsure" : "not seen")}  |  Right: {_report.RightHand.SignName ?? (_report.RightHand.HasHand ? "unsure" : "not seen")}";
+            color = Theme.Accent;
+        }
         Pill(g, new PointF(dest.X + 12, dest.Y + 12), gesture, color, Theme.Heading);
 
         double latency = double.IsNaN(_report.CameraToDecisionMs) ? _report.ArrivalToDecisionMs : _report.CameraToDecisionMs;

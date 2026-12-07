@@ -1,9 +1,87 @@
-# Tlachihuani handoff · 6 December 2026 · 1.2.1
+# Tlachihuani handoff · 7 December 2026
 
-Latest version: **[1.2.1](docs/releases/v1.2.1.md)**, released 6 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
-companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
-pre-releases (0.1.0 to 0.40.1). `Directory.Build.props` and the internal project lock
-references declare 1.2.1. Dated sections below keep the versions they describe.
+**[Tlachihuani 1.2.1](docs/releases/v1.2.1.md)** was released on 6 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges still set to the December preview in 12 lockfiles.
+
+## HandGI recorded Close and Explorer checks · 6–7 December
+
+The **Close with right hand** preset follows an open right palm with a right fist. The other hand is indifferent. The preset uses 51% sign confidence, a 200 ms hold per required sign and an option to pause the deadline while the opening pose is held. With live control enabled, Close sends Alt+F4 to the active visible window at completion. Practice displays simulated results.
+
+Five supplied recordings each produced exactly one eligible Close in all 100 full-video replays. The preset also passed 735 timing variations. In five separate resident-process checks, replayed observations closed five disposable Explorer windows. These checks used recorded input with the camera off. See the [measurements and limits](docs/verification/2026-12-06-handgi-recorded-close.md) and the [gesture guide](docs/handgi.md).
+
+## Setup removal and folder locks · 6 December
+
+Current removal code closes verified installed resident applications before file removal.
+Tray releases its inherited working directory at startup and handles confirmed Windows
+Restart Manager shutdown even when its overview was never opened. Ordinary Close and Hide
+still preserve background activity.
+
+Abort restores installation changes, including newly created identity folders. It does not
+restart applications that exited during removal preparation. The result distinguishes those
+shutdown requests from file rollback, including partial cancellation or a lost helper.
+Keep this distinction in current setup wording; dated transaction evidence below remains
+historical. See the [setup guide](packaging/setup/README.md) for verification requirements
+and the [folder-release investigation](docs/verification/2026-12-06-installer-folder-release.md)
+for the measured recovery, both completed isolated MSI removal cycles and the
+verified full 1.2.1 installer. The operator can reinstall using
+`dist/Tlachihuani-1.2.1-windows-x64.zip`. The camera stayed off during all checks.
+
+HandGI's profile self-tests now exercise the production JSON codec in memory. They create
+no scratch files; the separate file-persistence regression checks remain in place.
+
+## HandGI Close and on-screen feedback · 6 December
+
+Close resolves only the active visible HWND at completion; owned dialogs, untitled
+windows and tool windows are eligible, and metadata failures do not block it.
+Close now uses actual Alt+F4 through checked Windows SendInput. Other actions
+retain their existing eligibility checks. A compact, nonactivating live display
+shows both hands' raw signs/confidence, control state, stage progress and action
+results independently of settings visibility and the volume meter. Repeating a
+gesture counts its different first-stage hold immediately rather than discarding
+the first 250 ms. Read the [Alt+F4 and live-feedback evidence](docs/verification/2026-12-06-handgi-alt-f4-live.md)
+for current verification and installed delivery status; the [previous WM_CLOSE
+repair](docs/verification/2026-12-06-handgi-close-feedback.md) is historical.
+Camera-off replay does not establish live-hand recognition acceptance.
+
+## HandGI stage locking and individual sign holds · 6 December
+
+Confirmed stages now survive intermediate sign noise while only stable expected
+continuations advance/prune shared-prefix paths. The fixed deadline starts with
+the first actual-sign pair, including its hold; it never restarts on noise.
+Each stage has independent left/right hold times (1–10,000 ms, default 200 ms).
+Confidence accepts 25–99%; total time accepts 0.1-second steps below one second.
+The existing QPC clock's 100 ns timestamp units reach the matcher without integer
+millisecond truncation; they do not guarantee camera or scheduling accuracy.
+
+Source, native owned-window, 96/144 DPI UI and actual packaged-process checks
+passed with the camera off. A separate self-contained HandGI candidate preserves
+the current source version 1.2.1; no installation, version stamp, commit or
+publication was performed. The package, precise test counts, Windows timing
+research and limitations are recorded in the
+[6 December stage-locking evidence](docs/verification/2026-12-06-handgi-stage-locking.md).
+Ángela's live-hand acceptance of these changes remains outstanding.
+
+## HandGI active-window correction · 6 December
+
+Ángela requires window gestures to target the active application when the gesture
+completes, with no remembered selection. The selector and first-stage target
+capture are removed; camera-off native and UI checks passed. The absent-hands
+preparation correction is included. Read the [current evidence](docs/verification/2026-12-06-handgi-active-window.md)
+for installed delivery status and the distinction between recognition and Practice.
+At that checkpoint the checkout declared 1.2.0.
+
+## Startup and tray-exit repair · 5 December
+
+The installed 1.2.0 build exposed a tracing bug that overwrote Windows process
+errors, preventing HandGI startup and XT exit. The tested tracing correction has
+been applied to the six installed Contracts DLLs with original-file backups and
+permission verification. Read the [repair evidence](docs/verification/2026-12-05-startup-trace-error.md)
+for installed acceptance and corrected package status before reusing an older
+installer. No gesture-recognition behavior or version number was changed by this
+repair.
+
+## Historical standalone HandGI preview · 5 December 2026
+
+The [1.3.0-preview.1 HandGI experiment](docs/releases/v1.3.0-preview.1.md) produced a standalone ZIP. The [5 December verification](docs/verification/2026-12-05-handgi-sequences.md) records 960 public-photo replay frames on CPU and GPU, package integrity and process lifecycle. The verification used the camera-off preview. The 6–7 December record above covers the later Close gesture tests.
 
 ## 1.2.1 · setup transactions · 6 December 2026
 
@@ -118,9 +196,7 @@ or model configuration, and made no commits, pushes or deployment;
 preexisting 0.39.0/readiness edits remain intact.
 
 MySQL used loopback port 13316 and artifact-owned data/tmp/export directories.
-The server shut down successfully and no test schemas remain. See the
-[run/cleanup result](../../artifacts/rc-rollout-20261123/mysql-latest-result.json)
-and [seven assertion results](../../artifacts/rc-rollout-20261123/mysql-qa-3b0058db/vitest.json).
+The server shut down successfully and left no test schemas. The [MySQL acceptance record](docs/verification/2026-11-23-hosted-prompts.md#real-mysql-persistence-acceptance) describes all seven checks and identifies their original evidence files.
 The production database was not used.
 
 The subsequently authorized deployment completed on 23 November local time
@@ -766,12 +842,11 @@ The earlier handoff below is historical context.
 Work in `C:\Development\XAIHT\repo\Tlachihuani`. The separate Tlamatini reference checkout is `C:\Development\XAIHT\Tlamatini`. Read AGENTS.md, CLAUDE.md, [the Torrenter operating guide](docs/torrenter.md) and [implementation status](docs/implementation-status.md). The design baseline is Revision 05 of `TlachihuaniKickoffDesign.html` on Angela’s Desktop.
 
 The checkout path above supersedes the original location. Product metadata and
-internal project lock references now declare **1.2.1**; this documentation
-pass preserves those existing edits. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
+the stamped release package use **1.2.1**. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
 
 ## Current version and installation evidence
 
-**Latest version: [1.2.1](docs/releases/v1.2.1.md), released 6 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe the last documented pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.2.1 installation.
+**Latest version: [1.2.1](docs/releases/v1.2.1.md), released 6 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe an earlier pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.2.1 installation.
 
 The [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
 records 64 automated checks and 48 headed-browser checks across both development
@@ -788,6 +863,8 @@ a blocked slot after 180 seconds without payload progress and retries after at
 least 60 seconds. It waits for disk-complete pause acknowledgment before hashing.
 The service and controller fixes require their respective installed updates.
 
+### Historical workstation checks · 31 October 2026
+
 * On ANGYSLAP both services are set to Manual. The delegated operator is `ANGYSLAP\angel`. XT starts independently at user sign-in. **Start Services** brings up the services and Torrenter on port 12064. **Stop Services** leaves only XT running. Jobs has a separate manifest from the original service.
 * XT is gray until both services are running and Torrenter's API responds. The context menu also offers **Show panel** and **Exit tray**. The exit label reads **Exit tray (service keeps running)** until XT confirms both services are stopped or absent and any pending change finishes. The optional historical commands are preserved in `src/Tlachihuani.Tray/TrayMenu.cs`.
 * `scripts/Build.ps1 -Mode Check` covers the original lifecycle. Publish, then run `scripts/Test-Jobs.ps1` for a real private swarm and crash/recovery checks. Supply a Playwright-capable Python and an installed Chrome for the explicitly headed workflow. Follow [the visible-execution policy](docs/development-execution.md).
@@ -797,14 +874,10 @@ The service and controller fixes require their respective installed updates.
 
 The root release command is now `Build-Release.cmd`; read [release building](docs/release-building.md). It rebuilds the current checkout at the latest numeric local Git-tag version and emits a checked ZIP/checksum in `dist`. Setup now asks for the optional common login shortcut and always creates Start/Desktop shortcuts. Services remain Manual/stopped after installation and reboot. The normal unelevated installer opens XT once after success; an elevated launch directs the operator to the normal Desktop shortcut.
 
-For 1.2.1, the builder selects the numeric `v1.2.1` tag; GitHub's release
-flags are independent, and suffixed tags are ignored. This documentation update
-does not stamp product metadata, build, install, modify services, create tags,
-commit or publish. The separate **Panels → Tlachihuani** lifecycle panel remains
-a design target; **Panels → Torrenter Workspace** is implemented.
+XT controls the local Tlachihuani services. Tlamatini exposes **Torrenter Workspace**, **Torrenter Sources** and **Tlachihuani · Remote-Controller** in its Panels menu. The [integration guide](docs/tlamatini-integration.md) distinguishes the separate service-lifecycle panel proposal.
 
 1. Complete the release acceptance gates with a sign-out/Explorer restart, reboot, power interruption, multi-day transfer, a second real Windows login and packaged signing/rollback qualification. Keep the original service’s force-stop consent helper on its own backlog.
 2. When authorized, qualify a fresh 1.2.1 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
-3. Keep the existing Tlamatini wrapped Torrenter client compatible with the scoped REST contract. The future Tlamatini Panels integration and agent catalog belong to that checkout. Preserve its protected database mechanics.
+3. Keep the existing Tlamatini wrapped Torrenter client compatible with the scoped REST contract. Tlamatini’s panel templates and agent catalog belong to that checkout. Preserve its protected database mechanics.
 
 Tlachihuani upstream is [angelahack1/Tlachihuani](https://github.com/angelahack1/Tlachihuani). Tlamatini upstream is [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini). Keep the implementation uncommitted until Angela requests otherwise. Snyk remains disabled.

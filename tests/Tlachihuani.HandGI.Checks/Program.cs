@@ -1,3 +1,25 @@
+if (args is ["--gesture-optional-hands", var optionalOutput]) return OptionalHandChecks.Run(optionalOutput);
+if (args is ["--gesture-examples", var exampleSource, var exampleOutput]) return GestureExampleChecks.Run(exampleSource, exampleOutput);
+if (args is ["--preview-lifecycle", var packagePreviewOutput, var packageExecutable]) return await PreviewLifecycleChecks.Run(packagePreviewOutput, packageExecutable);
+if (args is ["--preview-lifecycle", var previewOutput]) return await PreviewLifecycleChecks.Run(previewOutput);
+if (args is ["--gesture-coordinator-regressions"]) return GestureCoordinatorChecks.Run();
+if (args is ["--gesture-delivery-checks"]) return GestureDeliveryChecks.Run();
+if (args is ["--gesture-chrome-close", var chromeOutput, var chromeExecutable]) return ChromeGestureCloseChecks.Run(chromeOutput, chromeExecutable);
+if (args is ["--gesture-explorer-close", var explorerOutput]) return ExplorerGestureCloseChecks.Run(explorerOutput);
+if (args is ["--gesture-explorer-video", var videoExplorerOutput, var frameTrace]) return ExplorerGestureCloseChecks.Run(videoExplorerOutput, frameTrace);
+if (args is ["--gesture-background-service", var backgroundOutput]) return BackgroundGestureServiceChecks.Run(backgroundOutput);
+if (args is ["--gesture-notification-regressions", var notificationOutput]) return GestureNotificationChecks.Run(notificationOutput);
+if (args is ["--gesture-practice-layout", var practiceMode, var practiceOutput]) return GesturePracticeUiChecks.Run(practiceOutput, practiceMode);
+if (args is ["--real-hand-replay", var replayOutput, var fixtures]) return RealHandReplayChecks.Run(replayOutput, fixtures);
+if (args.Length >= 1 && args[0] is "--gesture-video-replay" or "--gesture-video-repeat") return GestureVideoReplayChecks.Run(args);
+if (args.Length >= 1 && args[0] == "--gesture-video-cadence") return GestureVideoCadenceChecks.Run(args);
+if (args is ["--gesture-runtime-regressions"]) return GestureRuntimeChecks.Run();
+if (args is ["--gesture-start-index"]) return GestureStartIndexChecks.Run();
+if (args.Length > 0 && args[0] == "--gesture-recording-session") return GestureRecordingSessionChecks.Run(args);
+if (args is ["--logged-close-replay"]) return GestureRuntimeChecks.RunLoggedClose();
+if (args is ["--gesture-timing-sweep"]) return GestureTimingSweep.Run();
+if (args is ["--gesture-window-regressions"]) return WindowGestureActionChecks.Run();
+if (args is ["--gesture-library-regressions", var libraryOutput]) return GestureLibraryChecks.Run(libraryOutput);
 // Tlachihuani — Angela López Mendoza · XAIHT
 // Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi
 //   Opens HandGI's windows on the main screen and checks their layout (docs/handgi.md). The visible
@@ -6,7 +28,9 @@ if (args is ["--layout", var mode]) return HandGILayoutChecks.Run(mode);
 if (args is ["--control-pipe"]) return await ControlPipeChecks.Run();
 if (args is ["--host-regressions"]) { await GestureHostChecks.Run(); return 0; }
 if (args is ["--decision-regressions", var output]) return GestureDecisionChecks.Run(output);
+if (args is ["--gesture-graph-layout", var diagramMode, var diagramOutput]) return GestureStateMachineUiChecks.Run(diagramOutput, diagramMode);
+if (args is ["--gesture-graph-regressions", var graphOutput]) return GestureStateMachineChecks.Run(graphOutput);
 if (args is ["--ui-regressions"]) return GestureUiChecks.Run();
 if (args is ["--engine-regressions"]) { await GestureEngineChecks.Run(); return 0; }
-Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions");
+Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT");
 return 2;

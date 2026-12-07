@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Diagnostics;
+using System.Reflection;
+using System.Threading;
 
 // Unit checks for the setup wizards: the words for every result, and how they read
 // Windows Installer's messages. Compiled together with the real setup sources by
@@ -20,8 +25,13 @@ internal static class SetupTests {
         long number;
         return !long.TryParse(t,NumberStyles.Any,CultureInfo.InvariantCulture,out number);
     }
-    static int Main(){
-        Reasons(); Outcomes(); Progress(); Items(); Bar(); Recorded(); Messages(); Space(); OptionsParsing();
+    static int Main(string[] args){
+        if(args.Length==1&&args[0]=="--cleanup-fixture"){
+            Wizard.ScheduleCleanup();
+            Console.WriteLine("The isolated setup cleanup fixture is exiting.");
+            return 0;
+        }
+        Reasons(); Outcomes(); ApplicationShutdownOutcomes(); RemovalDiscovery(); Progress(); Items(); Bar(); Recorded(); Messages(); Space(); OptionsParsing(); Relocation();
         Console.WriteLine();
         Console.WriteLine(passed+" passed, "+failed+" failed");
         return failed==0?0:1;
@@ -83,6 +93,56 @@ internal static class SetupTests {
         Check(removed.Heading=="Removal complete","removal complete keeps its heading");
         var refused=Explain.Refused("This program folder already exists.",false);
         Check(refused.ExitCode==Explain.ExitRefused && refused.Retry && refused.Detail.EndsWith("Nothing was changed on this PC."),"refusal: the reason, then nothing changed");
+    }
+
+    static void ApplicationShutdownOutcomes(){
+        var untouched=new RunResult{Removing=true,Phase=Phase.DoneRefused,Code=5,ApplicationsExitRequested=false};
+        Check(Explain.ApplicationShutdownNote(untouched)==""&&Explain.Describe(untouched).Detail.Contains("Nothing was changed"),
+            "no application exit request preserves the original unchanged result");
+        Check(Explain.ApplicationShutdownNote(new RunResult{Removing=false,ApplicationsExitRequested=true})=="",
+            "installation never claims removal application shutdown");
+        foreach(int phase in new[]{Phase.DoneRefused,Phase.DoneBusy,Phase.DoneAborted,Phase.DoneFailed,-1}){
+            var run=new RunResult{Removing=true,Phase=phase,Code=phase==Phase.DoneBusy?1618:phase==Phase.DoneAborted?1602:1603,
+                HelperLost=phase<0,WasInstalled=true,InstalledAfter=true,ApplicationsExitRequested=true,Note="Keep this existing diagnostic note."};
+            var result=Explain.Describe(run);
+            string text=result.Heading+" "+result.Detail+" "+result.Notice;
+            Check(text.Contains("Applications that exited remain stopped")&&text.Contains("does not restart them")&&
+                text.Contains(run.Note)&&!text.Contains("Nothing was changed")&&!text.Contains("exactly as it was")&&!text.Contains("everything was put back"),
+                "removal outcome "+phase+" preserves diagnostics and explains stopped applications after rollback/refusal");
+        }
+        var uncertain=new RunResult{Removing=true,HelperLost=true,WasInstalled=true,InstalledAfter=true,ApplicationsExitRequested=null};
+        Check(Explain.Describe(uncertain).Detail.Contains("could not confirm")&&
+            Explain.Describe(uncertain).Detail.Contains("Applications that exited remain stopped"),
+            "a lost shutdown channel reports uncertainty without promising that apps were restarted");
+        string stamp=Guid.NewGuid().ToString("N");
+        using(var owner=SetupChannel.Create(stamp))using(var reader=SetupChannel.Open(stamp)){
+            Check(reader!=null&&!reader.ApplicationsExitRequested,"a new setup channel starts with no application exit request");
+            owner.ApplicationsExitRequested=true;
+            owner.Update(Phase.Preparing,120,"Stopping owned apps",true);
+            owner.Phase=Phase.DoneAborted;
+            Check(reader.ApplicationsExitRequested&&reader.Phase==Phase.DoneAborted,
+                "application shutdown evidence survives shared-channel phase and progress changes");
+        }
+    }
+
+    static void RemovalDiscovery(){
+        string version=typeof(Ownership).Assembly.GetName().Version.ToString(3);
+        string op=System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        try{
+            Ownership.ValidateRemovalDiscovery(Ownership.Program+"\\",Product.Code,version,op);
+            Check(true,"deferred removal accepts the exact product discovery values without querying changing MSI state");
+        }catch(Exception error){Check(false,"valid removal discovery: "+error);}
+        var invalid=new Action[]{
+            ()=>Ownership.ValidateRemovalDiscovery(Ownership.Program+"-other",Product.Code,version,op),
+            ()=>Ownership.ValidateRemovalDiscovery(Ownership.Program,"{00000000-0000-0000-0000-000000000000}",version,op),
+            ()=>Ownership.ValidateRemovalDiscovery(Ownership.Program,Product.Code,"999.0.0",op),
+            ()=>Ownership.ValidateRemovalDiscovery(Ownership.Program,Product.Code,version,"S-1-5-18"),
+            ()=>Ownership.ValidateRemovalDiscovery(Ownership.Program,null,version,op)};
+        for(int i=0;i<invalid.Length;i++){
+            bool rejected=false;
+            try{invalid[i]();}catch(InvalidOperationException){rejected=true;}catch(ArgumentException){rejected=true;}
+            Check(rejected,"deferred removal rejects mismatched root/code/version/operator or missing product marker "+i);
+        }
     }
 
     static void Progress(){
@@ -271,5 +331,71 @@ internal static class SetupTests {
         Check(Options.Parse(new[]{"--frobnicate"})==null,"an unknown option is refused");
         o=Options.Parse(new[]{"--relocated",@"C:\Program Files\XAIHT\Tlachihuani\Uninstaller.exe"});
         Check(o!=null && o.Relocated.EndsWith("Uninstaller.exe"),"the temporary copy's argument");
+    }
+
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern IntPtr CommandLineToArgvW(string command,out int count);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+    static void Relocation(){
+        foreach(string value in new[]{"", @"C:\Program Files\XAIHT\Uninstaller.exe", @"C:\space here\", "literal \"quoted\" text", @"ends with\\"}){
+            int count;
+            IntPtr arguments=CommandLineToArgvW("setup.exe "+SetupRelocation.QuoteArgument(value),out count);
+            try{
+                string actual=arguments==IntPtr.Zero||count!=2?null:Marshal.PtrToStringUni(Marshal.ReadIntPtr(arguments,IntPtr.Size));
+                Check(actual==value,"relocation arguments survive Windows parsing: "+value);
+            }finally{if(arguments!=IntPtr.Zero)LocalFree(arguments);}
+        }
+        Check(SetupRelocation.Within(@"C:\QA\App\Uninstaller.exe",@"C:\QA\App")&&
+            !SetupRelocation.Within(@"C:\QA\Application\Uninstaller.exe",@"C:\QA\App")&&
+            !SetupRelocation.Within(@"C:\QA\App\..\other\Uninstaller.exe",@"C:\QA\App"),
+            "relocation containment rejects prefix siblings and escaped paths");
+        bool existed=Directory.Exists(SetupRelocation.Root);
+        string folder=null;
+        try{
+            folder=SetupRelocation.CreatePrivateFolder();
+            Check(SetupRelocation.IsCopyFolder(folder)&&
+                !SetupRelocation.Within(folder,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+                "relocation scratch is private, app-owned and outside the user profile");
+            string copy=Path.Combine(folder,"Uninstaller.exe"),retained=Path.Combine(folder,"keep-user-file.txt");
+            File.WriteAllText(copy,"owned fixture copy");File.WriteAllText(retained,"retain");
+            string cleanup=SetupRelocation.CleanupScript(folder,1234,637000000000000000L);
+            Check(cleanup.Contains("-LiteralPath")&&cleanup.Contains("StartTime.ToUniversalTime().Ticks")&&
+                !cleanup.Contains("-Recurse")&&!cleanup.Contains("rd /s")&&!cleanup.Contains("$env:TEMP"),
+                "cleanup uses exact process identity and nonrecursive literal paths");
+            SetupRelocation.DeleteCopy(folder);
+            Check(!File.Exists(copy)&&File.ReadAllText(retained)=="retain"&&Directory.Exists(folder),
+                "cleanup removes only the known setup copy and preserves unexpected content");
+            File.Delete(retained);
+            SetupRelocation.DeleteCopy(folder);
+            Check(!Directory.Exists(folder),"cleanup releases an empty owned copy directory");
+
+            // Execute the actual production cleanup scheduler against this unit
+            // executable's private copy, with no MSI, services, UI input or camera.
+            folder=SetupRelocation.CreatePrivateFolder();
+            copy=Path.Combine(folder,"Uninstaller.exe");
+            string original=Assembly.GetExecutingAssembly().Location;
+            File.Copy(original,copy);
+            Check(SetupRelocation.SameFile(original,copy),"the cleanup fixture is a byte-identical private copy");
+            using(var child=Process.Start(new ProcessStartInfo(copy,"--cleanup-fixture"){
+                UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory})){
+                IntPtr ownedHandle=child.Handle;
+                bool exited=child.WaitForExit(15000);
+                Check(exited&&child.ExitCode==0,"the owned private-copy fixture exits normally");
+                if(!exited){child.Kill();child.WaitForExit();}
+            }
+            var wait=Stopwatch.StartNew();
+            while(Directory.Exists(folder)&&wait.ElapsedMilliseconds<20000)Thread.Sleep(100);
+            Check(!Directory.Exists(folder),"the actual cleanup scheduler removes its private executable and folder after exit");
+        }catch(Exception error){Check(false,"relocation checks: "+error);}
+        finally{
+            if(folder!=null&&Directory.Exists(folder)){
+                string retained=Path.Combine(folder,"keep-user-file.txt");
+                if(File.Exists(retained))File.Delete(retained);
+                SetupRelocation.DeleteCopy(folder);
+            }
+            if(!existed&&Directory.Exists(SetupRelocation.Root)){
+                try{Directory.Delete(SetupRelocation.Root,false);}catch(IOException){}
+            }
+        }
     }
 }

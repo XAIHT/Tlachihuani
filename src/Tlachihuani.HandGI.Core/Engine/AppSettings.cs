@@ -33,6 +33,7 @@ public sealed class AppSettings
     public float PresenceThreshold { get; set; } = 0.5f;
     public SchedulingMode Scheduling { get; set; } = SchedulingMode.Auto;
     public bool ShowOsd { get; set; } = true;
+    public bool ShowGestureBanner { get; set; } = true;
     public string? LastProfile { get; set; }
 
     /// <summary>Hand control acts on Windows as soon as HandGI starts, instead of starting paused.</summary>

@@ -27,11 +27,12 @@ internal static class Program
         }
         LogPaths.UseUserLog("handgi");
         string? page = args.Length == 0 ? "signs" : null;
-        bool cameraOff = false;
+        bool cameraOff = false, previewMode = false;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--service") continue;
             if (args[i] == "--camera-off") { cameraOff = true; continue; }
+            if (args[i] == "--preview") { previewMode = true; cameraOff = true; page ??= "signs"; continue; }
             if (args[i] == "--show" && i + 1 < args.Length) { page = args[++i]; continue; }
             TraceLog.W($"HandGI ignored the unknown argument \"{args[i]}\"");
         }
@@ -41,6 +42,12 @@ internal static class Program
             page = "signs";
         }
         ApplicationConfiguration.Initialize();
-        return HandGIService.Run(page, cameraOff);
+        if (previewMode && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TLACHIHUANI_USER_DIR")))
+        {
+            MessageBox.Show("Use Start-HandGI-Preview.cmd from the preview package so its settings stay separate from installed HandGI.",
+                "HandGI preview", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 2;
+        }
+        return HandGIService.Run(page, cameraOff, previewMode);
     }
 }

@@ -1,9 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls sound volume. Nothing has to
-be set up or taught first: it comes with ready-made signs. It is part of Tlachihuani and runs as a
-service of the signed-in user, because the camera, the sound volume and its keyboard shortcut
-belong to that user's session (never Session 0).
+HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.2.1](releases/v1.2.1.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -11,26 +8,206 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 
 | Button | What it does |
 |---|---|
-| **Start** / **Stop** | Starts or stops HandGI. Closing a HandGI window never stops it. |
+| **Start** / **Stop** | Starts or stops installed HandGI. Closing its settings window keeps it running; the separate preview launcher exits when its main window closes. |
 | **Pause** / **Turn on** | Pauses hand control (HandGI still watches and shows what it sees, but changes nothing) or turns it back on. **Ctrl+Alt+H** does the same. |
-| **Signs…** | What each sign does: volume up, volume down, mute, a volume lever, or nothing. Turn a sign off, or teach your own by showing it three times. |
-| **Camera…** | Which camera, mirror the picture, the volume display, start paused, or turn the camera off. |
+| **Signs…** | Opens the **Gestures** tab. **Statics** assigns sound actions to the thumb signs and signs you teach. **Dynamics** creates, edits, enables and practices desktop gestures. |
+| **Camera…** | Which camera, mirror the picture, the volume display and gesture banner, start paused, or turn the camera off. |
 | **Try it…** | Shows the signs HandGI recognises, as you make them. |
 
-Ready-made signs: **Thumb up** turns the volume up, **Thumb down** turns it down and a **Closed
-fist** mutes or unmutes. **Open palm**, **Pointing up**, **Victory** and **I love you** do nothing
-until you choose an action for them. HandGI works only on this computer; it never saves or sends
-pictures of you. The expert view (from the Signs window) keeps the full engine tools and turns
+The built-in static volume signs are **Thumb up**, which turns the volume up, and **Thumb down**, which
+turns it down. HandGI works only on this computer; it never saves or sends
+pictures of you. The expert view (from HandGI settings) opens the full engine tools and turns
 the camera on.
 
-The Signs page gives each sign's name and hint the lines they need and scrolls when the window
+Statics keeps exactly **Thumb up** and **Thumb down**, plus independently taught signs. Dynamics
+uses five signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**, **Open hand** and
+**Peace and love**, plus the hand conditions **Not present** and **Indifferent**. CPU and GPU classifiers expose these five signs plus None; the original model
+bundle remains unchanged for provenance and hash verification. Two tracked hands suppress static
+volume actions, so a thumb used inside a two-hand sequence does not also change the volume.
+An enabled sequence that uses a thumb sign with an absent or indifferent other hand reserves
+that thumb sign on its assigned hand for the sequence. It does not also change volume. Disabling
+that sequence releases the reservation unless another enabled sequence uses it.
+
+The Gestures page gives each sign's name and hint the lines they need and scrolls when the window
 is small, so nothing is cut off. The volume display appears at the bottom of the main screen and
 never takes the keyboard from the program you are using.
 
-**Start Services** always attempts HandGI, preserving its camera and pause choices. The old
-inclusion checkbox no longer gates this explicit command. **Stop Services** ends HandGI at
+In **Camera**, use **Show the gesture and FPS banner** to turn the banner on or off. The setting takes effect immediately and is saved for your next session. It controls live hand feedback and gesture notifications independently of the volume display. Gestures continue working with the banner hidden.
+
+While the camera runs, the enabled banner at the bottom-left of the active screen
+shows each hand's detected sign and confidence, control on/paused, and gesture
+progress. It also reports unknown signs, missing hands and stopped camera frames.
+It stays visible after HandGI's windows close and does not depend on the optional
+volume meter. A completed gesture briefly shows its name and action result in the
+same display. Green reports recognition and the requested action; red reports an
+action that could not be sent, with its reason. Amber means control is paused or
+the sequence needs correction, and blue means Practice only. The display does not
+activate a window or intercept mouse clicks. Holding a volume sign updates its
+existing meter without repeating the same notification on every volume step.
+
+On a fresh installed start, **Start Services** or HandGI’s **Start** opens the saved camera, or an available camera if needed, and applies the saved hand-control setting. Pausing actions keeps the camera running. To stop capture while HandGI stays open, use **Camera → Turn the camera off**. Launch with `--camera-off` to keep the camera off from startup. **Stop Services** ends HandGI at
 once, together with every other service. **Exit Tray… → Hide XT and keep running** preserves
 HandGI; **End everything and exit** ends it and its resident threads.
+
+## Set up a Close gesture
+
+From XT, open **Show panel → Services… → Runtime → HandGI → Signs…**. In **Gestures → Dynamics**, choose **⋯ → Add preset · Close with right hand**. The new preset starts Off. Select it and choose **Practice** to test it. Show your open right hand, then make a fist. You can hold the
+open palm while you get ready. The timer pauses when the opening stage locks and
+resumes as soon as the tracked pose changes. The preset gives you 1.5 seconds on the
+timer and requires 200 ms of evidence for each sign at 51% confidence. Your left hand
+can rest anywhere. If you already use a Close gesture with these stages, enable
+**Pause timer while holding the opening pose** in its editor and set the time to 1.5 seconds.
+Leave just one version of this sequence switched on. Two enabled copies can finish
+together, in which case HandGI reports an ambiguous gesture and leaves the window open.
+The [recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
+lists the five measured performances, the frame-rate tests and the real Explorer checks.
+
+To use the preset on a real window, close Practice with **Done**, switch the preset **On**, turn on hand control and focus the window. Watch the small display at the bottom-left of the active screen. If the opening stage never locks, check the right-hand sign and confidence there. If the fist times out, check the expected sign, hold and remaining time in Practice. If the display reports that Alt+F4 was sent, check the application for a save or confirmation prompt.
+
+## Create and edit gestures
+
+Open **Gestures → Dynamics → New gesture**. Give the gesture a name and action,
+then add stages with a sign or condition for **Left hand** and **Right hand**.
+The names mean your anatomical hands; mirroring the camera picture does not swap them.
+Both the new-stage selectors and the selected-stage selectors offer:
+
+| Choice | Requirement in that stage |
+|---|---|
+| A named sign | That hand must be visible, tracked and confidently showing that sign. |
+| **Not present** | Keep that hand out of the camera view. A visible hand with an unrecognized sign does not count as absent. Uncertain left/right tracking cannot prove absence. |
+| **Indifferent** | Ignore that hand. It may be absent, visible, still, moving or showing any/unrecognized sign. |
+
+For example, choose **Left: Not present / Right: Open hand**, followed by
+**Left: Not present / Right: Closed fist**, for a right-hand-only sequence. Choose
+**Indifferent** for the left hand instead if it may remain visible without participating.
+The diagram keeps both lanes: dotted nodes mean **Not present**, dashed nodes mean
+**Indifferent**, and the node text always names the chosen condition. An unselected
+dropdown remains an incomplete stage; it does not silently mean absent or ignored.
+
+Connect stages, choose Start and Finish, and set the total time window in **0.1-second
+steps**, starting at **0.1 seconds**. Each stage has independent **Left hold (ms)** and
+**Right hold (ms)** values (1–10,000 ms, default 200 ms) beside its hand selectors.
+The same sign can have a different hold time in another stage. Each gesture also
+saves its **Sign confidence** (25%–99%, default 55%). Each hand's hold is timed
+independently; both current conditions must qualify together before the stage locks.
+**Indifferent** has no hold requirement; **Not present** uses its own absence hold.
+The editor explains when the total time is too short for the required holds.
+Branches and
+cycles are supported. Consecutive stages and outgoing alternatives must require
+distinguishable hand conditions; an Indifferent branch cannot overlap another branch
+and silently win. A start stage may require **Not present** for both hands, followed
+by signs such as **Indifferent / Open hand → Indifferent / Closed fist**. This
+preparation stage waits without using up the time limit. Timing begins when the first
+actual sign first meets the configured confidence and both hand conditions match,
+including the time spent confirming its stable hold. With **Pause timer while holding the opening pose**
+selected, the timer pauses only while the same tracked hands confidently maintain a
+confirmed opening sign. On the first change or loss of that pose it resumes. Returning
+to the opening pose later in the sequence uses the remaining time. The timer does not restart when
+the sign changes or tracking briefly drops. Every path to a finish must contain an actual sign,
+so absence or Indifferent alone cannot trigger an action. Use Fit,
+zoom, scrolling, Undo/Redo, and the maximizable editor for larger designs.
+
+The library holds up to **1,000 gestures**, each with up to **100 paired stages**.
+Search and page through the list. Each row has its own **On** checkbox and action.
+Edit, duplicate, delete, import and export are available for the selected gesture.
+New, duplicated and imported gestures start Off. Cancel discards editor changes.
+Imported or migrated incomplete drafts remain Off. Complete the sequence before
+Accept; choose an action before switching On.
+Accepted library edits use two checksummed snapshots, preserving the newest complete
+copy if the next write fails. An earlier saved Move window diagram migrates Off.
+
+Choose **Practice** before enabling a gesture. Practice pauses all desktop and volume actions. It can use a camera that is already running. If the camera is off, click **Start camera** when ready.
+The display shows the sign and confidence detected for each hand, the next expected
+pair, accepted-stage progress, an amber correction message, and a large green
+**READY — YOUR GESTURE IS CORRECT!** banner for a complete match. The sample window
+shows the selected action. Practice never moves or closes an actual application.
+Closing practice leaves hand control paused; resume explicitly when ready.
+
+After practice, click **Done**, switch the gesture **On**, and click **Turn on hand control**.
+Focus the application you want to control and perform the complete gesture. Window
+actions always use the **active window when the gesture completes**; there is no target
+selector or saved window. Switching applications before completion means the newly
+active application receives the action. **Close window** requires only that the exact
+foreground window still exists and is visible immediately before the close request.
+Owned dialogs, tool windows and untitled windows are eligible; HandGI does not redirect
+the request to their owner or parent. Process metadata is only diagnostic for Close.
+Close sends actual **Alt+F4** key presses and releases using Windows `SendInput`.
+Windows may reject keyboard input, and the application may ask to save or cancel
+closing. HandGI reports whether the input was sent; that does not assert that an
+application accepted closing. Move, Minimize, Maximize and Restore retain
+their process-identity, session and window eligibility checks.
+
+| Action | Completed gesture behavior |
+|---|---|
+| Move window | Hold the final conditions and move the hand(s) assigned an actual sign. One required hand moves the window directly; two use their midpoint. An Indifferent hand never pulls the window. Change a required condition or lose a required track to release it. Every finish stage needs at least one actual sign. |
+| Close window | Sends Alt+F4 to the active visible window; the application may ask to save. |
+| Minimize / Maximize / Restore window | Requests the corresponding native window operation. |
+| Open Start | Sends a Windows-key press and release. |
+| Does nothing | Available while designing or practicing. |
+
+HandGI checks both hands in the same fresh camera frame. Each required sign must
+reach the gesture's configured confidence (**25%–99%, default 55%**) to start
+its hold and again to lock the stage. Two required hands need distinct tracks.
+Each hand keeps its own hold time.
+
+When the model is uncertain between an open palm and an unclassified hand, HandGI
+can use the visible finger joints to confirm that all five fingers are extended.
+Practice and the on-screen indicator mark those readings **shape + model**.
+
+A confirmed stage stays locked while HandGI waits for its outgoing stages. Other
+signs, unclear poses and temporary tracking loss between stages do not erase it.
+Only an expected next pair can advance the sequence. During an unfinished hold,
+if the same tracked hand still shows the same sign within two percentage points
+below the threshold, that observation contributes partial hold time. A brief
+unclear reading can pause the hold. The intervals on either side of that reading
+contribute zero. For each hand's hold, HandGI budgets these gaps using the
+measured time between camera frames. It allows 40 ms of classification noise
+plus one frame interval on each side, bounded between 60 and 165 ms. Before two usable frame
+intervals are available, it uses 120 ms. Borderline same-sign readings have a
+separate 200 ms allowance. Each allowance is also capped at that sign's hold duration.
+A confident different sign, loss of the required track, or exceeding either
+allowance restarts that hand's pending hold. **Not present** still requires a
+continuous observed absence. The original gesture deadline always applies.
+An **Indifferent** hand remains ignored throughout. Practice shows the locked stage,
+the next expected hand conditions and the remaining time.
+
+If a timed live attempt expires, the HandGI log gives the last stage reached,
+the expected left and right signs, and up to 24 recent observations with track
+identifiers and confidence. These summaries are rate-limited to one every two
+seconds. They contain no images or landmark coordinates.
+
+Live control reads recent classified observations in capture order, including frames
+that arrive between two updates of the on-screen display. Gesture deadlines use
+the camera timestamps. A delayed screen update can still use a timely fist.
+If the active window changes before a buffered Close can be sent, the on-screen
+indicator reports that the gesture was recognized and the action was skipped.
+
+Enabled gestures sharing the same opening remain possible together. Confirming a
+different next stage selects the matching paths and discards incompatible gestures
+for that attempt. For example, after **Open hand**, a confirmed **Peace and love**
+can select that branch while discarding an **Open hand → Closed fist** gesture.
+Unrelated intermediate signs do not select a branch. No action is sent unless a
+surviving path finishes before its original time limit; reaching the limit discards
+the attempt. A stale camera frame, a stopped frame stream, pausing or editing still
+cancels progress. Holding a completed pose does not repeat its action. To begin
+another gesture, hold a different first stage for its configured time, or release
+the completed pose for 250 ms. The new first-stage hold counts immediately; there
+is no extra 250 ms delay before it starts. Appearance, disappearance or identity changes of an Indifferent
+hand do not cancel the other hand's sequence or count as release. An explicit
+transition to Not present can recognize withdrawing a hand. Simultaneous or prefix-conflicting completions are reported as
+ambiguous and do not execute an arbitrary action. Reuse of the same completion cannot
+send an action twice. Once Move begins, it keeps that window until release; changing
+focus cancels movement, and a stalled camera also stops movement.
+
+Recognition compares monotonic Windows performance-counter timestamps rather than
+counting timer callbacks. Frame timestamps remain in 100-nanosecond units through
+the matcher; that storage unit is not a claim of 100-nanosecond camera or scheduling
+accuracy. A stage can be confirmed only by a new observed frame. At 30 fps those
+observations are about 33.3 ms apart, regardless of a shorter configured hold.
+
+Stages recognize hand signs and visibility. A crossing or occluded hand can interrupt tracking. The editor has no condition for hand-to-hand contact or a drawn trajectory.
+
+Five recorded right-hand performances produced exactly one Close on each of 500 full-video replays. The preset also passed 735 timing variations. In separate runs with Settings and Practice closed, replayed observations from each clip closed a dedicated File Explorer window through Alt+F4. These checks used recorded input with the camera off. Recognition with other users, cameras and lighting needs live testing. [Recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 
 ## Camera and teaching reliability
 
@@ -47,7 +224,7 @@ keep an earlier repeating action alive. A no-hand report clears the previous han
 and scores. Changes to trained weights and their gesture/action mapping reach the processing
 thread together.
 
-**Teach a new sign** accepts one startup request at a time. Cancel closes the teaching operation
+**Teach a new gesture...** accepts one startup request at a time. Cancel closes the teaching operation
 without adding a provisional sign or publishing a late training result. Training uses a separate
 copy; editing or switching the active profile rejects an outdated result. Successful results are
 saved before activation, and a failed save leaves the current profile in use. Replacing a ready-made
@@ -75,7 +252,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 ## How XT and HandGI work together
 
 - **Folder:** `%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI\` holds `service.json` (the running
-  process: PID, start time and executable), `settings.json` and the taught signs (`profiles\`).
+  process: PID, start time and executable), `settings.json`, taught signs (`profiles\`) and the two gesture-library snapshots (`gestures.library.json.slot-a` and `.slot-b`).
   A standalone HandGI's settings and signs are copied there once, never moved or deleted.
 - **Pipe:** one per user and session, which only that user can open. XT sends `status`, `arm`,
   `disarm`, `show signs|camera|try|expert` or `stop`; any other request is refused before it is
@@ -87,12 +264,33 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 - **Command line:** `Tlachihuani.HandGI.exe [--service] [--camera-off] [--show signs|camera|try|expert]`.
   A second launch hands over to the running HandGI and leaves. The engine's own tools stay
   available: `selftest`, `gpus`, `cameras`, `formats`, `inspect`, `run`.
-- **Log:** everything HandGI does is written to `Tlachihuani.log` as component `handgi`
+- **Log:** lifecycle changes, gesture outcomes and rate-limited attempt diagnostics are written to `Tlachihuani.log` as component `handgi`
   (its tools as `handgi-tool`). XT's **See log** shows it.
 - **Installed** in `…\XAIHT\Tlachihuani\HandGI\` with its models. A development build of XT uses the
   HandGI build of the same configuration; `TLACHIHUANI_HANDGI_EXE` names another for tests.
 
 ## Checks
+
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The installed 1.2.1 application includes the right-hand Close preset directly in the Dynamics menu.
+
+`tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
+verified visible PowerShell console. It performs a locked restore/build, library,
+graph, temporal matcher, host/coordinator, native owned-window, UI and preview
+lifecycle checks. UI checks cover 96 DPI and the desktop DPI. Model self-tests run
+sequentially with owned process handles and recorded exit codes. All output and
+scratch files remain under repository artifacts by default.
+
+```powershell
+.\tests\desktop\HandGIGestureSequences.ps1
+```
+
+An optional `-Fixtures <folder>` enables the public-photograph replay. The expected
+fixture names, provenance, transformations and final results are recorded in the
+[5 December evidence](verification/2026-12-05-handgi-sequences.md). The runner does
+not download fixtures, open a camera or inject the Windows Start key. Use
+`--gesture-examples <examples-folder> <output>` on the checks executable
+for the six optional examples, and `--preview-lifecycle <output> <packaged-exe>`
+to verify the actual packaged application independently of the source build.
 
 `tests\desktop\GestureControlAudit.ps1` is the complete source-audit runner. Run it from a
 visible PowerShell window in the repository root:
@@ -118,7 +316,7 @@ a real HandGI and a real Flow Pills in test folders of their own (HandGI with it
 the layout audits of the Services panel and of HandGI's windows, at the desktop DPI and at 96 DPI.
 Tlamatini's Shoter agent takes whole-desktop photos at each step. It refuses to run on a locked screen.
 
-`Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi` opens, on the main screen, Signs, Camera and
+`Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi` opens, on the main screen, Gestures, Camera and
 Try it at their usual and smallest sizes and again after being made smaller and bigger, Teach a sign
 (also its camera-off note), the Remove question and the volume display, which must not take the
 keyboard. They meet the rules XT's windows meet (`DesktopChecks.cs`): no cut

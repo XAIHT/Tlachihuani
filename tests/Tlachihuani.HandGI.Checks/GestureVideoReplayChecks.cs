@@ -1,0 +1,283 @@
+// Tlachihuani — Angela López Mendoza · XAIHT
+// Offline replay uses only the supplied pixels and presentation timestamps.
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using HandGI.App;
+using HandGI.Core.Engine;
+using HandGI.Core.Gestures;
+using HandGI.Core.Gpu;
+using HandGI.Core.Util;
+using HandGI.Core.Vision;
+
+internal static class GestureVideoReplayChecks
+{
+    private sealed record ExpectedClose(decimal Start, decimal End, string Label);
+    private sealed record ObservedAction(long Frame, decimal SourceSeconds, string Action, bool Eligible);
+
+    internal static int Run(string[] args)
+    {
+        bool repeat = args[0] == "--gesture-video-repeat";
+        if (repeat ? args.Length < 8 : args.Length < 6 || args.Skip(6).Any(option =>
+            option is not ("mirror-input" or "crop-probe") && !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
+        {
+            Console.Error.WriteLine("--gesture-video-replay <packed BGRA file> <one PTS in seconds per line> <width> <height> <output folder> [mirror-input] [crop-probe] [gesture-file=<absolute export path>]");
+            Console.Error.WriteLine("--gesture-video-repeat <same five arguments> <positive run count> <start/end seconds TSV> [mirror-input] [fail-fast] [gesture-file=<absolute export path> OR left-hand/hold-ms=N/palm-ms=N/fist-ms=N/confidence=0.51/window-seconds=1]");
+            return 2;
+        }
+        try
+        {
+            int repeats = repeat ? int.Parse(args[6], CultureInfo.InvariantCulture) : 1;
+            if (repeats < 1) throw new ArgumentOutOfRangeException(nameof(repeats));
+            var expected = repeat ? ReadExpected(args[7]) : Array.Empty<ExpectedClose>();
+            bool flipPixels = false, leftHand = false, failFast = false, probeCrops = false;
+            int palmHold = 200, fistHold = 200;
+            float minimum = .51f;
+            double window = 1;
+            string? exported = null;
+            var options = args.Skip(repeat ? 8 : 6).ToArray();
+            foreach (string option in options)
+            {
+                var pair = option.Split('=', 2);
+                switch (pair[0])
+                {
+                    case "mirror-input" when pair.Length == 1: flipPixels = true; break;
+                    case "crop-probe" when !repeat && pair.Length == 1: probeCrops = true; break;
+                    case "gesture-file" when pair.Length == 2 && exported is null && Path.IsPathFullyQualified(pair[1]):
+                        exported = Path.GetFullPath(pair[1]); break;
+                    case "left-hand" when pair.Length == 1: leftHand = true; break;
+                    case "fail-fast" when pair.Length == 1: failFast = true; break;
+                    case "hold-ms" when pair.Length == 2: palmHold = fistHold = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "palm-ms" when pair.Length == 2: palmHold = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "fist-ms" when pair.Length == 2: fistHold = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "confidence" when pair.Length == 2: minimum = float.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "window-seconds" when pair.Length == 2: window = double.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    default: throw new ArgumentException("Unknown video replay option: " + option);
+                }
+            }
+            if (exported is not null && options.Any(option => option is not ("mirror-input" or "crop-probe" or "fail-fast") &&
+                !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
+                throw new ArgumentException("An exported gesture defines its own hands, confidence and timing. Remove the preset overrides.");
+            int width = int.Parse(args[3], CultureInfo.InvariantCulture);
+            int height = int.Parse(args[4], CultureInfo.InvariantCulture);
+            var layout = FrameLayout.Packed(PixelLayoutKind.Bgra8, width, height);
+            string output = Path.GetFullPath(args[5]);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string profiles = Path.GetDirectoryName(profile) ?? profile;
+            if (output.Equals(profiles, StringComparison.OrdinalIgnoreCase) ||
+                output.StartsWith(profiles + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Choose a test output folder outside Windows user profiles.");
+            if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+                throw new IOException("Choose a fresh output folder for this replay.");
+            Directory.CreateDirectory(output);
+            GestureDefinition definition;
+            if (exported is not null)
+            {
+                // Use the production importer's format and size checks. It persists a disabled
+                // record only in this evidence folder. Get returns a clone, enabled only in RAM.
+                var isolated = new GestureLibrary(Path.Combine(output, "imported-gesture.library.json"));
+                definition = isolated.Get(isolated.Import(exported)) ?? throw new InvalidDataException("The imported gesture could not be read.");
+                definition.Enabled = true;
+            }
+            else definition = DefaultClose(leftHand, palmHold, fistHold, minimum, window);
+            if (GestureLibrary.ValidateDefinition(definition) is string problem) throw new InvalidDataException(problem);
+            using var pixels = File.OpenRead(args[1]);
+            if (pixels.Length == 0 || pixels.Length % layout.ByteLength != 0)
+                throw new InvalidDataException("The BGRA file does not contain complete frames at the supplied dimensions.");
+            using var log = new HandGiLog(output, echoConsole: true);
+            byte[] palmModel = ModelCatalog.LoadVerified(ModelCatalog.Palm);
+            byte[] handModel = ModelCatalog.LoadVerified(ModelCatalog.Hand);
+            var gestures = ModelCatalog.LoadGestures();
+            var gpu = GpuCatalog.PickBest(GpuCatalog.Enumerate());
+            int adapter = gpu?.DxgiIndex ?? OrtFactory.CpuAdapter;
+            string device = gpu?.Name ?? "CPU";
+            HandTracker Prepare(int index)
+            {
+                var tracker = new HandTracker(palmModel, handModel, gestures,
+                    new HandTrackerOptions { DxgiIndex = index, AllowCpuFallback = index < 0 }, log);
+                try { tracker.Prepare(layout); return tracker; }
+                catch { tracker.Dispose(); throw; }
+            }
+            HandTracker prepared;
+            try { prepared = Prepare(adapter); }
+            catch (InvalidOperationException error) when (adapter >= 0)
+            {
+                Console.Error.WriteLine($"DirectML initialization on {device} failed. Replaying on CPU: {error.Message}");
+                adapter = OrtFactory.CpuAdapter;
+                device = "CPU";
+                prepared = Prepare(adapter);
+            }
+            using var tracker = prepared;
+            using var candidateProbe = !repeat && Environment.GetEnvironmentVariable("HANDGI_TRACE_TRACKER") == "1"
+                ? new GestureCandidateProbe(tracker, Prepare(adapter), output) : null;
+            using var cropProbe = probeCrops ? new GestureCropProbe(tracker, output) : null;
+            using var frames = File.CreateText(Path.Combine(output, "frames.jsonl"));
+            using var events = File.CreateText(Path.Combine(output, "events.jsonl"));
+            var primary = new HandObservation();
+            var left = new HandObservation();
+            var right = new HandObservation();
+            var leftFrame = new HandFrame();
+            var rightFrame = new HandFrame();
+            var (bytes, pinned) = OrtFactory.PinnedBytes(layout.ByteLength);
+            using var frameTensor = pinned;
+            long frameCount = pixels.Length / layout.ByteLength;
+            File.WriteAllText(Path.Combine(output, "expected.json"), JsonSerializer.Serialize(expected));
+            using var passes = File.CreateText(Path.Combine(output, "passes.jsonl"));
+            int passedRuns = 0, completedRuns = 0;
+            var allRuns = Stopwatch.StartNew();
+            for (int pass = 1; pass <= repeats; pass++)
+            {
+                var watch = Stopwatch.StartNew();
+                tracker.ResetTracking();
+                pixels.Position = 0;
+                var actions = new List<ObservedAction>();
+                var tokens = new HashSet<Guid>();
+                var runtime = new GestureRuntime();
+                runtime.Configure([definition]);
+                using var timestamps = File.OpenText(args[2]);
+                long? origin = null;
+                long lastTime = -1;
+                int locks = 0, timeouts = 0;
+                for (long i = 0; i < frameCount; i++)
+                {
+                    string? line = timestamps.ReadLine();
+                    if (!decimal.TryParse(line, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal seconds))
+                        throw new InvalidDataException($"Frame {i} has a missing or invalid presentation timestamp.");
+                    long time = checked((long)decimal.Round(seconds * 10_000_000m, 0, MidpointRounding.AwayFromZero));
+                    origin ??= time;
+                    long elapsed = checked(time - origin.Value);
+                    if (elapsed <= lastTime) throw new InvalidDataException($"Frame {i} has a non-increasing timestamp.");
+                    lastTime = elapsed;
+                    pixels.ReadExactly(bytes);
+                    if (flipPixels)
+                        for (int y = 0; y < height; y++)
+                            MemoryMarshal.Cast<byte, uint>(bytes.AsSpan(y * layout.Stride0, layout.Stride0)).Reverse();
+                    candidateProbe?.Before(i, seconds);
+                    tracker.Process(frameTensor, primary, left, right);
+                    candidateProbe?.After(frameTensor, left, right);
+                    cropProbe?.Write(i, seconds, frameTensor, left, right);
+                    leftFrame.Set(left, width, height);
+                    rightFrame.Set(right, width, height);
+                    var input = new GestureFrame(i + 1, elapsed / 10_000L, Sample(leftFrame), Sample(rightFrame),
+                        Mirror: true, HandPresenceUncertain: tracker.HasUnassignedHand, PreciseTimestamp100ns: elapsed);
+                    var previous = runtime.LastResult;
+                    var result = runtime.Process(input);
+                    bool stageLocked = result.MatchCount == 1 && previous.MatchCount == 0;
+                    if (stageLocked) locks++;
+                    if (result.Completion is { } completion)
+                        actions.Add(new(i, seconds, completion.Action.ToString(), completion.GestureId == definition.Id &&
+                            tokens.Add(completion.Token) && GestureMotion.MatchesCompletion(completion, input)));
+                    if (result.Status == GestureRuntimeStatus.Cancelled && result.RemainingMilliseconds == 0) timeouts++;
+                    // Only tracing is sampled. Every pass performs actual inference, on every frame.
+                    if (pass != 1) continue;
+                    var recognition = new { Status = result.Status.ToString(), result.MatchCount, result.CurrentStateId, result.ExpectedLeft, result.ExpectedRight,
+                        result.RemainingMilliseconds, result.Message, StageLocked = stageLocked, Completed = result.Completion is not null };
+                    frames.WriteLine(JsonSerializer.Serialize(new { Frame = i, SourceSeconds = seconds, Elapsed100ns = elapsed,
+                        Left = Hand(left, leftFrame), Right = Hand(right, rightFrame), tracker.HasUnassignedHand,
+                        PrimarySeen = primary.HasHand, PrimaryRawHandedness = primary.Handedness, PrimaryScores = primary.Ready,
+                        primary.PalmScore, Runtime = recognition }));
+                    if (result.MatchCount != previous.MatchCount || result.Completion is not null || result.Status != previous.Status)
+                        events.WriteLine(JsonSerializer.Serialize(new { Frame = i, SourceSeconds = seconds, Elapsed100ns = elapsed,
+                            LeftSign = leftFrame.SignName, LeftConfidence = leftFrame.Confidence,
+                            RightSign = rightFrame.SignName, RightConfidence = rightFrame.Confidence, Runtime = recognition }));
+                }
+                if (timestamps.ReadLine() is not null)
+                    throw new InvalidDataException("There are more timestamps than decoded frames.");
+                var matched = expected.Select(label => new { label.Label, label.Start, label.End, Actions =
+                    actions.Where(action => action.SourceSeconds >= label.Start && action.SourceSeconds <= label.End).ToArray() }).ToArray();
+                bool passOk = !repeat || actions.Count == expected.Length && matched.All(label => label.Actions.Length == 1 &&
+                    label.Actions[0].Eligible && label.Actions[0].Action == definition.Action.ToString() &&
+                    (!Enum.TryParse<GestureDesktopAction>(label.Label, out var expectedAction) || expectedAction == definition.Action));
+                if (passOk) passedRuns++;
+                completedRuns++;
+                var stats = new { Pass = pass, Passed = passOk, FramesProcessed = frameCount, ProcessingSeconds = watch.Elapsed.TotalSeconds,
+                    StageOneLocks = locks, Timeouts = timeouts, Emitted = actions, Windows = matched };
+                passes.WriteLine(JsonSerializer.Serialize(stats)); passes.Flush();
+                if (pass == 1) { frames.Flush(); events.Flush(); }
+                bool finished = pass == repeats || !passOk && failFast;
+                var summary = new {
+                    RequestedRuns = repeats, CompletedRuns = completedRuns, PassedRuns = passedRuns, Finished = finished,
+                    AllExpectedActionsMatched = repeat ? (bool?)(completedRuns == repeats && passedRuns == repeats) : null,
+                    ProcessingSeconds = allRuns.Elapsed.TotalSeconds, FramesInferred = completedRuns * frameCount,
+                    FrameCount = frameCount, FirstSource100ns = origin, DurationBetweenFirstAndLastMs = lastTime / 10_000d,
+                    Width = width, Height = height, Device = device, Adapter = adapter, FlippedInputPixels = flipPixels,
+                    PreviewMirror = true, CameraStarted = false, DesktopActionsDispatched = 0,
+                    ConfidenceMinimum = definition.MinimumConfidence, definition.Sequence.TimeWindowSeconds, definition.Sequence.WaitWhileOpeningPoseHeld,
+                    OpenHandHoldMs = exported is null ? (int?)palmHold : null, ClosedFistHoldMs = exported is null ? (int?)fistHold : null,
+                    RequiredSide = exported is null ? leftHand ? "Left" : "Right" : null, OtherSide = exported is null ? "Indifferent" : null,
+                    Gesture = new { definition.Name, Action = definition.Action.ToString(), ExportFile = Path.GetFileName(exported),
+                        definition.Sequence.StartStateId, States = definition.Sequence.States.Select(s =>
+                            new { s.Id, s.LeftSign, s.LeftHoldMilliseconds, s.RightSign, s.RightHoldMilliseconds, s.IsFinish }),
+                        definition.Sequence.Transitions },
+                    ProbabilityOrder = MediaPipeGestureModel.Labels,
+                    RawHandednessMeaning = "Classifier probability of anatomical right on the processed pixels",
+                    StageOneLocks = locks, Completions = actions.Count, Timeouts = timeouts
+                };
+                string report = Path.Combine(output, "summary.json");
+                File.WriteAllText(report + ".next", JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+                File.Move(report + ".next", report, overwrite: true);
+                Console.WriteLine($"Replay {pass}/{repeats}: {frameCount} frames, {watch.Elapsed.TotalSeconds:0.00} s on {device}, " +
+                    $"{locks} starting-stage locks, {actions.Count} {definition.Action} completions, {timeouts} timeouts" +
+                    (repeat ? $", labeled actions {(passOk ? "PASS" : "FAIL")}." : "."));
+                if (finished) break;
+            }
+            return passedRuns == repeats ? 0 : 1;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+    }
+
+    private static GestureDefinition DefaultClose(bool leftHand, int palmHold, int fistHold, float confidence, double window)
+    {
+        var sequence = new GestureStateMachine { TimeWindowSeconds = window };
+        GestureState AddStage(string sign, int row, int hold)
+        {
+            var stage = sequence.AddState(leftHand ? sign : GestureHandCondition.Indifferent,
+                leftHand ? GestureHandCondition.Indifferent : sign, 0, row);
+            if (leftHand) stage.LeftHoldMilliseconds = hold;
+            else stage.RightHoldMilliseconds = hold;
+            return stage;
+        }
+        var palm = AddStage("Open hand", 0, palmHold);
+        palm.IsFinish = false;
+        var fist = AddStage("Closed fist", 1, fistHold);
+        fist.IsFinish = true;
+        sequence.Connect(palm.Id, fist.Id);
+        return new GestureDefinition { Name = "Close", Enabled = true, Action = GestureDesktopAction.CloseWindow,
+            MinimumConfidence = confidence, Sequence = sequence };
+    }
+
+    private static ExpectedClose[] ReadExpected(string path)
+    {
+        var labels = new List<ExpectedClose>();
+        foreach (string line in File.ReadLines(path))
+        {
+            if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#')) continue;
+            string[] columns = line.Split('\t', StringSplitOptions.TrimEntries);
+            if (columns.Length is < 2 or > 3 ||
+                !decimal.TryParse(columns[0], NumberStyles.Float, CultureInfo.InvariantCulture, out decimal start) ||
+                !decimal.TryParse(columns[1], NumberStyles.Float, CultureInfo.InvariantCulture, out decimal end) ||
+                end < start || labels.Count > 0 && start <= labels[^1].End)
+                throw new InvalidDataException("Expected chronological, nonoverlapping inclusive Close windows: start seconds, end seconds, and optional description, separated by tabs.");
+            labels.Add(new(start, end, columns.Length == 3 ? columns[2] : $"Close {labels.Count + 1}"));
+        }
+        return labels.ToArray();
+    }
+
+    private static GestureHandSample Sample(HandFrame hand) =>
+        new(hand.HasHand, hand.TrackId, hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY)
+        { LandmarkCorroborated = hand.OpenPalmGeometrySupport > 0 };
+
+    private static object Hand(HandObservation observation, HandFrame hand) => new
+    {
+        Seen = hand.HasHand, hand.TrackId, Sign = hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY,
+        RawHandedness = observation.Handedness, observation.Presence, Scores = hand.Ready,
+        hand.OpenPalmGeometrySupport, ScoreSource = hand.OpenPalmGeometrySupport > 0 ? "Open palm geometry + model" : "Model",
+        // Diagnostic offline output only. Flat MediaPipe XYZ triplets in input-pixel units.
+        LandmarksXYZ = hand.HasHand ? hand.Landmarks : Array.Empty<float>()
+    };
+}

@@ -15,6 +15,8 @@ internal sealed class Outcome {
 // Everything the window learned about one run, collected for Explain.Describe.
 internal sealed class RunResult {
     internal bool Removing, Declined, HelperLost, AbortRequested, WasInstalled, TrayAtSignIn;
+    // null means the helper ran without a readable progress channel.
+    internal bool? ApplicationsExitRequested=false;
     internal int Phase=-1;          // final phase reported by the administrator helper; -1 if none
     internal int Code;              // Windows Installer result, or the helper's exit code
     internal string Cause="", Note="", Log="";
@@ -32,6 +34,18 @@ internal static class Explain {
     static string Unchanged(bool removing){
         return removing ? Product.Name+" is still installed, exactly as it was before."
                         : "This PC is exactly as it was before: "+Product.Name+" is not installed.";
+    }
+    static bool ApplicationShutdownMayHaveChanged(RunResult r){return r.Removing && r.ApplicationsExitRequested!=false;}
+    static string Unchanged(RunResult r){
+        return ApplicationShutdownMayHaveChanged(r)
+            ? Product.Name+" is still installed. Its installed files and configuration were preserved."
+            : Unchanged(r.Removing);
+    }
+    internal static string ApplicationShutdownNote(RunResult r){
+        if(!ApplicationShutdownMayHaveChanged(r))return "";
+        return r.ApplicationsExitRequested==true
+            ? "Setup asked running applications to exit before removal. Applications that exited remain stopped; undoing installation changes does not restart them."
+            : "Setup could not confirm whether running applications were asked to exit. Applications that exited remain stopped; undoing installation changes does not restart them.";
     }
     static string LogLine(string log){ return String.IsNullOrEmpty(log)?"":"Windows Installer log: "+log; }
     static string Join(string first,string second){
@@ -135,7 +149,9 @@ internal static class Explain {
     internal static Outcome Describe(RunResult r){
         bool removing=r.Removing;
         string leftovers=r.Leftovers.Count==0?"":"\n\nA check of this PC afterwards found:\n\u2022 "+String.Join("\n\u2022 ",r.Leftovers.ToArray());
-        string notes=String.IsNullOrEmpty(r.Note)?"":"\n\n"+r.Note;
+        string note=Join(r.Note,ApplicationShutdownNote(r));
+        string notes=String.IsNullOrEmpty(note)?"":"\n\n"+note;
+        bool activityChanged=ApplicationShutdownMayHaveChanged(r);
         if(r.Declined){
             return new Outcome{Heading="Administrator permission was not given",
                 Detail="Windows asked for administrator permission, and the answer was No (or the request was closed), so setup did not start.\n\nNothing was changed on this PC.",
@@ -146,10 +162,16 @@ internal static class Explain {
         int phase=r.Phase>=Phase.DoneSuccess?r.Phase:PhaseFromCode(r.Code);
         switch(phase){
         case Phase.DoneRefused:
-            return Refused(String.IsNullOrEmpty(r.Cause)?Reason(2,removing)+" The reason is in the setup log, Tlachihuani.log.":r.Cause,removing);
+            string refusal=String.IsNullOrEmpty(r.Cause)
+                ? (activityChanged?"Setup stopped before changing installed files.":Reason(2,removing))+" The reason is in the setup log, Tlachihuani.log."
+                : r.Cause;
+            var refused=Refused(refusal,removing);
+            if(activityChanged)refused.Detail=refusal+"\n\nNo installed files were changed.";
+            refused.Detail+=notes;
+            return refused;
         case Phase.DoneBusy:
             return new Outcome{Heading="Windows is busy with another installation",
-                Detail=BusyReason+" Setup did not start.\n\nNothing was changed on this PC.",
+                Detail=BusyReason+" Windows Installer did not start.\n\n"+(activityChanged?"No installed files were changed.":"Nothing was changed on this PC.")+notes,
                 Notice=Advice(1618),ExitCode=ExitRefused,Retry=true};
         case Phase.DoneSuccess: case Phase.DoneRestart:
             if(leftovers.Length>0){
@@ -164,8 +186,8 @@ internal static class Explain {
                     Detail="You chose Abort, and Windows Installer undid its changes."+leftovers+notes,
                     Notice=Join("Keep this text and the log for support.",LogLine(r.Log)),ExitCode=ExitUnexpected};
             }
-            return new Outcome{Heading=removing?"Removal was stopped, and everything was put back":"Setup was stopped, and everything was undone",
-                Detail="You chose Abort. Windows Installer undid every change it had made.\n\n"+Unchanged(removing)+notes,
+            return new Outcome{Heading=activityChanged?"Removal was stopped; installation changes were undone":removing?"Removal was stopped, and everything was put back":"Setup was stopped, and everything was undone",
+                Detail="You chose Abort. Windows Installer undid every change it had made.\n\n"+Unchanged(r)+notes,
                 Notice=Join("Choose Try again to start over, or Finish to close.",LogLine(r.Log)),ExitCode=ExitAborted,Retry=true};
         default:
             string cause=String.IsNullOrEmpty(r.Cause)?Cause(r.Code,null,removing):r.Cause;
@@ -174,8 +196,8 @@ internal static class Explain {
                     Detail=cause+leftovers+notes,
                     Notice=Join("Keep this text and the log for support.",LogLine(r.Log)),ExitCode=ExitUnexpected};
             }
-            return new Outcome{Heading=removing?"Removal could not finish, so it put everything back":"Setup could not finish, so it undid everything",
-                Detail=cause+"\n\nWindows Installer undid every change it had made. "+Unchanged(removing)+notes,
+            return new Outcome{Heading=activityChanged?"Removal could not finish; installation changes were undone":removing?"Removal could not finish, so it put everything back":"Setup could not finish, so it undid everything",
+                Detail=cause+"\n\nWindows Installer undid every change it had made. "+Unchanged(r)+notes,
                 Notice=Join("What to do: "+Advice(r.Code),LogLine(r.Log)),ExitCode=ExitUndone,Retry=true};
         }
     }
@@ -201,21 +223,23 @@ internal static class Explain {
     // window waited for it and then checked which of the two happened.
     static Outcome Lost(RunResult r,string leftovers){
         bool removing=r.Removing;
+        string note=Join(r.Note,ApplicationShutdownNote(r));
+        string notes=String.IsNullOrEmpty(note)?"":"\n\n"+note;
         string first="The administrator part of setup stopped before it could report back (for example, it was ended in Task Manager)."
             +(String.IsNullOrEmpty(r.Cause)?"":" Detail: "+r.Cause.Trim())
             +" Windows Installer protects this PC on its own: it either completes its transaction or undoes it completely. Setup waited for it and then checked this PC.";
         if(leftovers.Length>0){
-            return new Outcome{Heading="Setup stopped unexpectedly and needs attention",Detail=first+leftovers,
+            return new Outcome{Heading="Setup stopped unexpectedly and needs attention",Detail=first+leftovers+notes,
                 Notice=Join("Keep this text and the log for support.",LogLine(r.Log)),ExitCode=ExitUnexpected};
         }
         bool installed=r.InstalledAfter==true;
         if(installed==r.WasInstalled){
             return new Outcome{Heading="Setup stopped unexpectedly, and nothing was left half-done",
-                Detail=first+"\n\nResult: Windows undid the unfinished "+What(removing)+". "+Unchanged(removing),
+                Detail=first+"\n\nResult: Windows undid the unfinished "+What(removing)+". "+Unchanged(r)+notes,
                 Notice=Join("Choose Try again to start over.",LogLine(r.Log)),ExitCode=ExitUndone,Retry=true};
         }
         return new Outcome{Heading=removing?"Setup stopped unexpectedly, but the removal was completed":"Setup stopped unexpectedly, but the installation was completed",
-            Detail=first+"\n\nResult: Windows had already finished the "+What(removing)+": "+Product.Name+(removing?" is removed.":" is installed."),
+            Detail=first+"\n\nResult: Windows had already finished the "+What(removing)+": "+Product.Name+(removing?" is removed.":" is installed.")+notes,
             Notice=LogLine(r.Log),ExitCode=ExitDone,Success=true};
     }
 }

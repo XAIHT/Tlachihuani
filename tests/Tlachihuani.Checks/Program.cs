@@ -8,6 +8,10 @@ using Tlachihuani.Core;
 using Tlachihuani.Windows;
 
 if (args is ["--flow-pills-sleeper"]) return FlowPillsChecks.Sleeper();
+if (args is ["--tray-maintenance-child", var maintenanceChildOutput, var maintenanceMode]) return TrayMaintenanceChecks.Child(maintenanceChildOutput, maintenanceMode);
+if (args is ["--tray-maintenance-checks", var maintenanceOutput]) return await TrayMaintenanceChecks.Run(maintenanceOutput);
+if (args is ["--trace-native-errors", var nativeErrorOutput]) return TraceNativeErrorChecks.Run(nativeErrorOutput);
+if (args is ["--tray-stale-records", var staleRecordOutput]) return await TrayStaleRecordChecks.Run(staleRecordOutput);
 if (args is ["--tray-start-checks"]) { await TrayLifecycleChecks.StartAll(); return 0; }
 if (args is ["--tray-exit-checks", var exitDirectory, var exitMode]) return TrayLifecycleChecks.Visual(exitDirectory, exitMode);
 if (args is ["-I", "-B", var compilerScript] && Path.GetFileName(compilerScript) == "flowpills_compile.py") return CompilerLifetimeChecks.Compiler();

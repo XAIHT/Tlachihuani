@@ -5,9 +5,11 @@ the [10 November source recovery results](../docs/verification/2026-11-10-torren
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
 
-`Tlachihuani.Checks` is a dependency-free executable suite invoked by the visible `scripts/Build.ps1 -Mode Check`. It covers framing attacks, protocol bounds, event retention, lifecycle idempotence/order/timeouts, startup races, native local IPC, server-image rejection, 32 concurrent real-host clients, heartbeat, correlated version refusal and graceful console shutdown.
+`Tlachihuani.Checks` is an executable suite that references the Tray and Jobs projects. It is invoked by the visible `scripts/Build.ps1 -Mode Check`. It covers framing attacks, protocol bounds, event retention, lifecycle idempotence/order/timeouts, startup races, native local IPC, server-image rejection, 32 concurrent real-host clients, heartbeat, correlated version refusal and graceful console shutdown.
 
-`Tlachihuani.HandGI.Checks` holds HandGI's windows to the same layout rules as XT's
+`Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-and-close) identifies the test entry points.
+
+The suite also holds HandGI's windows to the same layout rules as XT's
 (`Tlachihuani.Checks/DesktopChecks.cs`), with the camera off;
 [ServicesAndHandGI.ps1](desktop/README.md#services-panel-stop-services-and-handgi) runs it,
 together with the Stop Services checks in `Tlachihuani.Checks` (`ServiceStopChecks.cs`): fake
@@ -23,7 +25,7 @@ behavior require separate installed acceptance.
 
 `tests/setup/Run-SetupUnitTests.ps1` checks the setup wizards' result texts and their reading
 of Windows Installer's progress, once as the Installer and once as the Uninstaller; 629 checks
-passed on 6 December 2026. The visible transaction checks, `tests/desktop/SetupTransactions.ps1`,
+passed in the initial 6 December run. The subsequent folder-release run passed 658 checks per wizard. The [isolated MSI verification](../docs/verification/2026-12-06-installer-folder-release.md) records two fresh install/removal cycles and their coverage. The visible transaction checks, `tests/desktop/SetupTransactions.ps1`,
 run only on the isolated QA package; see the [setup guide](../packaging/setup/README.md#reproduce-a-build).
 
 `scripts/Test-ServiceReadiness.ps1` builds a separate optimized configuration in

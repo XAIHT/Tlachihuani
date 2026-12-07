@@ -34,6 +34,7 @@ internal sealed class SetupStage : StageBase
     private readonly CheckBox _preview;
     private readonly CheckBox _shared;
     private readonly CheckBox _osd;
+    private readonly CheckBox _gestureBanner;
     private readonly WrapLabel _cameraNote = new("");
     private readonly WrapLabel _gpuNote = new("");
     private readonly WrapLabel _modelNote = new("");
@@ -59,6 +60,7 @@ internal sealed class SetupStage : StageBase
         _preview = Ui.Check("Show preview", s.Preview);
         _shared = Ui.Check("Share the camera with other apps", s.SharedCamera);
         _osd = Ui.Check("On-screen volume display", s.ShowOsd);
+        _gestureBanner = Ui.Check("Show the gesture and FPS banner", s.ShowGestureBanner);
 
         _range.Items.Add(new Choice<YuvRange>(YuvRange.Limited, "Limited 16-235 (almost every webcam)"));
         _range.Items.Add(new Choice<YuvRange>(YuvRange.Full, "Full 0-255"));
@@ -93,7 +95,8 @@ internal sealed class SetupStage : StageBase
         camera.Add(Ui.Row(Ui.Field("Camera"), _camera, Ui.Button("Refresh", async (_, _) => await RefreshCamerasAsync())));
         camera.Add(Ui.Row(Ui.Field("Mode"), _format));
         camera.Add(Ui.Row(Ui.Field("Colour range"), _range));
-        camera.Add(Ui.Row(_mirror, _preview, _shared, _osd));
+        camera.Add(Ui.Row(_mirror, _preview, _shared));
+        camera.Add(Ui.Row(_osd, _gestureBanner));
         camera.Add(_cameraNote, stretch: true);
         Add(camera);
 
@@ -152,6 +155,8 @@ internal sealed class SetupStage : StageBase
             App.Settings.ShowOsd = _osd.Checked;
             App.Settings.Save(App.Log);
         };
+        _gestureBanner.CheckedChanged += (_, _) => App.SetGestureBannerVisible(_gestureBanner.Checked);
+        App.GestureBannerVisibilityChanged += SyncGestureBanner;
         _gpu.SelectedIndexChanged += (_, _) =>
         {
             if (_loading || _gpu.SelectedItem is not AdapterItem item) return;
@@ -496,10 +501,13 @@ internal sealed class SetupStage : StageBase
         _download.Enabled = !_busy;
     }
 
+    private void SyncGestureBanner(bool visible) => _gestureBanner.Checked = visible;
+
     protected override void Dispose(bool disposing)
     {
         if (disposing && !IsDisposed)
         {
+            App.GestureBannerVisibilityChanged -= SyncGestureBanner;
             _lifetime.Cancel();
             _lifetime.Dispose();
         }

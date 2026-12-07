@@ -1,0 +1,39 @@
+{
+  "FormatVersion": 1,
+  "Gesture": {
+    "Id": "49ffce73-c7b7-45ac-b13e-0a4151194445",
+    "Name": "Move window",
+    "Enabled": false,
+    "Action": 1,
+    "MinimumConfidence": 0.55,
+    "Sequence": {
+      "FormatVersion": 2,
+      "TimeWindowSeconds": 5,
+      "StartStateId": "ef263fe8-2712-4672-b83a-217cc99b63df",
+      "States": [
+        {
+          "Id": "ef263fe8-2712-4672-b83a-217cc99b63df",
+          "LeftSign": "Open hand",
+          "RightSign": "Open hand",
+          "X": 80,
+          "Y": 80,
+          "IsFinish": false
+        },
+        {
+          "Id": "7d6c48b0-ecfb-459c-a84f-de262230cf53",
+          "LeftSign": "Closed fist",
+          "RightSign": "Closed fist",
+          "X": 80,
+          "Y": 192,
+          "IsFinish": true
+        }
+      ],
+      "Transitions": [
+        {
+          "From": "ef263fe8-2712-4672-b83a-217cc99b63df",
+          "To": "7d6c48b0-ecfb-459c-a84f-de262230cf53"
+        }
+      ]
+    }
+  }
+}

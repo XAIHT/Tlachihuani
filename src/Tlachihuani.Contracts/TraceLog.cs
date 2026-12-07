@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -27,9 +28,27 @@ public static partial class TraceLog
 {
     private static Sink? sink;
     [ThreadStatic] private static bool busy;
-    private static readonly int pid = Environment.ProcessId;
+    private static readonly int pid;
 
-    public static TraceLevel Level { get; set; } = ParseLevel(Environment.GetEnvironmentVariable("TLACHIHUANI_LOG_LEVEL"));
+    // Woven logging can run between a native call and its error check. Formatting,
+    // signalling the writer and flushing a pass may themselves invoke native APIs.
+    // Keep their error state from replacing the caller's Marshal.GetLastWin32Error().
+    // This value is thread-local; never carry this scope across an await.
+    private readonly struct LastErrorScope : IDisposable
+    {
+        private readonly int error;
+        public LastErrorScope() => error = Marshal.GetLastPInvokeError();
+        public void Dispose() => Marshal.SetLastPInvokeError(error);
+    }
+
+    static TraceLog()
+    {
+        using var preserveError = new LastErrorScope();
+        pid = Environment.ProcessId;
+        Level = ParseLevel(Environment.GetEnvironmentVariable("TLACHIHUANI_LOG_LEVEL"));
+    }
+
+    public static TraceLevel Level { get; set; }
     public static string? FilePath => sink?.Path;
     public static string Component => sink?.Component ?? "-";
 
@@ -37,6 +56,7 @@ public static partial class TraceLog
     // first one that can be opened for appending is used.
     public static void Configure(string component, IEnumerable<string> candidatePaths, long rotateBytes = 256L * 1024 * 1024, int keepFiles = 4)
     {
+        using var preserveError = new LastErrorScope();
         if (sink is not null) return;
         Sink? opened = null;
         foreach (var candidate in candidatePaths)
@@ -48,13 +68,28 @@ public static partial class TraceLog
         sink = opened;
         AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
         {
+            using var preserveCallbackError = new LastErrorScope();
             if (Level > TraceLevel.Trace || busy) return;
             var site = e.Exception.TargetSite;
             Write(TraceLevel.Trace, $"exception thrown: {e.Exception.GetType().FullName}: {e.Exception.Message} (in {site?.DeclaringType?.FullName}.{site?.Name})", "", "", 0);
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Write(TraceLevel.Error, "UNHANDLED EXCEPTION: " + e.ExceptionObject, "", "", 0); Flush(TimeSpan.FromSeconds(3)); };
-        TaskScheduler.UnobservedTaskException += (_, e) => Write(TraceLevel.Error, "unobserved task exception: " + e.Exception, "", "", 0);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { if (!quietExit) Write(TraceLevel.Info, $"process {pid} exiting", "", "", 0); Flush(TimeSpan.FromSeconds(3)); };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            using var preserveCallbackError = new LastErrorScope();
+            Write(TraceLevel.Error, "UNHANDLED EXCEPTION: " + e.ExceptionObject, "", "", 0);
+            Flush(TimeSpan.FromSeconds(3));
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            using var preserveCallbackError = new LastErrorScope();
+            Write(TraceLevel.Error, "unobserved task exception: " + e.Exception, "", "", 0);
+        };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            using var preserveCallbackError = new LastErrorScope();
+            if (!quietExit) Write(TraceLevel.Info, $"process {pid} exiting", "", "", 0);
+            Flush(TimeSpan.FromSeconds(3));
+        };
         Write(TraceLevel.Info, $"trace log opened: component {component}, level {Level}, pid {pid}, image {Environment.ProcessPath}, " +
             $"arguments [{string.Join(" ", Environment.GetCommandLineArgs().Skip(1))}], Windows user {Environment.UserDomainName}\\{Environment.UserName}, " +
             $"session {Process.GetCurrentProcess().SessionId}, machine {Environment.MachineName}, .NET {Environment.Version}, OS {Environment.OSVersion}, " +
@@ -65,6 +100,7 @@ public static partial class TraceLog
 
     public static void Write(TraceLevel level, string message, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        using var preserveError = new LastErrorScope();
         var target = sink;
         if (target is null || level < Level || Level == TraceLevel.Off || busy) return;
         busy = true;
@@ -78,11 +114,15 @@ public static partial class TraceLog
     public static void I(string message, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => Write(TraceLevel.Info, message, member, file, line);
     public static void W(string message, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => Write(TraceLevel.Warn, message, member, file, line);
     public static void E(string message, Exception? error = null, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-        => Write(TraceLevel.Error, error is null ? message : message + " | " + error, member, file, line);
+    {
+        using var preserveError = new LastErrorScope();
+        Write(TraceLevel.Error, error is null ? message : message + " | " + error, member, file, line);
+    }
 
     // A header line followed by a block (for example a JSON message) indented by four spaces.
     public static void Block(TraceLevel level, string header, string block, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        using var preserveError = new LastErrorScope();
         var target = sink;
         if (target is null || level < Level || Level == TraceLevel.Off || busy) return;
         busy = true;
@@ -99,6 +139,7 @@ public static partial class TraceLog
     // Woven before every statement: the statement's own text at its own file and line.
     public static void Step(string code, [CallerMemberName] string member = "", [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        using var preserveError = new LastErrorScope();
         var target = sink;
         if (target is null || Level > TraceLevel.Trace || busy) return;
         busy = true;
@@ -110,6 +151,7 @@ public static partial class TraceLog
     // Woven at the start of every method: arguments in, time spent and the way out.
     public static Scope Enter(string where, string names, params object?[] values)
     {
+        using var preserveError = new LastErrorScope();
         var target = sink;
         if (target is null || Level > TraceLevel.Trace || busy) return default;
         busy = true;
@@ -135,6 +177,7 @@ public static partial class TraceLog
     {
         public void Dispose()
         {
+            using var preserveError = new LastErrorScope();
             if (where is null) return;
             var target = sink;
             if (target is null || Level > TraceLevel.Trace || busy) return;
@@ -148,6 +191,7 @@ public static partial class TraceLog
     // Lines that already carry their own timestamp and component (copied from another log).
     public static void Raw(string line)
     {
+        using var preserveError = new LastErrorScope();
         var target = sink;
         if (target is null || Level == TraceLevel.Off) return;
         target.Enqueue(line);
@@ -181,7 +225,11 @@ public static partial class TraceLog
         catch (Exception) { return value?.GetType().Name ?? "null"; }
     }
 
-    public static void Flush(TimeSpan timeout) => sink?.Flush(timeout);
+    public static void Flush(TimeSpan timeout)
+    {
+        using var preserveError = new LastErrorScope();
+        sink?.Flush(timeout);
+    }
 
     // Masks secrets in free text: computer keys, bearer tokens, cookies and JSON fields
     // whose name says they are secret.

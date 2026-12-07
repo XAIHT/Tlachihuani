@@ -30,7 +30,7 @@ internal static class Theme
     public static readonly Font Big = new("Segoe UI Semibold", 24f);
     public static readonly Font Mono = new("Consolas", 9f);
 
-    /// <summary>One colour per gesture: Google's seven first (thumb up, thumb down, fist, palm, pointing, victory, I love you), then up to seven of yours.</summary>
+    /// <summary>One colour per gesture: thumb up and thumb down first, then up to seven of yours.</summary>
     private static readonly Color[] ClassColors =
     {
         Color.FromArgb(46, 204, 113),

@@ -19,7 +19,12 @@ internal static class Guard {
                 // Windows Installer selects the action from its own Installed/REMOVE
                 // state. A deferred LocalSystem process cannot infer that transaction
                 // state by querying its own interactive user's product registration.
-                Ownership.Inspect(args[0]=="remove",args[0]!="install",args[1]);
+                // Recheck inside MSI as well: a resident may have started after the
+                // wizard's shutdown, or removal may come from Windows Installed apps.
+                // Product registration is being unpublished here; verify the
+                // protected discovery component and existing ownership instead.
+                if(mode=="remove")InstalledResidents.StopDuringRemoval(Ownership.Program);
+                else Ownership.Inspect(false,mode!="install",args[1]);
             }else{SetupLog.Warn("installer action refused: unknown arguments");return 87;}
             SetupLog.Write("installer action finished: "+args[0]);
             return 0;

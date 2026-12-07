@@ -12,21 +12,30 @@ namespace HandGI.App;
 /// Everything HandGI's windows share: log, settings, the volume endpoint, the gesture profile, devices
 /// and the engine. The HandGI service owns it; the windows only read and drive it.
 /// </summary>
-internal sealed class AppController
+internal sealed partial class AppController
 {
     public const int NoAdapter = int.MinValue;
 
     /// <param name="log">Inside Tlachihuani the log writes no file of its own: LogBridge sends every line to Tlachihuani.log.</param>
-    public AppController(HandGiLog log)
+    public AppController(HandGiLog log) : this(log, new WindowGestureActions()) { }
+
+    // Internal verification can constrain dispatch to a separately owned test app;
+    // ordinary product construction always uses the production active-window path.
+    internal AppController(HandGiLog log, WindowGestureActions windowActions)
     {
+        WindowActions = windowActions ?? throw new ArgumentNullException(nameof(windowActions));
         Log = log;
         Log.Info($"HandGI {Version} starting · {Environment.OSVersion} · {Environment.ProcessorCount} logical processors · .NET {Environment.Version}");
         Settings = AppSettings.Load(Log);
         Volume = new VolumeController(Log);
         Profile = LoadStartupProfile();
+        GestureLibrary = new GestureLibrary();
+        GestureLibrary.Changed += ConfigureGestures;
+        ConfigureGestures();
     }
 
-    public static string Version => typeof(AppController).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+    public static string Version => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(AppController).Assembly)?.InformationalVersion.Split('+')[0]
+        ?? typeof(AppController).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
 
     public HandGiLog Log { get; }
     public AppSettings Settings { get; }
@@ -40,6 +49,15 @@ internal sealed class AppController
     public bool IsClosed { get; private set; }
 
     public event Action? ProfileChanged;
+    internal event Action<bool>? GestureBannerVisibilityChanged;
+
+    internal void SetGestureBannerVisible(bool visible)
+    {
+        if (Settings.ShowGestureBanner == visible) return;
+        Settings.ShowGestureBanner = visible;
+        GestureBannerVisibilityChanged?.Invoke(visible);
+        Settings.Save(Log);
+    }
 
     /// <summary>Raised on whichever thread the engine changed state on.</summary>
     public event Action<EngineState, string>? EngineStateChanged;
@@ -113,6 +131,9 @@ internal sealed class AppController
             var gestures = GestureModel;
             Log.Info($"Google's gestures ready: {gestures.Describe()}.");
             Engine = new GestureEngine(palm, hand, gestures, Volume, Log, Profile);
+            Engine.Armed = Settings.StartArmed;
+            Engine.SuppressActions = gestureSuspensions > 0;
+            ConfigureSequenceSignReservations();
             Engine.StateChanged += (state, message) => EngineStateChanged?.Invoke(state, message);
             ModelProblem = null;
             return true;
@@ -167,6 +188,8 @@ internal sealed class AppController
 
     public Task StopAsync() => Engine?.StopAsync() ?? Task.CompletedTask;
 
+    internal Task StopForCameraChangeAsync() => Engine?.StopAsync(preserveHandControl: true) ?? Task.CompletedTask;
+
     public void SetProfile(GestureProfile profile)
     {
         Profile = profile;
@@ -219,6 +242,8 @@ internal sealed class AppController
     public void Shutdown()
     {
         if (IsClosed) return;
+        CloseGestureWindows();
+        GestureLibrary.Changed -= ConfigureGestures;
         IsClosed = true;
         try
         {

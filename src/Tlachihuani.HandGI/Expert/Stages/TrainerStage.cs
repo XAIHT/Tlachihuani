@@ -10,7 +10,7 @@ using HandGI.Core.Vision;
 namespace HandGI.App.Stages;
 
 /// <summary>
-/// Stage 2: Google's seven ready-made gestures (choose what each does, switch it off, or replace it
+/// Stage 2: the two ready-made thumb gestures (choose what each does, switch it off, or replace it
 /// with your own) and your own gestures (record examples from the live camera, learn them on the GPU).
 /// </summary>
 internal sealed class TrainerStage : StageBase
@@ -49,7 +49,7 @@ internal sealed class TrainerStage : StageBase
     private readonly CancellationTokenSource _lifetime = new();
 
     public TrainerStage(AppController app, PreviewView preview)
-        : base(app, "Trainer", "Google's 7 ready-made gestures work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning runs on the GPU in a few seconds.")
+        : base(app, "Trainer", "Thumb up and Thumb down work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning runs on the GPU in a few seconds.")
     {
         _preview = preview;
 

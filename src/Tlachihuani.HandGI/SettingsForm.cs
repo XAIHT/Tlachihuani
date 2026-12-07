@@ -28,15 +28,17 @@ internal sealed class SettingsForm : StudioForm
 
     private static readonly Font EmojiFont = new("Segoe UI Emoji", 15f);
 
-    // One sign per row. The window's default size shows the seven ready-made signs and two of the
-    // user's own without scrolling, every hint in full.
+    // One sign per row; the Statics section scrolls when its rows need more room.
     private const int SignRowHeight = 46;
 
     private readonly IHandGIHost host;
     private readonly AppController app;
+    private readonly GestureLibraryView gestureLibrary;
+    private TableLayoutPanel? gestureSections, gesturePage;
+    private Panel? gesturesScroll;
     private readonly PreviewView preview = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Label seeing = Studio.Label("", Studio.Strong, Studio.Text);
-    private readonly StudioButton signsTab = new("Signs", ButtonTone.Tab), cameraTab = new("Camera", ButtonTone.Tab), tryTab = new("Try it", ButtonTone.Tab);
+    private readonly StudioButton signsTab = new("Gestures", ButtonTone.Tab), cameraTab = new("Camera", ButtonTone.Tab), tryTab = new("Try it", ButtonTone.Tab);
     // The signs, one row each, as tall as their rows together; signScroll scrolls them when the window
     // is too small to show them all.
     private readonly TableLayoutPanel signList = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Margin = Padding.Empty };
@@ -44,6 +46,7 @@ internal sealed class SettingsForm : StudioForm
     private readonly ComboBox cameraChoice = Choice("Camera");
     private readonly CheckBox mirror = Option("Show the picture like a mirror");
     private readonly CheckBox showVolume = Option("Show the volume on the screen when a sign changes it");
+    private readonly CheckBox showGestureBanner = Option("Show the gesture and FPS banner");
     private readonly CheckBox startOn = Option("Turn hand control on as soon as HandGI starts");
     private readonly ListBox recent = new()
     {
@@ -65,10 +68,12 @@ internal sealed class SettingsForm : StudioForm
     private (int Sign, string What, DateTime When) lastAction;
 
     internal SettingsForm(IHandGIHost host)
-        : base(null, "HandGI", "HandGI   /   Hand gestures", "Your hand signs", new Size(1240, 730), new Size(940, 580))
+        : base(null, "HandGI", "HandGI   /   Hand gestures", "Your hand gestures", new Size(1240, 730), new Size(940, 580))
     {
         this.host = host;
         app = host.App;
+        app.AttachHost(host);
+        gestureLibrary = new GestureLibraryView(app);
         ShowInTaskbar = true;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
@@ -76,7 +81,7 @@ internal sealed class SettingsForm : StudioForm
         UiTrace.Ignore(preview);
         HeaderCommands.Controls.Add(Command("Expert view…", host.ShowExpert));
 
-        teach = Command("Teach a new sign…", OpenTeach, ButtonTone.Primary);
+        teach = Command("Teach a new gesture...", OpenTeach, ButtonTone.Primary);
         handControl = Sized(["Turn on hand control", "Pause hand control"], ToggleHandControl);
         cameraSwitch = Sized(["Turn the camera off", "Turn the camera on"], () => _ = SwitchCameraAsync());
         signsPage = BuildSigns();
@@ -118,10 +123,12 @@ internal sealed class SettingsForm : StudioForm
 
         mirror.CheckedChanged += (_, _) => Option(mirror.Checked, value => { app.Settings.Mirror = value; app.Engine?.SetMirror(value); }, "the mirrored picture");
         showVolume.CheckedChanged += (_, _) => Option(showVolume.Checked, value => app.Settings.ShowOsd = value, "the volume display");
+        showGestureBanner.CheckedChanged += (_, _) => app.SetGestureBannerVisible(showGestureBanner.Checked);
         startOn.CheckedChanged += (_, _) => Option(startOn.Checked, value => app.Settings.StartArmed = value, "hand control at start");
         cameraChoice.SelectionChangeCommitted += async (_, _) => await UseCameraAsync();
         signList.ClientSizeChanged += (_, _) => FitSignsLater();
 
+        app.GestureBannerVisibilityChanged += SyncGestureBanner;
         app.ProfileChanged += OnProfileChanged;
         timer.Tick += (_, _) => Tick();
         Shown += (_, _) =>
@@ -134,6 +141,7 @@ internal sealed class SettingsForm : StudioForm
         FormClosed += (_, _) =>
         {
             timer.Stop();
+            app.GestureBannerVisibilityChanged -= SyncGestureBanner;
             app.ProfileChanged -= OnProfileChanged;
         };
         preview.Placeholder = "Turning the camera on…";
@@ -200,12 +208,34 @@ internal sealed class SettingsForm : StudioForm
     private Control BuildSigns()
     {
         var page = Studio.Grid([-1], [-1, 10, 36, 40]);
+        gesturePage = page;
         signScroll.Controls.Add(signList);
-        page.Controls.Add(Studio.Card(signScroll, new Padding(10, 6, 4, 6)), 0, 0);
+        var sections = Studio.Grid([-1], [26 + 2 * SignRowHeight + 12, 10, -1]);
+        gestureSections = sections;
+        var statics = Studio.Grid([-1], [26, -1]);
+        statics.AccessibleName = "Statics";
+        statics.Controls.Add(Studio.Label("Statics", Studio.Strong, Studio.Text), 0, 0);
+        statics.Controls.Add(signScroll, 0, 1);
+        sections.Controls.Add(Studio.Card(statics, new Padding(10, 6, 4, 6)), 0, 0);
+        var dynamics = Studio.Grid([-1], [26, -1]);
+        dynamics.AccessibleName = "Dynamics";
+        dynamics.Controls.Add(Studio.Label("Dynamics", Studio.Strong, Studio.Text), 0, 0);
+        dynamics.Controls.Add(gestureLibrary, 0, 1);
+        sections.Controls.Add(Studio.Card(dynamics, new Padding(10, 6, 4, 6)), 0, 2);
+        page.Controls.Add(sections, 0, 0);
         page.Controls.Add(Studio.Actions(teach), 0, 2);
         page.Controls.Add(Note("The ready-made signs work right away. A sign you teach is learned on this computer; "
             + "HandGI keeps no pictures of you, only where your fingers were."), 0, 3);
-        return page;
+        // At the smallest window height, scroll the sections as a whole instead of shrinking
+        // the gesture grid to zero rows. At the usual size every section fits without scrolling.
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty,
+            AccessibleName = "Gesture sections" };
+        gesturesScroll = scroll;
+        page.Dock = DockStyle.Top;
+        page.Height = 490;
+        scroll.Controls.Add(page);
+        scroll.SizeChanged += (_, _) => FitGesturePage();
+        return scroll;
     }
 
     private void RebuildSigns()
@@ -240,7 +270,7 @@ internal sealed class SettingsForm : StudioForm
         var profile = app.Profile;
         var sign = profile.Classes[index];
         bool mine = !sign.IsReadyMade;
-        var row = Studio.Grid([42, -1, 196, 56, 96], [-1]);
+        var row = Studio.Grid(mine ? [42, -1, 196, 56, 96] : [42, -1, 196, 56], [-1]);
         var emoji = Studio.Label(sign.Emoji, EmojiFont, Studio.Text);
         emoji.TextAlign = ContentAlignment.MiddleCenter;
         row.Controls.Add(emoji, 0, 0);
@@ -299,6 +329,22 @@ internal sealed class SettingsForm : StudioForm
             }
             signList.ResumeLayout(true);
         }
+        if (gestureSections is not null)
+        {
+            // Ready-made rows have no Remove button. Keep both thumb gestures visible after
+            // their hints wrap at a narrow width; extra taught signs retain the inner scrollbar.
+            float height = LogicalToDeviceUnits(38) + signList.RowStyles.Cast<RowStyle>().Take(2).Sum(style => style.Height);
+            if (Math.Abs(gestureSections.RowStyles[0].Height - height) > .5f)
+                gestureSections.RowStyles[0].Height = height;
+            FitGesturePage();
+        }
+    }
+
+    private void FitGesturePage()
+    {
+        if (gestureSections is null || gesturePage is null || gesturesScroll is null) return;
+        int extra = Math.Max(0, (int)Math.Ceiling(gestureSections.RowStyles[0].Height) - LogicalToDeviceUnits(130));
+        gesturePage.Height = Math.Max(LogicalToDeviceUnits(490) + extra, gesturesScroll.ClientSize.Height);
     }
 
     // Once Windows has finished resizing the list.
@@ -400,17 +446,20 @@ internal sealed class SettingsForm : StudioForm
 
     // ------------------------------------------------------------------ camera
 
+    private void SyncGestureBanner(bool visible) => showGestureBanner.Checked = visible;
+
     private Control BuildCamera()
     {
-        var page = Studio.Grid([-1], [28, 40, 14, 30, 30, 30, 30, 14, 40, -1]);
+        var page = Studio.Grid([-1], [28, 40, 14, 30, 30, 30, 30, 30, 14, 40, -1]);
         page.Controls.Add(Studio.Label("The camera HandGI watches", Studio.Strong, Studio.Text), 0, 0);
         page.Controls.Add(cameraChoice, 0, 1);
         page.Controls.Add(mirror, 0, 3);
         page.Controls.Add(showVolume, 0, 4);
-        page.Controls.Add(startOn, 0, 5);
-        page.Controls.Add(Note("Start Services always includes HandGI. Camera and pause choices are retained."), 0, 6);
-        page.Controls.Add(Studio.Actions(cameraSwitch, Command("Look for cameras again", () => _ = RefreshCamerasAsync())), 0, 8);
-        page.Controls.Add(Note("HandGI works only on this computer. It never saves or sends pictures of you."), 0, 9);
+        page.Controls.Add(showGestureBanner, 0, 5);
+        page.Controls.Add(startOn, 0, 6);
+        page.Controls.Add(Note("Start Services always includes HandGI. Camera and pause choices are retained."), 0, 7);
+        page.Controls.Add(Studio.Actions(cameraSwitch, Command("Look for cameras again", () => _ = RefreshCamerasAsync())), 0, 9);
+        page.Controls.Add(Note("HandGI works only on this computer. It never saves or sends pictures of you."), 0, 10);
         return page;
     }
 
@@ -419,6 +468,7 @@ internal sealed class SettingsForm : StudioForm
         loading = true;
         mirror.Checked = app.Settings.Mirror;
         showVolume.Checked = app.Settings.ShowOsd;
+        SyncGestureBanner(app.Settings.ShowGestureBanner);
         startOn.Checked = app.Settings.StartArmed;
         loading = false;
     }
@@ -603,6 +653,9 @@ internal sealed class SettingsForm : StudioForm
         var engine = app.Engine;
         bool running = engine?.IsRunning == true;
         bool on = host.HandControlOn;
+        gestureLibrary.ShowRuntimeStatus(!running ? "Camera off. Practice opens the guide without starting the camera."
+            : !on ? "Hand control is off. Turn it on when you are ready."
+            : app.GestureStatus, !running || !on);
         handControl.Text = on ? "Pause hand control" : "Turn on hand control";
         handControl.Enabled = engine is not null;
         cameraSwitch.Text = running ? "Turn the camera off" : "Turn the camera on";
@@ -613,7 +666,9 @@ internal sealed class SettingsForm : StudioForm
             : "The camera is off.";
         FooterNote.Text = notice.Length > 0 && DateTime.UtcNow < noticeUntil ? notice : status;
         tryHint.Text = on
-            ? "Hand control is on: your signs change the volume."
+            ? app.HasSequenceVolumeReservations
+                ? "Hand control is on. Thumb signs assigned to an enabled one-hand sequence are reserved for that sequence on that hand; they do not also change volume."
+                : "Hand control is on. Enabled static signs control sound; enabled dynamic gestures act on the active window. Use Practice to try a sequence."
             : "Hand control is paused: HandGI shows what it sees and changes nothing. Turn it on with the button below, or press Ctrl+Alt+H.";
         if (!running)
         {

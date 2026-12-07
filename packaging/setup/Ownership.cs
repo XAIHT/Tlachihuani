@@ -108,9 +108,62 @@ internal static class Ownership {
             if(remove && managed && Directory.Exists(data)) CheckExisting(data,plane!=0,null);
         }
         // Self-contained published payloads are verified by the package builder.
-        // MSI ServiceControl stops the services during removal; Restart Manager
-        // handles locked applications. Do not reject a normal Control Panel /x
-        // because the services are still running before StopServices executes.
+        // MSI ServiceControl stops the services during removal. The elevated
+        // helper and InspectRemove action close verified installed residents first;
+        // Restart Manager remains a fallback for other file locks. Review is read-only.
+        // Do not reject a normal Control Panel /x because services are still running
+        // before StopServices executes.
+    }
+    // MSI removes its public registration during the transaction, before the
+    // deferred resident shutdown action. Its separate discovery component remains
+    // until RemoveRegistryValues. Trust only the administrator-owned exact product.
+    internal static void AssertRemovalState(){
+        Plain(Program);TrustedInstallRoot();
+        using(var key=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\XAIHT\"+Product.Name,
+            RegistryKeyPermissionCheck.ReadSubTree,RegistryRights.ReadKey|RegistryRights.ReadPermissions)){
+            if(key==null)throw new InvalidOperationException("The protected installed-product discovery record is missing. No application was stopped.");
+            var acl=key.GetAccessControl(AccessControlSections.Owner|AccessControlSections.Access);
+            string owner=acl.GetOwner(typeof(SecurityIdentifier)).Value;
+            if(owner!="S-1-5-18"&&owner!="S-1-5-32-544")throw new InvalidOperationException("The installed-product discovery record has an untrusted owner.");
+            foreach(RegistryAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))){
+                if(rule.AccessControlType!=AccessControlType.Allow||(rule.PropagationFlags&PropagationFlags.InheritOnly)!=0)continue;
+                string sid=rule.IdentityReference.Value;
+                var writes=RegistryRights.SetValue|RegistryRights.CreateSubKey|RegistryRights.Delete|RegistryRights.ChangePermissions|RegistryRights.TakeOwnership;
+                if(sid!="S-1-5-18"&&sid!="S-1-5-32-544"&&(rule.RegistryRights&writes)!=0)
+                    throw new InvalidOperationException("Another account can replace the installed-product discovery record.");
+            }
+            string op=key.GetValue("OperatorSID") as string;
+            ValidateRemovalDiscovery(key.GetValue("InstallLocation") as string,key.GetValue("ProductCode") as string,key.GetValue("Version") as string,op);
+            // Retain the established service image/account and protected identity
+            // family checks. Removal never invents or repairs ownership evidence.
+            Inspect(true,true,op);
+        }
+    }
+    static bool InstallRootAdministrator(string sid){
+        // Windows owns parts of Program Files through the servicing account.
+        // This exception belongs only to installed program bytes, not retained
+        // ProgramData identities or their existing ownership requirements.
+        return sid=="S-1-5-18"||sid=="S-1-5-32-544"||
+            sid=="S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    }
+    static void TrustedInstallRoot(){
+        var acl=Directory.GetAccessControl(Program,AccessControlSections.Owner|AccessControlSections.Access);
+        if(!InstallRootAdministrator(acl.GetOwner(typeof(SecurityIdentifier)).Value))
+            throw new InvalidOperationException("The installed program directory has an untrusted owner.");
+        foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))){
+            if(rule.AccessControlType!=AccessControlType.Allow||(rule.PropagationFlags&PropagationFlags.InheritOnly)!=0)continue;
+            var writes=FileSystemRights.Write|FileSystemRights.Delete|FileSystemRights.DeleteSubdirectoriesAndFiles|FileSystemRights.ChangePermissions|FileSystemRights.TakeOwnership;
+            if(!InstallRootAdministrator(rule.IdentityReference.Value)&&(rule.FileSystemRights&writes)!=0)
+                throw new InvalidOperationException("Another account can replace installed program files.");
+        }
+    }
+    internal static void ValidateRemovalDiscovery(string location,string code,string version,string operatorSid){
+        if(String.IsNullOrEmpty(location)||!String.Equals(Path.GetFullPath(location).TrimEnd('\\'),Program,StringComparison.OrdinalIgnoreCase)||
+            !String.Equals(code,Product.Code,StringComparison.OrdinalIgnoreCase)||
+            version!=typeof(Ownership).Assembly.GetName().Version.ToString(3))
+            throw new InvalidOperationException("The protected discovery record does not match this exact installed product. No application was stopped.");
+        if(String.IsNullOrEmpty(operatorSid)||!new SecurityIdentifier(operatorSid).IsAccountSid())
+            throw new InvalidOperationException("The installed Windows operator could not be verified. No application was stopped.");
     }
     static DirectorySecurity Permissions(string service,string op,bool state) {
         var acl=new DirectorySecurity();

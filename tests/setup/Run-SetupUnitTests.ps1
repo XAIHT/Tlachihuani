@@ -1,7 +1,8 @@
 # Unit checks for the setup wizards: the words for every result and how they read
 # Windows Installer's messages. Compiles the real setup sources together with
 # SetupTests.cs, once as the Installer and once as the Uninstaller, and runs them.
-# Run from a verified visible foreground PowerShell console. Changes nothing on the PC.
+# Run from a verified visible foreground PowerShell console. Changes no installed
+# product or services; relocation checks create and remove private fixture scratch.
 param([string]$Work)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\..\scripts\Assert-Visible.ps1"
@@ -15,7 +16,7 @@ $product=Join-Path $Work 'Product.cs'
 $payload=Join-Path $Work 'Payload.cs'
 'internal static class Product { public const string Code="{00000000-0000-4000-8000-000000000001}", Name="Tlachihuani.UnitChecks", Family="00000000-0000-4000-8000-000000000002"; }' | Set-Content -LiteralPath $product -Encoding ASCII
 'internal static class Payload { public const long InstalledBytes=104857600L, PackageBytes=52428800L; }' | Set-Content -LiteralPath $payload -Encoding ASCII
-$sources=@($product,(Join-Path $src 'Ownership.cs'),(Join-Path $src 'ServiceIdentity.cs'),(Join-Path $src 'Explain.cs'),(Join-Path $src 'Transaction.cs'),(Join-Path $src 'Wizard.cs'),(Join-Path $PSScriptRoot 'SetupTests.cs'))
+$sources=@($product,(Join-Path $src 'Ownership.cs'),(Join-Path $src 'ServiceIdentity.cs'),(Join-Path $src 'InstalledResidents.cs'),(Join-Path $src 'SetupRelocation.cs'),(Join-Path $src 'Explain.cs'),(Join-Path $src 'Transaction.cs'),(Join-Path $src 'Wizard.cs'),(Join-Path $PSScriptRoot 'SetupTests.cs'))
 $refs='/reference:System.ServiceProcess.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Web.Extensions.dll'
 $failed=$false
 foreach($flavour in @(@{Name='Installer';Define=@();Extra=@($payload)},@{Name='Uninstaller';Define=@('/define:REMOVE');Extra=@()})){

@@ -1,22 +1,21 @@
 # HandGI
 
-Hand signs in front of a camera control the sound volume. `Tlachihuani.HandGI.exe`
-runs in the signed-in user's session, never in Session 0, because the camera, the
-sound and its **Ctrl+Alt+H** shortcut belong to that session. Read
-[HandGI](../../docs/handgi.md) for what it does and how XT controls it.
+In [Tlachihuani 1.2.1](../../docs/releases/v1.2.1.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and timed, one- or two-hand sequences to actions on the active window or Windows Start. **Ctrl+Alt+H** toggles live hand control. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
 
 - [Program.cs](Program.cs) reads the command line (`--service`, `--camera-off`,
   `--show signs|camera|try|expert`); a second launch hands over to the running HandGI
   and leaves. [Tools.cs](Tools.cs) holds the engine tools: `selftest`, `gpus`,
   `cameras`, `formats`, `inspect` and `run`.
 - [HandGIService.cs](HandGIService.cs) is the per-user process: its `service.json`
-  record, the camera, the signs and the volume.
+  record, the camera, the runtime update loop and the HandGI settings window. Closing settings keeps the installed process running.
 - [ControlPipe.cs](ControlPipe.cs) is the pipe only this user can open. XT sends
   `status`, `arm`, `disarm`, `show signs|camera|try|expert` or `stop`.
 - [SettingsForm.cs](SettingsForm.cs), [TeachForm.cs](TeachForm.cs),
-  [ConfirmForm.cs](ConfirmForm.cs) and [SignLearning.cs](SignLearning.cs) are the Signs,
+  [ConfirmForm.cs](ConfirmForm.cs) and [SignLearning.cs](SignLearning.cs) implement the Gestures,
   Camera and Try it pages, teaching a sign and the questions they ask. They use XT's
   window design (`StudioForm.cs`, linked from `Tlachihuani.Tray`).
+- [GestureLibrary.cs](GestureLibrary.cs) validates definitions, manages import/export and saves alternating checksummed library snapshots. [MoveWindowForm.cs](MoveWindowForm.cs) and [GestureGraphCanvas.cs](GestureGraphCanvas.cs) implement the paired-stage editor and its diagram.
+- [GestureRuntime.cs](GestureRuntime.cs) matches classified observations against the enabled graphs. [GestureCoordinator.cs](GestureCoordinator.cs) connects recognition to the foreground action, and [WindowGestureActions.cs](WindowGestureActions.cs) sends native desktop input. [GesturePracticeForm.cs](GesturePracticeForm.cs) exercises the gesture against a sample window. [GestureOsd.cs](GestureOsd.cs) shows live feedback without moving focus.
 - [HotkeyWindow.cs](HotkeyWindow.cs) owns Ctrl+Alt+H; [LogBridge.cs](LogBridge.cs)
   writes HandGI's messages to Tlachihuani.log as component `handgi`;
   [LegacyImport.cs](LegacyImport.cs) copies a standalone HandGI's settings and signs
@@ -26,5 +25,4 @@ sound and its **Ctrl+Alt+H** shortcut belong to that session. Read
   takes the keyboard.
 
 The engine itself is [Tlachihuani.HandGI.Core](../Tlachihuani.HandGI.Core/README.md).
-Its checks are [Tlachihuani.HandGI.Checks](../../tests/README.md) (windows layout,
-camera off) and `tests/desktop/ServicesAndHandGI.ps1`.
+[Tests](../../tests/README.md) cover matcher timing, window dispatch, camera-off lifecycle and UI layout. The [recorded Close verification](../../docs/verification/2026-12-06-handgi-recorded-close.md) separates full-video replay from real File Explorer dispatch.

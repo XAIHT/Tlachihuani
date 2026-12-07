@@ -9,8 +9,8 @@ using static DesktopChecks;
 
 // HandGI's windows, held to the rules XT's windows are (TrayLayoutChecks): at the screen's own DPI
 // ("desktop") or at 96 DPI, every window opens on the main screen, Shoter photographs it, and all it
-// shows must fit, with nothing cut, covered or scrolling sideways. At its usual size the Signs page
-// shows every sign without scrolling. HandGI runs in a test folder of its own and the camera stays
+// shows must fit, with nothing cut, covered or scrolling sideways. Statics shows both built-in
+// thumbs and scrolls to taught signs. HandGI runs in a test folder of its own and the camera stays
 // off: nothing here creates HandGI's engine, and the expert view, which turns the camera on as it
 // opens, is not shown.
 internal static class HandGILayoutChecks
@@ -56,10 +56,23 @@ internal static class HandGILayoutChecks
         var host = new LayoutHost(app);
         try
         {
-            // Two signs of the user's own beside the seven ready-made ones; one has the longest name.
+            // Two signs of the user's own beside the two built-in thumbs; one has the longest name.
             app.Profile.AddMine("Peace sign", GestureAction.VolumeUp);
             app.Profile.AddMine(LongestName, GestureAction.VolumeDown);
             int signs = app.Profile.Classes.Count;
+            // Exercise the populated Dynamics grid. The empty library deliberately
+            // overlays it with a centered prompt, which the generic overlap audit cannot distinguish.
+            var sequence = GestureRuntimeChecks.Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
+            sequence.Enabled = false;
+            app.GestureLibrary.Upsert(sequence);
+
+            using var settings = new SettingsForm(host);
+            OnMainScreen(settings);
+            settings.Show(); Pump(420);
+            var statics = All(settings).OfType<TableLayoutPanel>().Single(panel => panel.AccessibleName == "Statics");
+            var signViewport = statics.Controls.OfType<Panel>().Single(panel => panel.AutoScroll);
+            var list = signViewport.Controls.OfType<TableLayoutPanel>().Single();
+            if (list.Controls.Count != signs) throw new Exception($"Statics shows {list.Controls.Count} signs, expected {signs}.");
 
             void Snap(Form window, string name, bool smallest = false)
             {
@@ -68,9 +81,8 @@ internal static class HandGILayoutChecks
                 try
                 {
                     if (GetForegroundWindow() != window.Handle || !window.Visible) throw new Exception($"{name}: the window is not in front.");
-                    // Only at the smallest size may a list scroll, and only up and down.
-                    Func<Control, bool>? scrolls = smallest ? c => c is ScrollableControl { AutoScroll: true } : null;
-                    int count = Audit(window, name, scrolls, choices: true);
+                    // Taught signs scroll inside Statics at any size. The minimum-size page can also scroll vertically.
+                    int count = Audit(window, name, c => c == signViewport || smallest && c is ScrollableControl { AutoScroll: true }, choices: true);
                     if (!Screen.FromControl(window).WorkingArea.Contains(window.Bounds)) throw new Exception($"{name}: the window does not fit on its screen.");
                     Console.WriteLine($"PASS {name}: {count} visible controls, {window.DeviceDpi} DPI, client {window.ClientSize}.");
                 }
@@ -102,12 +114,6 @@ internal static class HandGILayoutChecks
                 if (seen is null) throw new Exception($"{name}: the window did not open.");
             }
 
-            using var settings = new SettingsForm(host);
-            OnMainScreen(settings);
-            settings.Show(); Pump(420);
-            // The sign list, inside the one panel that scrolls.
-            var list = All(settings).OfType<Panel>().Single(p => p.AutoScroll).Controls.OfType<TableLayoutPanel>().Single();
-            if (list.Controls.Count != signs) throw new Exception($"The Signs page shows {list.Controls.Count} signs, not {signs}.");
             // The usual size, the smallest, and the usual size again: a window must also look right once
             // it has been made smaller and bigger again.
             var usual = settings.Size;
@@ -118,19 +124,28 @@ internal static class HandGILayoutChecks
                 foreach (string page in new[] { "signs", "camera", "try" })
                 {
                     settings.ShowPage(page); Pump(120);
-                    if (page == "camera") Console.WriteLine("The Camera page lists: " + CamerasListed(settings));
+                    if (page == "camera")
+                    {
+                        var banner = All(settings).OfType<CheckBox>().Single(box => box.Text == "Show the gesture and FPS banner");
+                        if (!banner.Visible || !banner.Enabled || !banner.Checked ||
+                            !settings.RectangleToScreen(settings.ClientRectangle).Contains(banner.RectangleToScreen(banner.ClientRectangle)))
+                            throw new Exception("The gesture and FPS banner switch must be visible, enabled and on by default.");
+                        Console.WriteLine("The Camera page lists: " + CamerasListed(settings));
+                    }
                     Snap(settings, $"handgi-{page}{size}", smallest);
                 }
             }
             settings.ShowPage("signs"); Pump(200);
 
             // Removing a sign of the user's own asks first; the check answers Cancel.
-            Modal("handgi-remove-sign", () => Press(settings, "Remove"));
+            var taughtRow = list.GetControlFromPosition(0, 2) ?? throw new Exception("The first taught sign is missing.");
+            signViewport.ScrollControlIntoView(taughtRow); Pump(120);
+            Modal("handgi-remove-sign", () => Press(taughtRow, "Remove"));
             if (app.Profile.MineCount != 2) throw new Exception("Cancel in the Remove question removed the sign anyway.");
 
             // Teach a sign at its usual and smallest sizes, then Start with the camera off: HandGI asks
             // to turn the camera on, the check says no, and the window says what to do.
-            Modal("handgi-teach", () => Press(settings, "Teach a new sign…"), teach =>
+            Modal("handgi-teach", () => Press(settings, "Teach a new gesture..."), teach =>
             {
                 var size = teach.Size;
                 teach.Size = teach.MinimumSize; Pump(200);

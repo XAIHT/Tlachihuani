@@ -1,19 +1,11 @@
 # Verification plan
 
-Latest version: **[1.2.1](releases/v1.2.1.md)**. Consult
-[implementation status](implementation-status.md) and the
-[10 November source results](verification/2026-11-10-torrenter-recovery.md) before
-marking any gate complete. Historical source checks and MSI fixtures do not
-certify a newly built 1.2.1 installation. HandGI's checks are in the
-[27 November record](verification/2026-11-27-handgi.md). Remote-Controller gates are in the
-[predeployment checklist](remote-control-predeployment-checklist.md); the XT
-workspace sign-in source evidence is the [17 November record](verification/2026-11-17-workspace-signin.md);
-the xaiht.org link source evidence is the [19 November record](verification/2026-11-19-xaiht-link.md),
-and its production test against xaiht.org remains open.
+Use this matrix with the **[1.2.1 release](releases/v1.2.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
-Actual foundation results are in [the 2026-10-11 record](verification/2026-10-11-foundation.md). The cases below remain acceptance requirements, not claims of completion.
-
-This is a future acceptance matrix. Every runtime case is **NOT_RUN** in the design scaffold. Documentation integrity and the source inventory are separate checks, recorded in [source-review.md](source-review.md).
+- [HandGI stage locking](verification/2026-12-06-handgi-stage-locking.md) covers sequence timing, hand conditions and confidence. [Recorded Close](verification/2026-12-06-handgi-recorded-close.md) covers 100 camera-off runs of each of five filmed performances and separate disposable Explorer window checks.
+- [Installer folder release](verification/2026-12-06-installer-folder-release.md) covers verified process shutdown and removal/reinstall cycles with an isolated MSI product.
+- [Torrenter recovery](verification/2026-11-10-torrenter-recovery.md), [workspace sign-in](verification/2026-11-17-workspace-signin.md) and the [primary service foundation](verification/2026-10-11-foundation.md) identify their respective coverage.
+- The [Remote-Controller checklist](remote-control-predeployment-checklist.md) tracks the local and hosted-lab campaigns. For the public XT link, see [the initial diagnostic checks](verification/2026-11-19-xaiht-link.md) and [the subsequent production rollout and physical-phone checks](verification/2026-11-23-hosted-prompts.md).
 
 Run every command/test from a verified visible foreground console; use browser automation with explicit `headless: false` / `headless=False`. Keep the console open after completion, monitor long runs every 5–15 seconds and retain exit code plus observed application result. A background Windows service is verified from that visible console and the actual tray/UI; it does not need a product console.
 
@@ -21,11 +13,11 @@ Run every command/test from a verified visible foreground console; use browser a
 |---|---|---|
 | S01 | Real SCM registration/start/stop | Correct service type/account/path; pending→running/stopped states; process handle and health |
 | S02 | Duplicate Start/Stop from two controllers | Serialized/idempotent outcome, no duplicate service |
-| S03 | Stop blocked by a hung workload | Deadline, honest timeout, no silent force escalation |
-| S04 | Force kill of that hung service | Local consent, verified identity, exact process exit, SCM stopped, no automatic restart |
+| S03 | Primary controller CLI Stop blocked by a hung workload | Deadline and an accurate timeout result |
+| S04 | Force kill of that hung service | XT verifies the registered service and exact process identity, observes it stop and guards against an immediate recovery restart |
 | S05 | PID reused, binary substituted, instance changed | Refusal; unrelated process remains alive |
 | S06 | Tlamatini/browser/tray exits | Service remains independent; no reaper/updater ownership |
-| S07 | Service crash, logoff, reboot, sleep/resume | State/freshness correct; documented delayed automatic boot start |
+| S07 | Service crash, logoff, reboot, sleep/resume | State/freshness correct; manual services stay stopped after reboot |
 | P01 | Pipe denied/network client, malformed/oversized/truncated frame | Bounded refusal without crash, hang or secret leak |
 | P02 | Spoofed pipe server or wrong protocol major | Refusal and actionable incompatible/unavailable state |
 | P03 | Empty JSON, process exit 0, stale replies | No false success; correct timeout/staleness handling |
@@ -38,16 +30,18 @@ Run every command/test from a verified visible foreground console; use browser a
 | H02 | HandGI pipe opened by another user or a network client; spoofed pipe server; stale `service.json` | Refusal without crash or hang; no request reaches, and no reply is accepted from, another process |
 | H03 | Start Services with old inclusion flags off and on; Stop Services; Runtime Stop | HandGI is attempted in both cases; camera/pause choices remain; both stops end only the verified process; cancellation also ends a newly launched helper before it publishes its record |
 | H04 | No supported NVIDIA GPU; CPU compatibility mode | The GTX 1060 message, camera not started; CPU mode uses at most four threads and leaves a core for the window |
-| H05 | Camera on: hand control paused, on, and every HandGI window closed | Pictures stay on this computer, never saved or sent; paused hand control changes no volume; closing a window leaves the camera as it was |
-| H06 | HandGI windows at 100/150/200% DPI | No cut or covered text, reachable buttons; the volume display never takes the keyboard |
+| H05 | Camera on: hand control paused, on, and every HandGI window closed | Pictures stay on this computer, never saved or sent; pausing suppresses sound and desktop actions; closing settings leaves the camera as it was |
+| H06 | HandGI windows at 100/150/200% DPI | No cut or covered text, reachable buttons; gesture feedback stays visible without taking keyboard focus |
 | H07 | Install or repair while an installed HandGI runs | Setup stops with its Stop Services message; the installation is unchanged |
-| W01 | Future menu and modal while chat answers | Panels stays available; chat unaffected; correct shared theme |
+| H08 | Replay the preset against labeled recordings and incomplete or unrelated signs | One recognized Close in each marked interval, zero extra completions, and results recorded for each input |
+| H09 | Close the active disposable Explorer window with settings and Practice closed | Active visible window receives Alt+F4, the HUD reports the gesture, verified pre-existing Explorer windows survive |
+| W01 | Proposed lifecycle menu and modal while chat answers | Panels stays available; chat unaffected; correct shared theme |
 | W02 | Escape/X/outside click/Tab/zoom/reduced motion | Shared dismissal policy, focus trap/return, readable content and reachable footer |
 | W03 | Unauthorized account, CSRF, GET mutation, account switch | Backend refuses mutation/leak; stale account response discarded |
 | W04 | Two tabs, modal close/reopen, remote host browser | Coalesced polling, operation reconciliation, host scope explicit |
 | W05 | Service absent, stopped, unresponsive, wrong version | Accurate separate SCM/health/UI states, no blocked chat startup |
 | I01 | Real compiled clean install and uninstall | Owned registrations/startup/data behavior, actual compiled-client checks |
-| I02 | Upgrade while running/stopped and failed upgrade | Correct desired state, rollback evidence, retained configuration |
+| I02 | Remove and reinstall, abort or fail an MSI operation | Verified resident process shutdown, rollback of transaction-owned changes, preserved downloads and account state |
 | I03 | Tlamatini source versus frozen installed integration | Separate verdicts, correct controller discovery and asset carriage |
 
 Every result records artifact/version/hash, Windows/session, action, expected and observed state, timestamp, status (PASS/FAIL/BLOCKED/NOT_RUN), evidence path, and cleanup. Do not claim installation success from a helper-only or mocked test. Do not test force kill on the user's unrelated processes. Automated HandGI checks run in their own test folder (`TLACHIHUANI_USER_DIR`) with the camera off; a case that needs the camera (H05) is run by the person at that computer, and a test never turns their camera on. Installation/destructive lifecycle verification uses an explicitly authorized test target.

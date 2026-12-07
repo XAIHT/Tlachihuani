@@ -56,12 +56,9 @@ controls. Keep secrets out of URLs and logs. Preserve account isolation, device
 revocation, exact execution consent and owned-process shutdown. Do not expose an
 arbitrary host URL, command, executable, service name or PID through a gateway.
 
-## Work and evidence as of this record
+## November 2026 installed acceptance
 
-The current installed work is tracked in the
-[installed acceptance record](verification/2026-11-13-installed-rc-acceptance.md).
-It supersedes the historical checkpoints below. Package
-`20261114-033543-1abcb41e` is installed after uninstall with 1,475 matching files.
+The [13 November installed acceptance record](verification/2026-11-13-installed-rc-acceptance.md) supersedes the earlier checkpoints below. That campaign installed package `20261114-033543-1abcb41e` after removal and verified 1,475 files.
 The completed final set has 100 real requests, 99 exact-answer passes, 170 mobile
 passes and independent remote restart/final stop in both editions. The remaining
 Spanish ES050 answer-format failure is retained. LAN/firewall remains deferred.
@@ -208,7 +205,7 @@ Evidence locations under the authoritative checkout:
 - `artifacts/rc-live-mobile-preview/` (separate dated runs, screenshots and
   failures retained; the latest run is not automatically a passing run)
 
-## Final acceptance required
+## Original November acceptance criteria
 
 1. Build the final source, uninstall before reinstalling Tlachihuani, and verify
    the installed payload. Carry updated main-edition code in actual frozen builds

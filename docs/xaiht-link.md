@@ -305,6 +305,4 @@ boundary before expecting these controls in an older installed binary.
   computer is offline; nothing here wakes it.
 - Diagnostic messages are logged only. Real prompts use the separate approved
   command channel and require both Remote-Controller and Tlamatini to be running.
-- The [19 November evidence](verification/2026-11-19-xaiht-link.md) used a local
-  copy of the page with a memory store; the first test against xaiht.org's Cloud
-  SQL database is Angela's production test.
+- The [19 November diagnostic checks](verification/2026-11-19-xaiht-link.md) used a local page and memory store. The [23 November record](verification/2026-11-23-hosted-prompts.md) covers isolated MySQL tests, the production website rollout and a physical phone sending a prompt to an installed English account. The phone showed the Executer approval. Real denial and cancellation remained unverified in that run.

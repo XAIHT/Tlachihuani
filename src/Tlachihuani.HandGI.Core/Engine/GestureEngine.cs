@@ -12,8 +12,8 @@ public delegate void PreviewSink(ReadOnlySpan<byte> bgra, int width, int height)
 
 /// <summary>
 /// The real-time pipeline, independent of any window:
-/// camera → latest-frame slot → GPU (palm detector, hand landmarks + gesture classifier: two DirectML
-/// runs, or one while tracking) → decision → volume. The desktop app and a future Windows service host
+/// camera → latest-frame slot → GPU (palm detection, then independent landmark/sign crops for up to
+/// two hands) → frame report and static volume decision. The desktop app and a future Windows service host
 /// the same engine; nothing in here touches UI.
 /// </summary>
 public sealed class GestureEngine : IAsyncDisposable
@@ -30,6 +30,10 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly ILog _log;
     private readonly object _stateGate = new();
     private readonly object _reportGate = new();
+    private readonly GestureObservationBuffer _gestureObservations = new();
+    private long _gestureCutoff100ns;
+    private long _gestureGeneration;
+    public const int GestureObservationCapacity = GestureObservationBuffer.Capacity;
     private readonly object _previewGate = new();
     private readonly object _recordGate = new();
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
@@ -37,6 +41,8 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly ConcurrentQueue<GestureEvent> _eventQueue = new();
     private readonly List<GestureEvent> _events = new();
     private readonly HandObservation _obs = new();
+    private readonly HandObservation _leftHand = new();
+    private readonly HandObservation _rightHand = new();
     private readonly LatencyTracker _latency = new(600);
     private readonly List<float[]> _recorded = new();
     private readonly GestureFusion _fusion = new();
@@ -57,6 +63,8 @@ public sealed class GestureEngine : IAsyncDisposable
     private volatile bool _stop;
     private volatile bool _faulted;
     private volatile bool _armed;
+    private volatile bool _suppressActions;
+    private SequenceSigns _sequenceSigns = new([], []);
     private volatile bool _mirror = true;
     private volatile bool _mirrorChanged;
     private volatile bool _previewWanted = true;
@@ -127,7 +135,54 @@ public sealed class GestureEngine : IAsyncDisposable
     public bool Armed
     {
         get => _armed;
-        set => _armed = value;
+        set
+        {
+            lock (_reportGate)
+            {
+                if (_armed == value) return;
+                _armed = value;
+                ResetGestureDeliveryLocked();
+            }
+        }
+    }
+
+    /// <summary>Practice/editing can inhibit actions without changing the user's armed setting.</summary>
+    public bool SuppressActions
+    {
+        get => _suppressActions;
+        set
+        {
+            lock (_reportGate)
+            {
+                if (_suppressActions == value) return;
+                _suppressActions = value;
+                ResetGestureDeliveryLocked();
+            }
+        }
+    }
+
+    /// <summary>Effective permission during capture; separate from the user's remembered Armed intent.</summary>
+    public bool ActionsEnabled => _armed && !_suppressActions && !_stop && !_faulted;
+
+    /// <summary>Signs assigned to an enabled one-hand sequence must not also change sound volume.</summary>
+    public void ReserveSequenceSigns(IEnumerable<string> left, IEnumerable<string> right)
+        => Volatile.Write(ref _sequenceSigns, new SequenceSigns(left.ToHashSet(StringComparer.Ordinal), right.ToHashSet(StringComparer.Ordinal)));
+
+    private sealed record SequenceSigns(HashSet<string> Left, HashSet<string> Right);
+
+    private bool SequenceOwnsStaticSign()
+    {
+        var reserved = Volatile.Read(ref _sequenceSigns);
+        // Static recognition can retain an unassigned primary crop while anatomical
+        // tracking is uncertain. Do not let that fallback bypass a sequence reservation.
+        if (_obs.HasHand && ((!_leftHand.HasHand && !_rightHand.HasHand) || _tracker?.HasUnassignedHand == true) &&
+            HandFrame.SequenceSign(_obs.Ready, out _) is string unassigned &&
+            (reserved.Left.Contains(unassigned) || reserved.Right.Contains(unassigned))) return true;
+        // Reservation is assignment, not a second recognition threshold. A sequence
+        // may deliberately accept a 25% winner; the static decider's configurable
+        // thresholds/hysteresis must not let that same thumb also change volume.
+        return _leftHand.HasHand && HandFrame.SequenceSign(_leftHand.Ready, out _) is string left && reserved.Left.Contains(left) ||
+            _rightHand.HasHand && HandFrame.SequenceSign(_rightHand.Ready, out _) is string right && reserved.Right.Contains(right);
     }
 
     /// <summary>The window sets this to false while minimised: no preview work at all.</summary>
@@ -156,7 +211,6 @@ public sealed class GestureEngine : IAsyncDisposable
 
     private async Task StartCoreAsync(CameraInfo camera, CameraFormat? format, bool shared, EngineOptions options, long generation, CancellationToken token)
     {
-        bool requestedArmed = _armed;
         await StopCoreAsync().ConfigureAwait(false);
         CheckStartup(generation, token);
 
@@ -175,7 +229,12 @@ public sealed class GestureEngine : IAsyncDisposable
             _cameraClockWarned = false;
             _liveAt100ns = 0;
             _latency.Clear();
-            lock (_reportGate) _reportSeq = 0;
+            lock (_reportGate)
+            {
+                _reportSeq = 0;
+                ResetGestureDeliveryLocked();
+                _gestureObservations.ResetStatistics();
+            }
             lock (_previewGate) _previewSeq = 0;
             while (_eventQueue.TryDequeue(out _)) { }
 
@@ -214,7 +273,8 @@ public sealed class GestureEngine : IAsyncDisposable
                 CheckStartup(generation, token);
                 if (_faulted || capture.FailureMessage is not null)
                     throw new InvalidOperationException(capture.FailureMessage ?? LastError ?? "The camera failed during startup.");
-                _armed = requestedArmed;
+                // Armed is the latest user intent, including a Pause/Arm received
+                // while teardown or camera opening awaited. Never restore a snapshot.
             }
             CameraDescription = capture.Description;
             CpuDecode = capture.CpuDecode;
@@ -224,6 +284,9 @@ public sealed class GestureEngine : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
+            // A replacement camera choice cancels the previous startup. Keep the
+            // latest user intent; teardown disables action delivery. Explicit Stop
+            // and faults disarm independently, and no old snapshot is restored.
             await StopCoreAsync().ConfigureAwait(false);
             LastError = null;
             SetState(EngineState.Stopped, "Camera startup cancelled.");
@@ -231,6 +294,7 @@ public sealed class GestureEngine : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            _armed = false;
             LastError = ex.Message;
             await StopCoreAsync().ConfigureAwait(false);
             SetState(EngineState.Faulted, ex.Message);
@@ -238,14 +302,17 @@ public sealed class GestureEngine : IAsyncDisposable
         }
     }
 
-    public async Task StopAsync()
+    public Task StopAsync() => StopAsync(preserveHandControl: false);
+
+    /// <summary>Camera changes preserve the latest control intent; an explicit Stop still disarms.</summary>
+    public async Task StopAsync(bool preserveHandControl)
     {
         // Suppress decisions before the first asynchronous camera/driver operation, including
         // when another lifecycle request owns the gate. A stopped driver may still deliver a frame.
         lock (_stateGate)
         {
             Interlocked.Increment(ref _stopGeneration);
-            _armed = false;
+            if (!preserveHandControl) _armed = false;
             _stop = true;
         }
         _slot?.Wake();
@@ -256,7 +323,8 @@ public sealed class GestureEngine : IAsyncDisposable
 
     private async Task StopCoreAsync()
     {
-        _armed = false;
+        // Internal capture teardown never overwrites a later Pause/Arm. _stop
+        // suppresses every action; explicit Stop and startup faults disarm separately.
         _stop = true;
         _slot?.Wake();
         var capture = Interlocked.Exchange(ref _camera, null);
@@ -283,6 +351,7 @@ public sealed class GestureEngine : IAsyncDisposable
                 // The live worker still owns these fields. Clearing them allowed a restart to
                 // replace its tracker/slot while it was using them: retain ownership and refuse.
                 const string message = "The processing thread did not stop within 5 seconds. Restart is unavailable until that worker exits; close HandGI if its driver remains blocked.";
+                _armed = false;
                 _faulted = true;
                 LastError = message;
                 SetState(EngineState.Faulted, message);
@@ -322,8 +391,10 @@ public sealed class GestureEngine : IAsyncDisposable
 
     public void SetMirror(bool mirror)
     {
+        if (_mirror == mirror) return;
         _mirror = mirror;
         _mirrorChanged = true;
+        ResetGestureDelivery();
     }
 
     /// <summary>Starts collecting the 63 hand-shape numbers of every frame with a hand, for your gesture number <paramref name="label"/> (0, 1, 2…). Actions are suppressed meanwhile.</summary>
@@ -333,6 +404,7 @@ public sealed class GestureEngine : IAsyncDisposable
         {
             _recorded.Clear();
             Volatile.Write(ref _recordLabel, label);
+            ResetGestureDelivery();
         }
     }
 
@@ -341,6 +413,7 @@ public sealed class GestureEngine : IAsyncDisposable
         lock (_recordGate)
         {
             Volatile.Write(ref _recordLabel, -1);
+            ResetGestureDelivery();
             var result = new List<float[]>(_recorded);
             _recorded.Clear();
             return result;
@@ -355,6 +428,44 @@ public sealed class GestureEngine : IAsyncDisposable
             _reportFront.CopyTo(into);
             lastSequence = _reportSeq;
             return true;
+        }
+    }
+
+    public void ResetGestureDelivery()
+    {
+        lock (_reportGate) ResetGestureDeliveryLocked();
+    }
+
+    private void ResetGestureDeliveryLocked(bool newControlSession = true)
+    {
+        _gestureGeneration++;
+        _gestureCutoff100ns = QpcClock.Now100ns();
+        _gestureObservations.Reset(newControlSession);
+    }
+
+    public int DrainGestureObservations(Span<GestureObservation> destination, out bool lostContinuity, out bool newControlSession, out long generation)
+    {
+        lock (_reportGate)
+        {
+            generation = _gestureGeneration;
+            return _gestureObservations.Drain(destination, out lostContinuity, out newControlSession);
+        }
+    }
+
+    public bool AllowsGestureDispatch(long generation)
+    {
+        lock (_reportGate) return _gestureGeneration == generation && ActionsEnabled;
+    }
+
+    internal void PublishReport(FrameReport report)
+    {
+        lock (_reportGate)
+        {
+            _reportBack = _reportFront;
+            _reportFront = report;
+            _reportSeq = report.Sequence;
+            if (report.Timestamp100ns >= _gestureCutoff100ns && _gestureObservations.Publish(GestureObservation.From(report)))
+                _gestureGeneration++;
         }
     }
 
@@ -376,7 +487,8 @@ public sealed class GestureEngine : IAsyncDisposable
 
     // ------------------------------------------------------------------ processing thread
 
-    private bool ActionsArmed() => _armed && !_stop && !_faulted && Volatile.Read(ref _recordLabel) < 0;
+    private bool ActionsArmed() => ActionsEnabled &&
+        !(_leftHand.HasHand && _rightHand.HasHand) && !SequenceOwnsStaticSign() && Volatile.Read(ref _recordLabel) < 0;
 
     private void OnFrame(ReadOnlySpan<byte> data, FrameLayout layout, long timestamp100ns) =>
         _slot?.Publish(data, layout, timestamp100ns);
@@ -431,7 +543,7 @@ public sealed class GestureEngine : IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
-                    HandleError(ex, frame.Layout);
+                    HandleError(ex, frame);
                 }
                 finally
                 {
@@ -449,7 +561,11 @@ public sealed class GestureEngine : IAsyncDisposable
     {
         var tracker = _tracker!;
         var layout = frame.Layout;
-        if (tracker.Layout != layout) Prepare(tracker, layout);
+        if (tracker.Layout != layout)
+        {
+            lock (_reportGate) ResetGestureDeliveryLocked(newControlSession: false);
+            Prepare(tracker, layout);
+        }
         if (_mirrorChanged)
         {
             _mirrorChanged = false;
@@ -466,8 +582,8 @@ public sealed class GestureEngine : IAsyncDisposable
         }
         _lastFrameMs = startMs;
 
-        // GPU: palm detection only when not tracking, then landmarks + Google's gesture embedder + both classifiers.
-        tracker.Process(frame.Value, _obs);
+        // Both ROI crops consume this same raw frame; no result from an older frame is carried forward.
+        tracker.Process(frame.Value, _obs, _leftHand, _rightHand);
         long afterGpu = QpcClock.Now100ns();
 
         bool recording;
@@ -481,14 +597,15 @@ public sealed class GestureEngine : IAsyncDisposable
 
         // Your gestures first, then Google's ready-made ones with whatever share yours leave.
         var active = _active;
-        if (_obs.HasHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused);
+        bool staticHand = _obs.HasHand && !(_leftHand.HasHand && _rightHand.HasHand) && !SequenceOwnsStaticSign();
+        if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused);
         else Array.Clear(_fused);
 
         double cameraMs = CameraLatency(frame.CameraTime100ns, afterGpu);
         double sinceFrame = double.IsNaN(cameraMs) ? QpcClock.ToMs(afterGpu - frame.ArrivedTime100ns) : cameraMs;
         float wristY = _obs.HasHand ? Math.Clamp(_obs.Landmarks[1] / Math.Max(1, layout.Height), 0f, 1f) : 0.5f;
         _events.Clear();
-        var snapshot = _decider!.Update(_obs.HasHand, _fused, wristY, QpcClock.ToMs(afterGpu), sinceFrame, _events);
+        var snapshot = _decider!.Update(staticHand, _fused, wristY, QpcClock.ToMs(afterGpu), sinceFrame, _events);
         long decided = QpcClock.Now100ns();
 
         foreach (var e in _events) Publish(e);
@@ -501,6 +618,10 @@ public sealed class GestureEngine : IAsyncDisposable
 
         var r = _reportBack;
         r.Sequence = frame.Sequence;
+        r.Timestamp100ns = frame.ArrivedTime100ns;
+        r.LeftHand.Set(_leftHand, layout.Width, layout.Height);
+        r.RightHand.Set(_rightHand, layout.Width, layout.Height);
+        r.HandPresenceUncertain = tracker.HasUnassignedHand;
         r.Width = layout.Width;
         r.Height = layout.Height;
         r.Mirror = _mirror;
@@ -515,7 +636,7 @@ public sealed class GestureEngine : IAsyncDisposable
         Array.Copy(_obs.Own, r.Own, r.Own.Length);
         Array.Copy(_fusion.Similarity, r.Similarity, r.Similarity.Length);
         Array.Copy(_fused, r.Fused, r.Fused.Length);
-        r.OwnShare = _obs.HasHand ? _fusion.OwnShare : 0;
+        r.OwnShare = staticHand ? _fusion.OwnShare : 0;
         Array.Clear(r.Smoothed);
         Array.Copy(snapshot.Smoothed, r.Smoothed, Math.Min(snapshot.Smoothed.Length, r.Smoothed.Length));
         r.ActiveClass = snapshot.ActiveClass;
@@ -529,11 +650,7 @@ public sealed class GestureEngine : IAsyncDisposable
         r.Recording = recording;
         r.RecordedSamples = recorded;
         r.When = DateTime.Now;
-        lock (_reportGate)
-        {
-            (_reportBack, _reportFront) = (_reportFront, _reportBack);
-            _reportSeq = frame.Sequence;
-        }
+        PublishReport(r);
 
         // The preview is rendered after the decision, so it never delays an action.
         if (_preview is not null && _previewWanted) RenderPreview(frame);
@@ -563,11 +680,15 @@ public sealed class GestureEngine : IAsyncDisposable
 
         var l = GetLatency();
         long busy = camera?.FramesSkippedBusy ?? 0;
+        long dropped;
+        int largest;
+        lock (_reportGate) { dropped = _gestureObservations.Dropped; largest = _gestureObservations.LargestBatch; }
         string total = l.CameraClock
             ? $"camera → decision p50 {l.P50:0.0} ms (p95 {l.P95:0.0}), of which inside HandGI p50 {l.ArrivalP50:0.0} ms (p95 {l.ArrivalP95:0.0})"
             : $"arrival → decision p50 {l.ArrivalP50:0.0} ms (p95 {l.ArrivalP95:0.0})";
         _log.Info($"Live: the camera delivers {cameraFps:0.0} fps, HandGI processes {processedFps:0.0} fps " +
-                  $"({l.Replaced} skipped for a newer frame{(busy > 0 ? $", {busy} while copying" : "")}); {total}; GPU p50 {l.GpuP50:0.0} ms (p95 {l.GpuP95:0.0}).");
+                  $"({l.Replaced} skipped for a newer frame{(busy > 0 ? $", {busy} while copying" : "")}); {total}; GPU p50 {l.GpuP50:0.0} ms (p95 {l.GpuP95:0.0}). " +
+                  $"Gesture delivery since camera start: largest batch {largest}, {dropped} classified observations lost to overflow.");
     }
 
     private void Prepare(HandTracker tracker, FrameLayout layout)
@@ -668,8 +789,20 @@ public sealed class GestureEngine : IAsyncDisposable
         }
     }
 
-    private void HandleError(Exception ex, FrameLayout layout)
+    private void HandleError(Exception ex, FrameBuffer frame)
     {
+        var layout = frame.Layout;
+        _tracker?.ResetTracking();
+        _leftHand.Clear();
+        _rightHand.Clear();
+        _obs.Clear();
+        lock (_reportGate) ResetGestureDeliveryLocked(newControlSession: false);
+        PublishReport(new FrameReport
+        {
+            Sequence = frame.Sequence, Timestamp100ns = frame.ArrivedTime100ns,
+            Width = layout.Width, Height = layout.Height, Mirror = _mirror, When = DateTime.Now,
+            HandPresenceUncertain = true, // Failed inference cannot prove that a hand is absent.
+        });
         if (_tracker is null || _tracker.Layout != layout)
         {
             _faulted = true;

@@ -2,16 +2,11 @@
 
 Read [CLAUDE.md](CLAUDE.md) and [NEXT_SESSION.md](NEXT_SESSION.md) before implementation.
 
-Latest version: **[1.2.1](docs/releases/v1.2.1.md)**, released 6 December 2026;
-[1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
-pre-releases, as requested by Angela on 25 November 2026. Every current
-documentation pointer names 1.2.1. Historical versions and dated verification
-results remain historical. This documentation update does not authorize builds,
-tags, commits or publication.
+The latest release is **[Tlachihuani 1.2.1](docs/releases/v1.2.1.md)**, released 6 December 2026. [1.0.0](docs/releases/v1.0.0.md) was the first official release. Use the [HandGI guide](docs/handgi.md) for static volume gestures and user-defined desktop sequences. The [recorded Close checks](docs/verification/2026-12-06-handgi-recorded-close.md) document the specific recordings and Explorer windows tested. The [5 December standalone preview](docs/verification/2026-12-05-handgi-sequences.md) is a separate historical verification.
 
 - The authoritative source checkout is `C:\Development\XAIHT\repo\Tlachihuani` (Angela's correction, 11 November 2026). Use this root for all new work; do not use the former checkout as the active codebase. The separate reference checkout is `C:\Development\XAIHT\Tlamatini`, upstream [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini).
 - A .NET 10 lifecycle foundation is implemented. Read [implementation status](docs/implementation-status.md) for evidence and remaining gates. Console-host verification does not certify an installed SCM service.
-- Tlamatini controls this Windows service through **Panels → Tlachihuani**. The approved Remote-Controller adapter and website prompt route are implemented; future cross-repository code changes still require task authorization. See the current integration and dated verification documents.
+- XT starts and stops the local services. Tlamatini’s Panels menu opens Torrenter Workspace, Torrenter Sources and Tlachihuani · Remote-Controller. The approved Remote-Controller adapter handles account-bound operations and website prompt delivery. See the [integration guide](docs/tlamatini-integration.md) before making cross-repository changes.
 - GitHub repository: [angelahack1/Tlachihuani](https://github.com/angelahack1/Tlachihuani) (`https://github.com/angelahack1/Tlachihuani.git`). Do not create additional remotes or push without Angela's explicit instruction.
 - Use the exact name **Tlachihuani**. Do not propagate the occasional spelling `Tlachihani`.
 - Development commands, diagnostics, scripts, builds, tests, and browsers must run in a verified visible foreground window on Angela's real desktop. Read [the local execution policy](docs/development-execution.md). Headless execution is forbidden. Leave consoles open afterward and monitor long runs every 5–15 seconds.
@@ -40,5 +35,4 @@ Physical-phone English prompt/answer, reload and approval display were observed.
 Real denial/no-execution and cancellation were not completed before tests stopped.
 The wording-only website candidate was built but not promoted. Read the
 [current integration guide](docs/xaiht-link.md) and [dated evidence](docs/verification/2026-11-23-hosted-prompts.md) before making
-installation or release-acceptance claims. This pass changes documentation only;
-existing version identifiers and installed services remain unchanged.
+installation or release-acceptance claims.

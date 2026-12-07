@@ -35,6 +35,7 @@ public static partial class TraceLog
     /// </summary>
     public static PassScope Pass(string name, bool acrossRuns = false)
     {
+        using var preserveError = new LastErrorScope();
         // A finished pass inherited by a long-running task started inside it counts as none.
         if (Level == TraceLevel.Off || currentPass.Value is { Closed: false }) return default;
         var pass = new PassState(name, acrossRuns);
@@ -50,6 +51,7 @@ public static partial class TraceLog
         public void Rename(string name) { if (pass is not null) pass.Name = name; }
         public void Dispose()
         {
+            using var preserveError = new LastErrorScope();
             if (pass is null) return;
             if (ReferenceEquals(currentPass.Value, pass)) currentPass.Value = null;
             pass.Finish();
@@ -252,6 +254,7 @@ public static partial class TraceLog
     /// </summary>
     public static void WriteRepeating(TraceLevel level, string message, string member)
     {
+        using var preserveError = new LastErrorScope();
         if (currentPass.Value is { Closed: false }) { Write(level, message, member, "", 0); return; }
         var key = Shape().Replace(message, "#");
         var now = DateTimeOffset.Now;

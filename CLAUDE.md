@@ -1,4 +1,5 @@
 <!-- Tlachihuani — Created for Angela López Mendoza · XAIHT · @angelahack1 -->
+
 # Tlachihuani implementation contract
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
@@ -8,18 +9,18 @@ companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. This checkout declares `1.2.1` in `Directory.Build.props` and internal
-project lock references. Preserve those matching values. Future stamps must update
-both together; documentation changes do not rebuild existing binaries or create Git tags.
+for source verification. `Directory.Build.props` declares 1.2.1. The release builder stamps numeric internal project dependency ranges alongside the product version. The [build guide](docs/release-building.md) records the preview ranges that the current stamping expression leaves in place.
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically, stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
 
 ## Setup transactions · 1.2.1 · 6 December 2026
 
 Installer.exe and Uninstaller.exe run Windows Installer from their administrator helper as one
-transaction (`packaging/setup/Transaction.cs`). Abort undoes every change, including the identity
-folders the transaction created (the `UndoIdentity` and `ForgetIdentity` actions, bound by
-`TLSTAMP`); the bar follows Windows Installer's own progress; every result is explained in plain
+transaction (`packaging/setup/Transaction.cs`). Abort undoes installation changes, including the
+identity folders the transaction created (the `UndoIdentity` and `ForgetIdentity` actions, bound
+by `TLSTAMP`). Removal first asks verified installed applications to exit; applications that
+exit remain stopped if removal is cancelled or fails. File rollback does not restart them.
+The bar follows Windows Installer's own progress; every result is explained in plain
 words (`packaging/setup/Explain.cs`). Unit checks: `tests/setup/Run-SetupUnitTests.ps1`. Visible
 transaction checks: `tests/desktop/SetupTransactions.ps1`, only on the isolated QA package from
 `packaging/setup/build.py --isolated-acceptance`, never on the real Tlachihuani identities. Read the
@@ -49,8 +50,7 @@ Physical-phone English prompt/answer, reload and approval display were observed.
 Real denial/no-execution and cancellation were not completed before tests stopped.
 The wording-only website candidate was built but not promoted. Read the
 [current integration guide](docs/xaiht-link.md) and [dated evidence](docs/verification/2026-11-23-hosted-prompts.md) before making
-installation or release-acceptance claims. This pass changes documentation only;
-existing version identifiers and installed services remain unchanged.
+installation or release-acceptance claims.
 
 ## Project identity and controller
 
@@ -61,7 +61,7 @@ Its GitHub repository is **https://github.com/angelahack1/Tlachihuani**; the ver
 Its Django source root is `C:\Development\XAIHT\Tlamatini\Tlamatini`.
 Its GitHub repository is **https://github.com/XAIHT/Tlamatini**; the verified Git origin is **https://github.com/XAIHT/Tlamatini.git**.
 
-Tlachihuani is a separate Windows application/service. Tlamatini's implemented **Panels → Tlachihuani** integration provides typed lifecycle controls; the authorized Remote-Controller adapter also exposes account-bound operations. The original design deferred cross-repository edits, but the current integration is implemented. Host consent and capability checks still govern privileged actions. See the integration and verification guides for current capabilities; do not restore the former planned-only description.
+XT starts and stops Tlachihuani’s local components. In Tlamatini, **Panels → Tlachihuani · Remote-Controller** opens the account control panel. **Torrenter Workspace** and **Torrenter Sources** provide the Jobs interfaces. The proposed general service-lifecycle panel is described in the [integration guide](docs/tlamatini-integration.md).
 
 The 2026-10-11 review used Tlamatini HEAD `c18d50815cfe8b1681f805fd4e76c66fbaeabaf6`, not just the older v1.78.0 tag. Recheck source before integration because this is a dated design reference.
 
@@ -105,22 +105,16 @@ stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](
 for behavior, limits and dated evidence. It ships in 1.0.0 through 1.2.1 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
-## HandGI · 27 November 2026
+## HandGI
 
-**Services… → Runtime → HandGI** controls HandGI (`Tlachihuani.HandGI.exe`): hand signs in
-front of a camera control the sound volume, with ready-made signs and nothing to train. It is
-a process of the signed-in user, not a Session 0 service, because the camera, the sound and its
-Ctrl+Alt+H shortcut belong to that session. XT reaches it through a pipe only that user can
-open and ends it only through its `service.json` record, whose PID, start time and executable
-are verified first. Stop Services ends it at once. Tests run it in a test folder
-(`TLACHIHUANI_USER_DIR`) with `--camera-off`: never turn on Angela's camera in a test. Read
-[HandGI](docs/handgi.md) and run its visible checks (`tests/desktop/ServicesAndHandGI.ps1`). It was released in
-1.1.0 (commit `41b045a`) and audited in 1.1.1; see the [27 November verification](docs/verification/2026-11-27-handgi.md) and the [29 November audit](docs/verification/2026-11-29-gesture-control-audit.md).
+Open **XT → Show panel → Services… → Runtime → HandGI → Signs…** for the **Gestures** tab. Static Thumb up and Thumb down have assignable sound actions. Dynamic gestures match timed stages with separate left- and right-hand conditions. A completed sequence can move, minimize, maximize, restore or close a window, or open Start. Close sends Alt+F4 to the visible foreground window at completion. Practice shows what the matcher recognized without issuing the desktop action. See [HandGI](docs/handgi.md) for the editor, camera behavior and controls.
+
+HandGI runs in the signed-in user’s session. XT communicates through a user-scoped pipe and uses the verified process record to end it. Run tests with an isolated `TLACHIHUANI_USER_DIR` and `--camera-off`. Consult the [recorded Close and Explorer checks](docs/verification/2026-12-06-handgi-recorded-close.md), [original HandGI checks](docs/verification/2026-11-27-handgi.md) and [29 November audit](docs/verification/2026-11-29-gesture-control-audit.md) for the scope of each test.
 
 ## Original service design decisions
 
 - SCM service name and display name: `Tlachihuani`; own-process Windows service.
-- Resident binaries implemented: `Tlachihuani.Service.exe` (SCM/Session 0 or explicit development console) and `Tlachihuani.Tray.exe` (signed-in user's session).
+- The original service and its tray companion are `Tlachihuani.Service.exe` (SCM/Session 0 or explicit development console) and `Tlachihuani.Tray.exe` (signed-in user's session).
 - `Tlachihuani.Control.exe` implements synchronous JSON/SCM bridging. `Tlachihuani.Elevated.exe`, durable operation receipts and host consent are still future work. XT's **Stop Services** ends every service itself ([ForcedStop.cs](src/Tlachihuani.Windows/ForcedStop.cs)); see [panel and tray](docs/panel-and-tray.md).
 - C#/.NET 10 Worker Service + WinForms tray; solution `Tlachihuani.slnx`, SDK `10.0.401`, WindowsServices package `10.0.12`, lock files saved in each project. See [implementation status](docs/implementation-status.md).
 - Reuse the existing XT icon copied from `C:\Development\XAIHT\Tlamatini\Tlamatini.ico`, with provenance in `assets/branding/`. Do not generate a replacement logo.
@@ -142,6 +136,6 @@ Tlamatini's protected SQLite backup/restore mechanics are out of scope. Its `bui
 
 ## Completion standards
 
-Use separate evidence for design review, unit checks, native SCM/service checks, tray UI, future Tlamatini browser integration, and installed release acceptance. A JSON fixture, mockup, or exit code alone cannot prove a running service or a visible tray icon.
+Use separate evidence for design review, unit checks, native SCM/service checks, tray UI, Tlamatini panel and website integration, and installed release acceptance. A JSON fixture, mockup, or exit code alone cannot prove a running service or a visible tray icon.
 
 Torrenter is the first Jobs provider. Add later providers through the Jobs registry, and keep torrent-specific operations in its adapter. Consult the dated verification records before claiming installed acceptance.

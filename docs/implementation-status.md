@@ -2,16 +2,15 @@
 
 Latest version: **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
 
-## 1.2.1 · setup transactions · 6 December 2026
+## 1.2.1 · installer, XT and HandGI · 6–7 December 2026
 
-The `v1.2.1` tag marks the commit that declares 1.2.1; it carries `31e248f`. Installer.exe and
-Uninstaller.exe run Windows Installer from their administrator helper as one transaction: Abort
-undoes every change, including the identity folders the transaction created, the bar follows
-Windows Installer's own progress, and every result is explained in plain words. Visible checks on
-6 December 2026 on the isolated QA package: 97/97 checks in 10 cases passed, and the control on
-the previous package failed only its two progress-bar checks, as intended. Setup unit checks:
-629/629. The 1.2.1 package has not been installed on a clean Windows. See the
-[1.2.1 notes](releases/v1.2.1.md) and the [setup guide](../packaging/setup/README.md).
+**Setup and removal.** The installer and uninstaller show Windows Installer progress and report the transaction result. Before removal, maintenance verifies and stops the installed XT and HandGI processes. MSI can roll back installation changes. Applications that already exited during preparation remain stopped after a cancellation or rollback. On 6 December the initial isolated QA package passed 97/97 checks across ten cases and 629/629 setup unit checks. The final folder-release unit checks passed 658 checks for each wizard. Two isolated install/removal cycles exercised both the wizard and registered MSI routes, preserved identity files and removed the QA product directories without a reboot. Those runs used QA services and camera fixtures. [Installer folder-release verification](verification/2026-12-06-installer-folder-release.md)
+
+**HandGI.** In addition to thumb volume signs, Gestures supports independently enabled sequences of up to 100 paired stages. The editor supports either hand alone, both hands together, independent per-hand holds, confidence and a total deadline. The Dynamics menu includes the right-hand Open hand → Closed fist preset. Practice previews the action. Armed Close sends Alt+F4 to the active visible window. A compact on-screen display continues to show hand observations, stage progress and dispatch results after Settings closes. [Using HandGI](handgi.md)
+
+**Recognition evidence.** Five recorded performances each passed 100 full-pixel replays, yielding 500 expected Close completions. The measured observations passed 735 timing variations. In five separate tests, replayed observations closed a real disposable Explorer window with Settings and Practice closed. The camera stayed off during those checks. This verifies those recordings and the Windows dispatch path. Recognition across other users and live cameras requires separate evidence. [Recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
+
+The [1.2.1 release notes](releases/v1.2.1.md) collect the release changes. The [setup guide](../packaging/setup/README.md) describes the installed workflows.
 
 ## 1.2.0 · approved website access · 30 November 2026
 

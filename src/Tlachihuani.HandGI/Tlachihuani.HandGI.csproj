@@ -31,6 +31,9 @@
     <Compile Include="../Tlachihuani.Tray/UiTrace.cs" Link="Studio/UiTrace.cs" />
     <EmbeddedResource Include="../../assets/branding/XT.ico" LogicalName="Tlachihuani.XT.ico" />
     <None Include="../../assets/handgi/models/*" Link="models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../packaging/handgi-preview/examples/alternatives/CloseActiveWindowRightHand.handgi.json"
+          Link="examples/alternatives/CloseActiveWindowRightHand.handgi.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Tlachihuani.Checks" />
     <InternalsVisibleTo Include="Tlachihuani.HandGI.Checks" />
   </ItemGroup>

@@ -1,6 +1,6 @@
 # Implementation sequence
 
-The first implementation covers the code foundation of phases 1–3 and initial packaging scripts. See [current implementation status](implementation-status.md) for actual evidence and unfinished acceptance gates; the phase table below remains the full roadmap. Use the [visible execution policy](development-execution.md) throughout.
+This is the original phased implementation plan. Tlachihuani **[1.2.1](releases/v1.2.1.md)** is released. For what ships and which scenarios have been verified, see [implementation status](implementation-status.md) and the [verification plan](verification-plan.md). For development runs on Angela's machine, follow the [visible execution policy](development-execution.md).
 
 | Phase | Deliverable | Exit criterion |
 |---|---|---|

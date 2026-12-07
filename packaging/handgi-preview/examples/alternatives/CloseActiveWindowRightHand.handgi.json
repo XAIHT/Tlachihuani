@@ -1,0 +1,44 @@
+{
+  "FormatVersion": 1,
+  "Gesture": {
+    "Id": "8ea5c944-6015-46ef-a54b-b3cbc9dab803",
+    "Name": "Close with right hand",
+    "Enabled": false,
+    "Action": 2,
+    "MinimumConfidence": 0.51,
+    "Sequence": {
+      "FormatVersion": 2,
+      "TimeWindowSeconds": 1.5,
+      "WaitWhileOpeningPoseHeld": true,
+      "StartStateId": "22257298-acda-4a5b-ac1a-c20423bc9db3",
+      "States": [
+        {
+          "Id": "22257298-acda-4a5b-ac1a-c20423bc9db3",
+          "LeftSign": "Indifferent",
+          "RightSign": "Open hand",
+          "LeftHoldMilliseconds": 200,
+          "RightHoldMilliseconds": 200,
+          "X": 80,
+          "Y": 80,
+          "IsFinish": false
+        },
+        {
+          "Id": "e6f25f0b-48b4-4c74-961e-93127301ab63",
+          "LeftSign": "Indifferent",
+          "RightSign": "Closed fist",
+          "LeftHoldMilliseconds": 200,
+          "RightHoldMilliseconds": 200,
+          "X": 80,
+          "Y": 192,
+          "IsFinish": true
+        }
+      ],
+      "Transitions": [
+        {
+          "From": "22257298-acda-4a5b-ac1a-c20423bc9db3",
+          "To": "e6f25f0b-48b4-4c74-961e-93127301ab63"
+        }
+      ]
+    }
+  }
+}

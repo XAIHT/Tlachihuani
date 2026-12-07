@@ -5,6 +5,8 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.AccessControl;
+using System.Text;
 using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -182,7 +184,9 @@ internal sealed class Wizard : Form {
         next.Enabled=false;next.Text=Removing?"Removing\u2026":"Installing\u2026";SetRole(Role.Abort,false);
         progress.Value=0;
         stage.Text="03   /   APPLY";heading.Text=Removing?"Removing components\u2026":"Installing components\u2026";
-        detail.Text="Windows Installer applies every change in one transaction. If anything fails, or you choose Abort, it undoes all of them and this PC stays exactly as it was.";
+        detail.Text=Removing
+            ? "Setup closes installed applications first. Windows Installer then removes the installation in one transaction. Abort restores installation changes, but does not restart applications that exited."
+            : "Windows Installer applies every change in one transaction. If anything fails, or you choose Abort, it undoes all of them and this PC stays exactly as it was.";
         notice.Text="Asking Windows for administrator access\u2026";
         string stamp=Guid.NewGuid().ToString("N");
         var result=new RunResult{Removing=Removing,Log=Transaction.LogPath(stamp),TrayAtSignIn=startup.Checked,WasInstalled=Checks.SafeManaged()};
@@ -207,6 +211,7 @@ internal sealed class Wizard : Form {
                 SetupLog.Write("administrator permission was not given");
             }
             if(child!=null){
+                if(Removing && channel==null)result.ApplicationsExitRequested=null;
                 using(child){ result.Code=await Task.Run(() => { child.WaitForExit(); return child.ExitCode; }); }
                 SetupLog.Write("administrator helper finished with "+result.Code+"; product installed now: "+Checks.SafeManaged());
             }else if(!result.Declined){
@@ -217,6 +222,10 @@ internal sealed class Wizard : Form {
             result.HelperLost=true;result.Cause=ex.Message;
         }
         ticker.Stop();
+        if(channel!=null && !result.Declined){
+            result.ApplicationsExitRequested=channel.ApplicationsExitRequested;
+            result.Note=channel.Note;
+        }
         if(channel!=null && !result.Declined && !result.HelperLost){
             Pump();
             int phase=channel.Phase;
@@ -285,7 +294,9 @@ internal sealed class Wizard : Form {
             progress.Value=Math.Max(0,Math.Min(100,channel.Permille/10));
             if(phase==Phase.Undoing){
                 heading.Text=Removing?"Putting everything back\u2026":"Undoing changes\u2026";
-                detail.Text="Windows Installer is undoing every change it made, so this PC ends up exactly as it was before.";
+                detail.Text=Removing
+                    ? "Windows Installer is undoing its installation changes. Applications that exited remain stopped."
+                    : "Windows Installer is undoing every change it made, so this PC ends up exactly as it was before.";
             }else if(phase==Phase.Checking)heading.Text="Checking this PC\u2026";
             else if(phase==Phase.Preparing || phase==Phase.Applying)heading.Text=abortAsked?"Stopping\u2026":(Removing?"Removing components\u2026":"Installing components\u2026");
             string action=channel.Action;
@@ -297,7 +308,9 @@ internal sealed class Wizard : Form {
     void RequestAbort(){
         if(!busy || abortAsked || channel==null)return;
         if(!options.Unattended){
-            var answer=MessageBox.Show(this,"Stop now and undo every change?\n\nWindows Installer puts everything back, so this PC stays exactly as it was before you started.",
+            var answer=MessageBox.Show(this,Removing
+                ? "Stop now and undo installation changes?\n\nApplications that exited remain stopped; rollback does not restart them."
+                : "Stop now and undo every change?\n\nWindows Installer puts everything back, so this PC stays exactly as it was before you started.",
                 "Abort "+Product.Name+" setup",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
             SetupLog.Write("Abort confirmation answered: "+answer);
             if(answer!=DialogResult.Yes || !busy)return;
@@ -330,51 +343,46 @@ internal sealed class Wizard : Form {
         try{ Directory.SetCurrentDirectory(Environment.SystemDirectory); }catch(Exception){}
     }
 
-    // The installed Uninstaller.exe cannot remove itself while it runs: Windows would
-    // finish the removal only after a restart. A verified temporary copy runs instead.
-    static bool Relocate(){
+    // The installed image cannot remove itself. Interactive removal runs a verified
+    // private copy outside the installation and user profiles. Unattended callers
+    // retain their existing final-exit-code contract; they should use the external
+    // uninstaller or the registered MSI command for removal without a loaded image.
+    static bool Relocate(string[] arguments){
         string me=Path.GetFullPath(Application.ExecutablePath);
-        string home=Path.GetFullPath(Ownership.Program).TrimEnd('\\')+"\\";
-        if(!me.StartsWith(home,StringComparison.OrdinalIgnoreCase))return false;
+        if(!SetupRelocation.Within(me,Ownership.Program))return false;
+        string folder=null;
         try{
-            string folder=Path.Combine(Path.GetTempPath(),Product.Name+"-uninstall-"+Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
-            string copy=Path.Combine(folder,Path.GetFileName(me));
+            folder=SetupRelocation.CreatePrivateFolder();
+            string copy=Path.Combine(folder,"Uninstaller.exe");
             File.Copy(me,copy);
-            if(!SameFile(me,copy))throw new IOException("the temporary copy differs from the original");
+            if(!SetupRelocation.SameFile(me,copy))throw new IOException("The setup copy differs from the installed uninstaller.");
+            var words=new List<string>();
+            foreach(string argument in arguments)words.Add(SetupRelocation.QuoteArgument(argument));
+            words.Add("--relocated");words.Add(SetupRelocation.QuoteArgument(me));
             AllowSetForegroundWindow(-1);
-            using(Process.Start(new ProcessStartInfo(copy,"--relocated \""+me+"\""){UseShellExecute=false,WorkingDirectory=folder})){}
-            SetupLog.Write("started a temporary copy of the uninstaller ("+copy+") so every installed file can be removed without a restart");
+            using(Process.Start(new ProcessStartInfo(copy,String.Join(" ",words.ToArray())){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory})){}
+            SetupLog.Write("Started the verified uninstaller copy outside the installation: "+copy);
             return true;
         }catch(Exception ex){
-            SetupLog.Warn("could not start a temporary copy of the uninstaller ("+ex.Message+"); continuing from the installed folder, so a restart may be needed to remove Uninstaller.exe");
-            return false;
+            if(folder!=null)SetupRelocation.DeleteCopy(folder);
+            throw new InvalidOperationException("Setup could not prepare its private working copy. Nothing has been removed. "+ex.Message,ex);
         }
     }
-    static bool SameFile(string a,string b){
-        using(var sha=SHA256.Create()){
-            byte[] x,y;
-            using(var s=File.OpenRead(a))x=sha.ComputeHash(s);
-            using(var s=File.OpenRead(b))y=sha.ComputeHash(s);
-            if(x.Length!=y.Length)return false;
-            for(int i=0;i<x.Length;i++)if(x[i]!=y[i])return false;
-            return true;
-        }
-    }
-    // The temporary copy removes its own folder after it closes: a hidden Command
-    // Prompt retries for up to a minute.
-    static void ScheduleCleanup(){
+
+    internal static void ScheduleCleanup(){
         try{
-            string folder=Path.GetDirectoryName(Path.GetFullPath(Application.ExecutablePath));
-            string temp=Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\');
-            if(!String.Equals(Path.GetDirectoryName(folder),temp,StringComparison.OrdinalIgnoreCase))return;
-            if(!Path.GetFileName(folder).StartsWith(Product.Name+"-uninstall-",StringComparison.OrdinalIgnoreCase))return;
-            if(folder.IndexOfAny(new[]{'"','%','^','&','|','<','>','!'})>=0)return;
-            string command="for /l %i in (1,1,60) do @(ping -n 2 127.0.0.1 >nul & rd /s /q \""+folder+"\" 2>nul & if not exist \""+folder+"\" exit 0)";
-            var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /s /c \""+command+"\""){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Environment.SystemDirectory};
-            using(Process.Start(start)){}
-            SetupLog.Write("the temporary uninstaller copy is removed after it closes: "+folder);
-        }catch(Exception ex){ SetupLog.Warn("could not arrange removal of the temporary uninstaller copy: "+ex.Message); }
+            string image=Path.GetFullPath(Application.ExecutablePath);
+            string folder=Path.GetDirectoryName(image);
+            if(!SetupRelocation.IsCopyFolder(folder)||!String.Equals(Path.GetFileName(image),"Uninstaller.exe",StringComparison.OrdinalIgnoreCase))return;
+            using(var self=Process.GetCurrentProcess()){
+                string script=SetupRelocation.CleanupScript(folder,self.Id,self.StartTime.ToUniversalTime().Ticks);
+                string encoded=Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+                string powershell=Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe");
+                var start=new ProcessStartInfo(powershell,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+encoded){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Environment.SystemDirectory};
+                using(Process.Start(start)){}
+            }
+            SetupLog.Write("Scheduled removal of the verified setup copy: "+folder);
+        }catch(Exception ex){SetupLog.Warn("Could not arrange setup-copy cleanup: "+ex.Message);}
     }
 
     [STAThread] static int Main(string[] args){
@@ -389,7 +397,7 @@ internal sealed class Wizard : Form {
             if(parsed==null){ SetupLog.Warn("unknown command line: "+String.Join(" ",args)); return 87; }
             options=parsed;
 #if REMOVE
-            if(options.Relocated==null && !options.Unattended && Relocate())return 0;
+            if(options.Relocated==null && !options.Unattended && Relocate(args))return 0;
 #endif
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             var wizard=new Wizard();

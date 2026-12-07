@@ -8,7 +8,7 @@ Torrenter downloads selected files in the independent Windows service `Tlachihua
 
 ## Open the workspace
 
-1. Right-click **XT → Start Services**. When XT turns color, the Torrenter API is ready. **Show panel → Services…** shows Jobs, engine and web readiness, the active transfer count and the number of job records. Choose **XT → Stop Services** to stop the entire Tlachihuani stack and leave the gray tray icon running.
+1. Right-click **XT → Start Services**. XT shows its color icon after the primary service is healthy, the Torrenter API is ready and Remote-Controller is ready. **Show panel → Services…** shows Jobs, engine and web readiness, the active transfer count and the number of job records. Choose **XT → Stop Services** to stop the entire Tlachihuani stack and leave the gray tray icon running.
 2. In XT choose **Services… → Runtime → REST workspace → Open**, or **Panels → Torrenter Workspace** in Tlamatini. XT's **Open** always opens the Tlamatini login page first, even if this browser is already signed in. Signing in there replaces the browser's Tlamatini session, so the queue shown belongs only to that account; another tab still showing the previous account reports the change instead of mixing queues. When both editions are available, XT lets you choose the edition, then sign in. Reloading keeps that session.
 3. Choose **Add torrent**, upload a `.torrent` or enter a magnet, then **Inspect metadata**. Choose files, priorities, destination, resume and seeding policy. **Download selected files** creates the durable job.
 4. Search and filter the queue, then choose **Columns & view** to customize its display (see below). Use the transfer’s **Verified output** tab to see its output directory and per-file SHA-256. **Stop** retains partial files until you choose **Start**. **Pause** pairs with **Resume**. **Cancel** ends the transfer permanently. **Remove record** retains files. **Erase files…** requires a separate exact-file review and approval in XT.
@@ -27,7 +27,7 @@ Open the [workspace](http://127.0.0.1:12064/) or [API discovery](http://127.0.0.
 
 ## Windows installation
 
-For a new graphical installation, follow the [installer and uninstaller guide](../packaging/setup/README.md). It installs both the primary service and Jobs. The following PowerShell instructions apply to script-managed deployments.
+For a new graphical installation, follow the [installer and uninstaller guide](../packaging/setup/README.md). The wizard installs the primary service, Jobs and Remote-Controller. The following PowerShell instructions apply to script-managed deployments.
 
 Use a verified visible foreground PowerShell console in the source checkout. Windows x64 requires the .NET 10 ASP.NET Core and Desktop shared runtimes. The pinned .NET SDK supplies both on the development machine.
 

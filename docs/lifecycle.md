@@ -1,8 +1,6 @@
 # Service lifecycle
 
-Implementation update: Start/Stop/Restart, monitoring and XT's forced **Stop Services** are implemented; host consent, the elevated helper and installed acceptance remain pending. See [current status](implementation-status.md).
-
-All values here are proposed defaults. SCM observations and worker health are separate facts.
+In [Tlachihuani 1.2.1](releases/v1.2.1.md), XT controls three manually started Windows services and two signed-in-user applications. The fixed-service JSON controller supports status, events, start, stop and restart. XT also implements aggregate **Stop Services** and **End everything and exit**, described under [Tray lifecycle](#tray-lifecycle). The Service Control Manager (SCM) reports process state separately from worker health.
 
 ## Hosted prompt integration · 23 November review
 
@@ -31,7 +29,7 @@ Application health is separately `unknown`, `initializing`, `healthy`, `degraded
 stateDiagram-v2
     [*] --> NotInstalled
     NotInstalled --> Stopped: separate installer
-    Stopped --> Starting: explicit Start or Windows boot
+    Stopped --> Starting: explicit Start
     Starting --> Running: SCM running + independent health observation
     Starting --> Stopped: startup failure
     Running --> Stopping: Stop
@@ -48,19 +46,19 @@ stateDiagram-v2
 | Monitor | Query SCM independently, then request bounded pipe status if running. Include freshness, instance, version, uptime and last error. |
 | Stop | Send the normal SCM stop. Cancel work, stop accepting jobs, flush bounded diagnostics, dispose IPC and finish. Already stopped is success. |
 | Restart | Optional convenience: complete Stop, then Start under the same serialized operation. No implicit force kill on timeout. |
-| Force kill | Explicit destructive action after confirmation. Verify current SCM-owned process identity and terminate that instance through the administrative helper. Observe process exit and SCM STOPPED. No `taskkill /IM`, guessed PIDs, or arbitrary child sweep. |
+| XT Stop Services | Requests the three SCM services to stop in parallel. After three seconds it can end a still-running service using its verified installation path and held process handle. It immediately ends the recorded HandGI and Flow Pills processes. XT checks the resulting state and reports component failures. |
 
-Use one cross-process serialized lifecycle operation per installation so multiple tabs/trays cannot race Start/Stop/Kill. Status remains available while an operation runs. Duplicate request IDs return the existing operation outcome. Reusing a request ID with a different action is a conflict. Persist minimal completion receipts so controller exits do not lose the result.
+The JSON controller serializes lifecycle changes through the installation’s cross-process mutex. Its separate administrative Force kill operation and persistent request receipts remain design items. [Controller commands](../src/Tlachihuani.Control/README.md)
 
 ## Deadlines and recovery
 
-Proposed budgets: pipe connection 2 s, status response 3 s, control request acceptance 5 s, start 30 s, graceful stop 30 s. Observe SCM checkpoint/wait-hint changes within an overall bounded deadline. UI polling is 2 s while the dialog is open and visible; hidden/closed views stop polling. The Django adapter coalesces reads with a 1 s host cache so tabs do not create a process storm.
+Setup registers all three services for manual startup. Windows sign-in can launch XT when that installer option is selected. Starting XT opens the monitor and leaves the services stopped until an explicit Start. After a forced stop, XT watches for recovery restarts for up to 75 seconds. A new explicit Start cancels that guard.
 
-The service increments a heartbeat every 2 s; a health observation older than 10 s becomes stale. The tray reconnects with bounded backoff up to 30 s and immediately retries on user Refresh. These thresholds must be tested under sleep/resume and load, and do not authorize automatic termination.
+Proposed browser lifecycle panel budgets: pipe connection 2 s, status response 3 s, control request acceptance 5 s, start 30 s, graceful stop 30 s. Observe SCM checkpoint/wait-hint changes within an overall bounded deadline. UI polling is 2 s while the dialog is open and visible; hidden/closed views stop polling. The Django adapter coalesces reads with a 1 s host cache so tabs do not create a process storm.
 
-First-release startup mode: **Automatic (Delayed Start)** after an explicit installation. Stop/Force kill keep it stopped for the remainder of the boot; the panel explains it will start on the next boot. SCM failure restart actions are **disabled initially**, preventing kill from immediately respawning the service. Any future crash-restart feature needs an intentional-stop suppression design and separate tests before enabling it.
+The browser panel design proposes a two-second heartbeat, a ten-second stale threshold and a reconnect backoff of up to 30 seconds. XT’s native service overview polls every three seconds.
 
-A stop timeout offers retry/status/Force kill; it never silently escalates. A failed startup records the actual Windows error and bounded service error. Failure to measure health is not success. Failed or refused termination must leave the UI reporting the observed live state.
+The primary service’s ordinary controller Stop and Restart do not escalate a timeout into forced termination. XT’s aggregate Stop has the explicit escalation described above. Its diagnostic report lists components that failed to stop.
 
 ## Tray lifecycle
 

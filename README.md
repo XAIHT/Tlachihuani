@@ -10,7 +10,7 @@
   <b>The Windows companion platform for Tlamatini.</b><br />
   Manage independent Windows services from the <b>XT</b> tray, run up to 256 concurrent <b>Flow Pills</b>,<br />
   send prompts from your phone through <b>xaiht.org</b>, run resilient <b>Torrenter</b> queues,<br />
-  and turn the volume up or down with <b>HandGI</b> hand signs—all outside your browser.
+  and use <b>HandGI</b> to adjust the volume or control the active window with one or both hands.
 </p>
 
 <p align="center">
@@ -89,10 +89,11 @@
   </tr>
   <tr>
     <td colspan="2" valign="top">
-      <h3>HandGI hand signs</h3>
-      <p>Control the sound volume with simple hand signs in front of a camera—ready-made signs, nothing to train, and pictures never leave the PC.</p>
+      <h3>HandGI gestures</h3>
+      <p>Adjust the volume with a thumb sign, or build a sequence that moves, closes, minimizes, maximizes or restores the active window, or opens Start. Camera images are processed on your PC.</p>
       <ul>
-        <li><b>Thumb up</b> and <b>Thumb down</b> turn the volume up and down and a <b>Closed fist</b> mutes; teach your own sign by showing it three times.</li>
+        <li>The two built-in signs, <b>Thumb up</b> and <b>Thumb down</b>, turn the volume up and down; teach your own sign by showing it three times.</li>
+        <li>In <b>Gestures → Dynamics</b>, choose a sign or hand condition for each side at each stage. Practice on a sample window, then turn on the gesture and hand control.</li>
         <li>A per-user process in the signed-in session (never Session 0); <code>Ctrl+Alt+H</code> pauses or resumes hand control from any program.</li>
         <li>Runs its models on an NVIDIA GTX 1060 or newer through DirectML, with an opt-in CPU compatibility mode.</li>
       </ul>
@@ -108,7 +109,7 @@
 Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 0 background services. Each Windows service runs as its own virtual account (`NT SERVICE\*`), and remote phone prompts travel exclusively over XT's outgoing HTTPS connection.
 
 <p align="center">
-  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.2.1 architecture diagram: outgoing HTTPS link to xaiht.org with zero open ports, unelevated Windows User Session (XT System Tray, HandGI hand-sign volume control with its camera, hand models on the DirectML GPU and Windows volume, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
+  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.2.1 architecture diagram: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera and DirectML hand models for volume and active-window gestures, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
 </p>
 
 <details>
@@ -123,8 +124,8 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
   │  HTTPS relay · not E2EE  │     no open port)    │  Services · RC · See log · DPAPI      12-col workspace · P-256 browser keys  │
   ╰──────────────────────────╯                      │     │                                                                        │
                                                     │     ├── per-user pipe ──►  HandGI · Tlachihuani.HandGI.exe                   │
-                                                    │     │                      Hand signs set the sound volume · Ctrl+Alt+H      │
-                                                    │     │                      Camera → 3 hand models (DirectML GPU) → volume    │
+                                                    │     │                      Thumb signs and paired gesture sequences          │
+                                                    │     │                      Camera → hand models → volume or window action    │
                                                     └─────┬───────────────────────────────────┬───────────────┬────────────────────┘
                                                           │ ACL Named Pipes (local DACL)      │ :12064        │ :12481
                     ┌─────────────────────────────────────┼───────────────────────────────┐   │ HTTP/SSE      │ HTTP/WS
@@ -164,7 +165,7 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
 | **Remote-Controller** | `Tlachihuani.RemoteController` (`RCServer/Tlachihuani.RC.Server.exe`) | `NT SERVICE\Tlachihuani.RemoteController` · Manual | Live EN/ES RC web client, device grants, sessions, durable receipts and schedules on `127.0.0.1:12481` | [Remote-Controller](docs/remote-controller.md) |
 | **XT companion** | `Tray/Tlachihuani.Tray.exe` | Signed-in Windows user · Unelevated | System tray, Services & RC panels, unified `Tlachihuani.log`, launch broker and outgoing `xaiht.org` link | [Panel & tray](docs/panel-and-tray.md) |
 | **Flow Pills** | `Tray/Tlachihuani.Tray.exe --flow-pills` | Signed-in Windows user · Separate process | Visual `.flw` / `.fpmt` runner (up to 256 concurrent runs), isolated Windows jobs and live log tails | [Flow Pills](docs/flow-pills.md) |
-| **HandGI** | `HandGI/Tlachihuani.HandGI.exe --service` | Signed-in Windows user · Separate process | Hand signs in front of a camera control the sound volume; ready-made signs, nothing to train, and pictures are never saved or sent | [HandGI](docs/handgi.md) |
+| **HandGI** | `HandGI/Tlachihuani.HandGI.exe --service` | Signed-in Windows user · Separate process | Static volume signs and configurable one- or two-hand sequences for Windows actions. Includes practice and on-screen feedback | [HandGI](docs/handgi.md) |
 | **Native CLI** | `Control/Tlachihuani.Control.exe` | Caller session · Transient | Synchronous JSON/SCM controller (`status`, `events`, `start`, `stop`, `restart`) | [Control protocol](docs/control-protocol.md) |
 
 ---
@@ -213,7 +214,7 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | Start all components | **XT → Start Services** | Attempts the primary service, Jobs/Torrenter, Remote-Controller, HandGI and Flow Pills. Opening Flow Pills runs no flow. The icon turns color when the Windows services and API are ready. |
 | Check a slow download | **XT → Show panel → Services…** | Inspect Jobs, engine and web readiness, or open the workspace for progress, trackers and peers. |
 | Run `.flw` flows & `.fpmt` pills | **XT → Flow Pills…** | Opens the Flow Pills window in its own process; runs up to 256 flows concurrently with live logs. |
-| Control the volume with hand signs | **Services… → Runtime → HandGI** | Start, Stop, Pause or Turn on hand control (or press `Ctrl+Alt+H`); **Signs…**, **Camera…** and **Try it…** open HandGI's own windows. See [HandGI](docs/handgi.md). |
+| Configure volume and window gestures | **Services… → Runtime → HandGI** | Start, Stop, Pause or Turn on hand control (or press `Ctrl+Alt+H`); **Signs…** opens HandGI’s **Gestures** tab. Use **Statics** for sound or **Dynamics** to create, practice and enable a window gesture. **Camera…** and **Try it…** open the corresponding pages. See [HandGI](docs/handgi.md). |
 | Manage Tlamatini-RC locally | **XT → Remote-Controller…** | Start/stop/restart RC, invite & approve browsers by fingerprint, edit permissions and open the local RC client. |
 | Connect to xaiht.org | **Services… → xaiht.org → Connect…** | Saves your `xrc_` key (DPAPI-protected) and opens the outgoing HTTPS link. See [xaiht.org guide](docs/xaiht-link.md). |
 | Allow phone prompts | **Services… → xaiht.org → Accounts…** | Explicitly approve an English or Spanish Tlamatini account for real answers, approvals and cancellation. See [account setup](docs/xaiht-link.md#allow-an-account-and-send-a-real-prompt). |
@@ -233,7 +234,7 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | `Tlachihuani.Tray.exe --show` | Starts XT (or brings the running instance forward) and opens the service overview. |
 | `Tlachihuani.Tray.exe --remote-controller` | Opens the Remote-Controller panel directly. |
 | `Tlachihuani.Tray.exe --flow-pills [files…]` | Opens the Flow Pills window and loads any supplied `.flw` / `.fpmt` files without executing them. |
-| `Tlachihuani.HandGI.exe [--service] [--camera-off] [--show PAGE]` | Starts HandGI for the signed-in user, or hands over to the one already running. `--service` opens no window; `--show` opens `signs`, `camera`, `try` or `expert`; no arguments opens the signs. `--camera-off` starts without the camera. |
+| `Tlachihuani.HandGI.exe [--service] [--camera-off] [--show PAGE]` | Starts HandGI for the signed-in user, or hands over to the one already running. `--service` opens no window; `--show` opens `signs`, `camera`, `try` or `expert`; no arguments opens the Gestures tab. `--camera-off` starts without the camera. |
 | `Tlachihuani.Control.exe [status \| events [--cursor N] \| start \| stop \| restart]` | Runs a single synchronous JSON/SCM control command against the primary service. |
 
 #### Keyboard shortcuts
@@ -255,7 +256,7 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | **xaiht.org phone prompts** | Outgoing-only HTTPS long polling (no open ports/firewall rules), DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). Since 1.2.0 a key waiting for website approval keeps its local grants, and a revoked or removed key withdraws them ([xaiht.org link](docs/xaiht-link.md)). | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
 | **Local Remote-Controller** | Loopback-only (`127.0.0.1:12481`), P-256 non-exportable browser signing keys, 5-minute single-use invitations with full fingerprint comparison, DOMPurify HTML sanitization, `outcome_unknown` on disconnect instead of replay. | Direct LAN/VPN/Internet transport, ML-KEM-1024 / ML-DSA-87 post-quantum profile (`post-quantum-required` fails closed) and phone audio capture remain disabled ([Remote-Controller](docs/remote-controller.md)). |
 | **Flow Pills & Torrenter** | Flow Pills uses only the installed Tlamatini's agents/Python/models and terminates processes solely via per-run Windows Job Objects. Torrenter sanitizes metainfo paths/symlinks, verifies SHA-256 after disk-complete pause, and requires native XT approval to erase files. | Flow Pills passed visible source runs with installed Tlamatini agents; a real Ollama-answered pill and Terminater steps are not yet verified ([Flow Pills](docs/flow-pills.md#verification--25-november-2026)). |
-| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent. | Released in 1.1.0 (commit `41b045a`) and audited in 1.1.1. Verified in visible source runs with the camera off and installed from a locally built 1.0.1 package; real signs on the installed package and a computer without a supported NVIDIA card are not yet tested ([27 Nov evidence](docs/verification/2026-11-27-handgi.md)). |
+| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent. | On 6–7 December the checked HandGI build passed 500 optical replays of five recorded right-hand Close gestures and 735 timing variations. Five separate resident runs closed a disposable File Explorer window with Alt+F4 from the recorded observations. [Evidence and scope](docs/verification/2026-12-06-handgi-recorded-close.md). |
 | **Packaging & verification** | Self-contained offline ZIP with `manifest.json`, `SHA256SUMS.txt` and `.zip.sha256`; MSI cabinet payloads are verified byte-for-byte against published files. | Current builds are **unsigned**; Authenticode signing requires a publisher certificate. |
 
 ---
@@ -269,7 +270,7 @@ Requires **Windows 11 x64**. The offline package bundles private **.NET 10** and
 1. **Extract the release archive.** Download `Tlachihuani-1.2.1-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
 2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.2.1**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
 3. **Locate XT.** After **Installation complete**, XT opens gray in your normal session (check the hidden-icons arrow beside the clock). **Start menu** and **Desktop** shortcuts always reopen it. If the wizard itself was launched elevated, launch XT from either shortcut in your normal desktop session.
-4. **Start services on demand.** All three services remain **Stopped / Manual** after installation and reboot. Signing in opens XT only if you opted in and never starts services or downloads. Choose **XT → Start Services** when you want them online.
+4. **Start services on demand.** All three services remain **Stopped / Manual** after installation and reboot. Signing in opens XT only if you opted in. Choose **XT → Start Services** when you want the components online. This also launches HandGI, which opens the selected or available camera on a fresh installed start. **HandGI → Camera → Turn the camera off** stops capture.
 
 ### Uninstall and keep your downloads
 
@@ -302,12 +303,12 @@ Create the complete, verified offline distributable from a visible Command Promp
 Build-Release.cmd
 ```
 
-Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.2.1, `v1.2.1`; suffixed tags like `v1.2.1-rc.1` are ignored), stamps product metadata and internal project locks, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
+Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.2.1, `v1.2.1`; suffixed tags like `v1.2.1-rc.1` are ignored), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
 
 * `dist\Tlachihuani-<version>-windows-x64.zip`
 * `dist\Tlachihuani-<version>-windows-x64.zip.sha256`
 
-The builder never commits, creates tags, or uploads anything; logs and source provenance stay under `artifacts/release-builds/`. See the [release command guide](docs/release-building.md) for build-machine prerequisites. The first build that includes HandGI downloads its graphics-card packages into the builder's own package folder; if that restore stalls, see [when restore stalls](docs/release-building.md#when-restore-stalls).
+The builder never commits, creates tags, or uploads anything; logs and source provenance stay under `artifacts/release-builds/`. See the [release command guide](docs/release-building.md#version-and-source) for build-machine prerequisites and the known limitation when stamping internal prerelease ranges. The first build that includes HandGI downloads its graphics-card packages into the builder's own package folder; if that restore stalls, see [when restore stalls](docs/release-building.md#when-restore-stalls).
 
 <details>
 <summary><b>PowerShell component commands, tracing knobs &amp; solution layout</b></summary>
@@ -350,7 +351,9 @@ This development profile does not enable Internet access, modify installed appli
 
 ## What's new in 1.2.1
 
-Tlachihuani **1.2.1** makes installation and removal one Windows Installer transaction that you can stop. **Abort** undoes every change, so the PC stays as it was, and an aborted removal puts everything back. The progress bar follows Windows Installer's own progress, and every result says in plain words what happened and what to do next: Windows busy with another installation, a folder in the way, permission not given or too little free space. Closing the setup window in the middle makes its administrator helper undo the transaction by itself. See the [1.2.1 release notes](docs/releases/v1.2.1.md) and the [setup guide](packaging/setup/README.md).
+Tlachihuani **1.2.1**, released 6 December 2026, includes configurable one- and two-hand window gestures. To try Close, open **HandGI → Gestures → Dynamics → ⋯ → Add preset · Close with right hand**. Practice the right-hand open palm followed by a fist, then enable the gesture and hand control for live use. [HandGI guide](docs/handgi.md).
+
+Setup shows Windows Installer progress and offers **Abort** during installation or removal. It reports the resulting installation state. Resident programs that exited before a removal stay stopped if the transaction rolls back. [Release notes](docs/releases/v1.2.1.md) · [Setup guide](packaging/setup/README.md).
 
 ### 1.2.0 · XT follows the website's access decision
 
@@ -406,7 +409,7 @@ Tlachihuani **1.0.0** is the first official release after pre-releases `0.1.0` t
 | For operators & users | For developers & verification |
 | :--- | :--- |
 | [1.2.1 release notes](docs/releases/v1.2.1.md) · [1.2.0](docs/releases/v1.2.0.md) · [1.0.1](docs/releases/v1.0.1.md) · [1.0.0](docs/releases/v1.0.0.md) · [0.38.0](docs/releases/v0.38.0.md) · [0.37.0](docs/releases/v0.37.0.md) · [0.36.0](docs/releases/v0.36.0.md) · [0.3.3](docs/releases/v0.3.3.md) | [Architecture & process planes](docs/architecture.md) |
-| [Flow Pills guide](docs/flow-pills.md) · [HandGI hand signs](docs/handgi.md) | [Controller commands & JSON protocol](docs/control-protocol.md) |
+| [Flow Pills guide](docs/flow-pills.md) · [HandGI gesture guide](docs/handgi.md) | [Controller commands & JSON protocol](docs/control-protocol.md) |
 | [xaiht.org link, phone prompts & Tlachihuani.log](docs/xaiht-link.md) | [Release building guide](docs/release-building.md) · [Visible execution policy](docs/development-execution.md) |
 | [Exploring Tlachihuani.log (log viewer)](docs/log-viewer.md) | [Tlamatini integration design](docs/tlamatini-integration.md) |
 | [Remote-Controller (Tlamatini-RC)](docs/remote-controller.md) · [Mobile workspace parity](docs/remote-mobile-parity.md) | [Implementation status & verification evidence](docs/implementation-status.md) |

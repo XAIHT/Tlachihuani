@@ -1,8 +1,6 @@
 # Architecture
 
-Implementation update: [current status and remaining gates](implementation-status.md) supersede any scaffold-only statements below. This document retains the full planned architecture.
-
-Design proposal, 2026-10-11. No components are implemented.
+Version **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -25,17 +23,21 @@ existing version identifiers and installed services remain unchanged.
 
 ```mermaid
 flowchart LR
-    UI["Future Tlamatini Panels → Tlachihuani"] -->|"same-origin authenticated HTTP"| DJ["Tlamatini Django adapter"]
-    DJ -->|"fixed argv; bounded JSON"| CTL["Tlachihuani.Control — transient"]
-    CTL -->|"query / start / stop"| SCM["Windows Service Control Manager"]
-    SCM --> SVC["Tlachihuani.Service — Session 0"]
+    UI["Tlamatini Panels → Torrenter Workspace / Torrenter Sources"] --> JOBS["Tlachihuani.Jobs — Session 0"]
+    RCUI["Tlamatini Panels → Tlachihuani · Remote-Controller"] --> ADAPTER["Tlamatini account adapter"]
+    ADAPTER <-->|"fixed native control operations"| RC["Tlachihuani.RemoteController — Session 0"]
+    CTL["Tlachihuani.Control — transient"] -->|"query / start / stop"| SCM["Windows Service Control Manager"]
+    SCM --> SVC["Tlachihuani — Session 0"]
+    SCM --> JOBS
+    SCM --> RC
     CTL <-->|"local named pipe"| SVC
     TRAY["Tlachihuani.Tray — user session; XT icon"] <-->|"local named pipe"| SVC
     TRAY -->|"shared native control library"| SCM
     TRAY -->|"Stop Services: the process SCM names, executable checked"| SVC
-    TRAY <-->|"per-user pipe; service.json record verified"| HANDGI["Tlachihuani.HandGI — user session; camera and volume"]
-    TRAY -->|"explicit host consent / UAC"| ELEV["Tlachihuani.Elevated — transient (planned)"]
-    ELEV -->|"verified own-process termination"| SVC
+    TRAY <-->|"per-user pipe, verified process record"| HANDGI["HandGI — interactive camera, sound and window gestures"]
+    TRAY -->|"launch and stop"| FP["Flow Pills — interactive session"]
+    TRAY <-->|"Jobs control pipe"| JOBS
+    TRAY <-->|"RC control pipe"| RC
 ```
 
 The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
@@ -55,13 +57,9 @@ account `NT SERVICE\<service name>`.
 | `Tlachihuani.RemoteController` (`RCServer/Tlachihuani.RC.Server.exe`) | Tlamatini-RC web client, enrollment, device grants, sessions, receipts, events and schedules; local-only on `127.0.0.1:12481` by default | [Remote-Controller](remote-controller.md) |
 | `Tlachihuani.Tray` (XT) | Session tray, Services and Remote-Controller panels, the interactive-session application-launch broker used by RC, Tlachihuani.log with See log, and the xaiht.org link | [Panel and tray](panel-and-tray.md), [xaiht.org link](xaiht-link.md) |
 | `Tlachihuani.Tray --flow-pills` (Flow Pills) | A separate per-user window, not a service: opens, draws and runs Tlamatini's `.flw` flows and `.fpmt` flow pills, each run on its own thread and in its own Windows job | [Flow Pills](flow-pills.md) |
-| `Tlachihuani.HandGI` (HandGI) | A per-user process, not a Windows service: hand signs in front of a camera control the sound volume. It runs in the signed-in user's session because the camera, the sound and its Ctrl+Alt+H shortcut belong to that session. XT starts it, shows its windows and stops it through a pipe only that user can open | [HandGI](handgi.md) |
+| `Tlachihuani.HandGI` (HandGI) | Signed-in user's camera, thumb-sign sound control and configurable sequences of left/right hand conditions. Practice shows recognition. With hand control on, a completed enabled sequence can act on the visible foreground window | [HandGI](handgi.md) |
 
-Since 0.37.0 XT also receives messages from the **Tlamatini-RC** page on
-xaiht.org (the XAIHT `web-app`). XT asks `https://xaiht.org/api/rc/poll` with its
-computer key over outgoing HTTPS, writes each JSON message to Tlachihuani.log and
-acknowledges it. No Windows service, listening port or firewall rule is involved.
-See the [xaiht.org link](xaiht-link.md).
+XT polls xaiht.org over outgoing HTTPS. It logs and acknowledges diagnostic messages. For a typed prompt, XT hands the operation to Remote-Controller for the approved Tlamatini account, then relays the account’s progress, approval requests and answer. See [the xaiht.org link](xaiht-link.md).
 
 Since 0.38.0 every process writes a statement-level trace log. XT, the control
 tools and the setup wizard write `%LOCALAPPDATA%\XAIHT\Tlachihuani\Tlachihuani.log`;
@@ -88,28 +86,26 @@ computer directory and opaque relay) for the isolated HTTPS loopback lab. It
 executes no Tlamatini commands and is not part of the Windows package. See
 [hosted development](hosted-development.md).
 
-## Recommended stack
+## Windows runtime
 
-Use C# with .NET 10 for the independent Windows layer: a Worker Service host, native SCM integration, WinForms `NotifyIcon`, and a small shared control client. This fits the Windows lifecycle and tray requirements while a language-neutral JSON bridge keeps Tlamatini's Python integration small. The alternative Python/pywin32 stack could reuse developer familiarity, but would carry a second Python packaging/runtime surface for a Windows-only companion. The .NET choice is a proposal to implement here, not an installed dependency.
-
-Follow [Microsoft's Worker Service guide](https://learn.microsoft.com/en-us/dotnet/core/extensions/windows-service) and [NotifyIcon documentation](https://learn.microsoft.com/en-us/dotnet/desktop/winforms/controls/notifyicon-component-overview-windows-forms). Pin supported SDK and package patch versions at implementation. Prefer self-contained win-x64 deployment for initial releases, subject to measured size/startup testing; ARM64 is a later explicit target. Do not download an SDK or NuGet packages just to prepare this scaffold.
+The Windows services and WinForms session applications run on .NET 10. The x64 package includes its runtime and the private Python/libtorrent runtime used by Torrenter. See [release building](release-building.md) for the pinned toolchain and [Windows setup](../packaging/setup/README.md) for deployment.
 
 ## Component responsibilities
 
-| Planned directory | Responsibility |
+| Source directory | Responsibility |
 |---|---|
 | `src/Tlachihuani.Contracts` | Versioned DTOs, operation/error vocabulary, validators; no Windows or UI dependency |
 | `src/Tlachihuani.Core` | Lifecycle/health state, cancellation, bounded event history, workload interface |
 | `src/Tlachihuani.Windows` | SCM calls, service/process identity checks, ACLs, installation discovery, native errors |
 | `src/Tlachihuani.Service` | Windows service host, IPC server, heartbeat, diagnostic sinks, later workload composition |
 | `src/Tlachihuani.Client` | Typed pipe client, deadlines, version negotiation; shared by tray/controller |
-| `src/Tlachihuani.Control` | Short-lived JSON CLI used by Tlamatini; start/status/stop even when service is down |
+| `src/Tlachihuani.Control` | Short-lived JSON CLI for the primary service. SCM status remains available while the service is down |
 | `src/Tlachihuani.Tray` | One XT icon per participating Windows session, status/menu, open Tlamatini |
-| `src/Tlachihuani.Elevated` | Fixed-service force-stop and other explicitly scoped administrative operations |
+| `src/Tlachihuani.Elevated` | Design placeholder for a separately consented elevated helper. XT implements its service shutdown in `Tlachihuani.Windows/ForcedStop.cs` |
 | `src/Tlachihuani.Jobs` | Implemented: provider registry, Torrenter worker lifetime, REST/web facade and launcher page on port 12064 |
 | `src/Tlachihuani.FlowPills` | Implemented: flow documents, the run registry and admission limits, `.flw` runs with Tlamatini's agents in owned jobs (compiled by `workers/flowpills`), `.fpmt` runs with Tlamatini's models, independent log tails |
-| `src/Tlachihuani.HandGI` | Implemented: HandGI's per-user process, its windows (Signs, Camera, Try it and the expert view), the control pipe XT uses and its bridge to Tlachihuani.log |
-| `src/Tlachihuani.HandGI.Core` | Implemented: camera capture, hand tracking and sign recognition with ONNX Runtime, sign learning, volume control and self-tests |
+| `src/Tlachihuani.HandGI` | Implemented: HandGI's per-user process, its Gestures page, sequence editor, practice and camera views, saved libraries, stage matching and desktop actions. XT uses its control pipe |
+| `src/Tlachihuani.HandGI.Core` | Implemented: camera capture, hand tracking and sign recognition with ONNX Runtime, per-hand sign classification and confidence, timestamped tracking observations, per-user settings, static sound actions and self-tests |
 | `src/Tlachihuani.RC` | Implemented: Remote-Controller contracts, access/permissions, durable operations and state store |
 | `src/Tlachihuani.RC.Server` | Implemented: Remote-Controller service, web client assets, mobile workspace and outbound hosted connector |
 | `src/Tlachihuani.RC.Cloud` | Implemented for development only: hosted BFF, OIDC sign-in, computer directory and bounded relay |
@@ -118,8 +114,8 @@ Core and Contracts do not import Service, Tray, or Tlamatini. The service contai
 
 ## Ownership and persistence
 
-Proposed installed layout: `%ProgramFiles%\XAIHT\Tlachihuani` for administrator-owned binaries; `%ProgramData%\XAIHT\Tlachihuani` for ACL-protected configuration, logs, and state; `%LOCALAPPDATA%\XAIHT\Tlachihuani` for per-user tray preferences. Resolve Windows known folders rather than assuming drive C at runtime. These are distinct from the requested source checkout.
+Installed layout: `%ProgramFiles%\XAIHT\Tlachihuani` for administrator-owned binaries; `%ProgramData%\XAIHT\Tlachihuani` for ACL-protected configuration, logs, and state; `%LOCALAPPDATA%\XAIHT\Tlachihuani` for per-user tray preferences. Resolve Windows known folders rather than assuming drive C at runtime. These are distinct from the requested source checkout.
 
-SCM starts the service independently. Do not launch it under Tlamatini's agent pool or inherit `TLAMATINI_AGENTS_ROOT`. The tray starts from a per-user logon entry created by its own installer. Neither resident process belongs in Tlamatini's subprocess tree, updater deletion set, or orphan-reaper registry. Short-lived controllers may be Tlamatini children; terminating them must not terminate the service.
+SCM starts the service independently. Do not launch it under Tlamatini's agent pool or inherit `TLAMATINI_AGENTS_ROOT`. Setup optionally adds an all-users Startup shortcut for XT. Its Start menu and Desktop shortcuts also open the tray in the signed-in session. Neither resident process belongs in Tlamatini's subprocess tree, updater deletion set, or orphan-reaper registry. Short-lived controllers may be Tlamatini children; terminating them must not terminate the service.
 
-Use UTC timestamps in machine contracts and local time for user display. Structured logs carry instance/request IDs and result codes, never credentials, model context, or Tlamatini chat contents. No shared SQLite database is needed. Retention and health intervals are configurable within validated bounds; proposed defaults are in the lifecycle document.
+Use UTC timestamps in machine contracts and local time for user display. Structured logs carry instance/request IDs and result codes, never credentials, model context, or Tlamatini chat contents. No shared SQLite database is needed. The primary service updates its heartbeat every two seconds. See [Lifecycle](lifecycle.md) for freshness and [the log viewer](log-viewer.md) for retained history.

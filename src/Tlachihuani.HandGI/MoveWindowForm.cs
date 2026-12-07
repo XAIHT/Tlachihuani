@@ -1,0 +1,512 @@
+// Tlachihuani — Angela López Mendoza · XAIHT
+using Tlachihuani.Tray;
+
+namespace HandGI.App;
+
+internal sealed class MoveWindowForm : Form
+{
+    private readonly GestureStateMachineStore? store;
+    private readonly GestureLibrary? library;
+    private readonly GestureDefinition? definition;
+    private readonly TextBox gestureName = new() { Dock = DockStyle.Fill, Font = Studio.Strong,
+        BackColor = Studio.Pane, ForeColor = Studio.Text, BorderStyle = BorderStyle.FixedSingle,
+        MaxLength = GestureLibrary.MaximumNameLength, AccessibleName = "Gesture name" };
+    private readonly ComboBox gestureAction = SettingsForm.Choice("Gesture action");
+    private GestureStateMachine document;
+    private readonly GestureGraphCanvas canvas = new();
+    private readonly List<GestureStateMachine> undo = [], redo = [];
+    private readonly ListBox states = new() { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None,
+        BackColor = Studio.Pane, ForeColor = Studio.Text, Font = Studio.Regular, AccessibleName = "Stages in this gesture", DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 58 };
+    private readonly ComboBox leftSign = SignChoice("Left hand sign"), rightSign = SignChoice("Right hand sign");
+    private readonly NumericUpDown leftHold = HoldChoice("Left hand hold time in milliseconds"),
+        rightHold = HoldChoice("Right hand hold time in milliseconds");
+    private readonly ComboBox newLeftSign = SignChoice("New stage left hand sign"), newRightSign = SignChoice("New stage right hand sign");
+    private readonly StudioButton addStage = new("Add stage", ButtonTone.Primary) { Width = 190 };
+    private readonly NumericUpDown seconds = new() { Minimum = .1m, Maximum = 300, DecimalPlaces = 1, Increment = .1m,
+        Width = 84, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Total gesture time limit in seconds" };
+    private readonly CheckBox waitOnOpening = new() { Text = "Pause timer while holding the opening pose", AutoSize = true,
+        Anchor = AnchorStyles.Left, Font = Studio.Small, ForeColor = Studio.Text,
+        AccessibleName = "Pause timer while holding the opening pose",
+        AccessibleDescription = "After the first stage locks, holding the same pose pauses its timer. Changing the pose resumes the countdown." };
+    private readonly NumericUpDown confidence = new() { Minimum = 25, Maximum = 99, DecimalPlaces = 0, Increment = 1,
+        Width = 58, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Minimum sign confidence percent",
+        AccessibleDescription = "Required sign confidence, from 25% to 99%. Not present and Indifferent do not require a sign confidence." };
+    private readonly CheckBox finish = new() { Text = "Finish stage", AutoSize = true, Font = Studio.Regular,
+        ForeColor = Studio.Text, AccessibleName = "Selected stage completes the gesture" };
+    private readonly Label selection = Studio.Label("Select a stage to edit", Studio.Strong, Studio.Text);
+    private readonly Label feedback = Studio.Label("", Studio.Small, Studio.Body);
+    private readonly Label count = Studio.Label("STAGES · 0 / 100", Studio.Caption, Studio.Muted);
+    private readonly Label zoomLabel = Studio.Label("100%", Studio.Small, Studio.Muted);
+    private readonly StudioButton accept = new("Accept", ButtonTone.Primary);
+    private readonly StudioButton connect = new("Connect");
+    private readonly StudioButton delete = new("Delete stage") { AccessibleName = "Delete selection" };
+    private readonly StudioButton start = new("Set as start");
+    private readonly StudioButton undoButton = new("Undo"), redoButton = new("Redo");
+    private bool updating;
+    private string? loadProblem;
+    internal GestureStateMachine Document => document;
+    internal GestureGraphCanvas Canvas => canvas;
+
+    internal MoveWindowForm(GestureStateMachineStore? storage = null) : this(storage, null, null) { }
+
+    internal MoveWindowForm(GestureLibrary library, GestureDefinition definition) : this(null, library, definition) { }
+
+    private MoveWindowForm(GestureStateMachineStore? storage, GestureLibrary? library, GestureDefinition? definition)
+    {
+        this.library = library;
+        this.definition = definition?.Clone();
+        if (definition is not null)
+        {
+            document = definition.Sequence.Clone(); loadProblem = document.MigrationNotice;
+        }
+        else
+        {
+            store = storage ?? new GestureStateMachineStore();
+            try { document = store.Load(); loadProblem = document.MigrationNotice; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            { document = new(); loadProblem = error.Message; }
+        }
+        Text = definition is null ? "Move window" : "Gesture · " + definition.Name;
+        Font = Studio.Regular;
+        ForeColor = Studio.Text;
+        BackColor = Studio.Surface;
+        AutoScaleMode = AutoScaleMode.None;
+        ClientSize = new Size(1240, 730);
+        MinimumSize = SizeFromClientSize(new Size(940, 580));
+        StartPosition = FormStartPosition.CenterParent;
+        // A minimized modal editor needs its own taskbar entry so the user can
+        // restore it while its owner is disabled by ShowDialog.
+        ShowInTaskbar = true;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MinimizeBox = MaximizeBox = true;
+
+        var cancel = new StudioButton("Cancel") { DialogResult = DialogResult.Cancel };
+        AcceptButton = accept;
+        CancelButton = cancel;
+        var buttons = Studio.Actions(cancel, accept);
+        buttons.FlowDirection = FlowDirection.RightToLeft;
+        var footer = Studio.Grid([-1, 220], [-1]);
+        footer.Padding = new Padding(20, 12, 12, 10); footer.BackColor = Studio.Chrome;
+        var conditionHelp = Studio.Label("Not present = hand out of view. Indifferent = ignored, visible or absent.\n" +
+            (library is null ? "Accept saves this diagram." : "Accept saves your gesture · New gestures stay off until you switch them on."), Studio.Small, Studio.Muted);
+        conditionHelp.AutoEllipsis = false;
+        conditionHelp.AccessibleName = "Hand condition help";
+        footer.Controls.Add(conditionHelp, 0, 0);
+        footer.Controls.Add(buttons, 1, 0);
+        var layout = Studio.Grid([-1], [84, 48, -1, 58]);
+        var header = Studio.Grid([-1], [22, -1]);
+        header.Padding = new Padding(20, 10, 20, 10); header.BackColor = Studio.Chrome;
+        header.Controls.Add(Studio.Label(library is null ? "MOVE WINDOW   /   GESTURE DESIGN" : "GESTURE   /   COORDINATE YOUR HANDS", Studio.Caption, Studio.AccentHover), 0, 0);
+        if (definition is null) header.Controls.Add(Studio.Label("Coordinate your hands", Studio.Heading, Studio.Text), 0, 1);
+        else
+        {
+            var metadata = Studio.Grid([106, -1, 12, 48, 190], [-1]);
+            metadata.Controls.Add(Studio.Label("Gesture name", Studio.Small, Studio.Text), 0, 0);
+            gestureName.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            gestureName.Text = definition.Name;
+            metadata.Controls.Add(gestureName, 1, 0);
+            metadata.Controls.Add(Studio.Label("Action", Studio.Small, Studio.Text), 3, 0);
+            foreach (var action in Enum.GetValues<GestureDesktopAction>()) gestureAction.Items.Add(GestureLibrary.Describe(action));
+            gestureAction.SelectedIndex = (int)definition.Action;
+            gestureAction.SelectedIndexChanged += (_, _) => RefreshEditor();
+            metadata.Controls.Add(gestureAction, 4, 0);
+            header.Controls.Add(metadata, 0, 1);
+            gestureName.TextChanged += (_, _) => RefreshEditor();
+        }
+        layout.Controls.Add(header, 0, 0);
+        var timing = Studio.Grid(library is null ? [178, 90, 58, -1] : [178, 90, 58, -1, 112, 62, 22], [-1]);
+        timing.Padding = new Padding(20, 8, 20, 6);
+        timing.Controls.Add(Studio.Label("Complete the gesture within", Studio.Small, Studio.Text), 0, 0);
+        seconds.Value = (decimal)document.TimeWindowSeconds;
+        timing.Controls.Add(seconds, 1, 0);
+        timing.Controls.Add(Studio.Label("seconds", Studio.Small, Studio.Muted), 2, 0);
+        timing.Controls.Add(waitOnOpening, 3, 0);
+        if (definition is not null)
+        {
+            confidence.Value = (decimal)definition.MinimumConfidence * 100m;
+            timing.Controls.Add(Studio.Label("Sign confidence", Studio.Small, Studio.Text), 4, 0);
+            timing.Controls.Add(confidence, 5, 0);
+            timing.Controls.Add(Studio.Label("%", Studio.Small, Studio.Muted), 6, 0);
+        }
+        layout.Controls.Add(timing, 0, 1);
+        var body = Studio.Grid([210, 14, -1], [-1]);
+        body.Padding = new Padding(20, 4, 20, 12);
+        body.Controls.Add(BuildPalette(), 0, 0);
+        body.Controls.Add(BuildWorkspace(), 2, 0);
+        layout.Controls.Add(body, 0, 2);
+        layout.Controls.Add(footer, 0, 3);
+        Controls.Add(layout);
+        foreach (var choice in new[] { leftSign, rightSign, newLeftSign, newRightSign })
+            choice.Items.AddRange(GestureStateMachine.HandConditions.Cast<object>().ToArray());
+        states.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= document.States.Count) return;
+            var state = document.States[e.Index];
+            using var background = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Studio.Hover : Studio.Pane);
+            e.Graphics.FillRectangle(background, e.Bounds);
+            int line = Math.Max(1, e.Bounds.Height / 3);
+            var bounds = new Rectangle(e.Bounds.X + 5, e.Bounds.Y, e.Bounds.Width - 10, line);
+            TextRenderer.DrawText(e.Graphics, $"Stage {e.Index + 1:00}", Studio.Caption, bounds, Studio.Text);
+            bounds.Y += line;
+            TextRenderer.DrawText(e.Graphics, "L · " + (state.LeftSign ?? "Choose condition"), Studio.Small, bounds, Studio.AccentHover);
+            bounds.Y += line;
+            TextRenderer.DrawText(e.Graphics, "R · " + (state.RightSign ?? "Choose condition"), Studio.Small, bounds, GestureGraphCanvas.RightColor);
+            e.DrawFocusRectangle();
+        };
+        addStage.Enabled = false;
+        newLeftSign.SelectedIndexChanged += (_, _) => UpdateAddStage();
+        newRightSign.SelectedIndexChanged += (_, _) => UpdateAddStage();
+        addStage.Click += (_, _) => AddStage(newLeftSign.SelectedItem as string, newRightSign.SelectedItem as string);
+        canvas.SignEditRequested += right => { var input = right ? rightSign : leftSign; input.Focus(); input.DroppedDown = true; };
+        canvas.SelectionChanged += UpdateSelection;
+        canvas.ViewChanged += () => zoomLabel.Text = $"{canvas.Zoom:P0}";
+        canvas.BeforeEdit += Remember;
+        canvas.Edited += () => RefreshEditor();
+        canvas.ConnectionRequested += ConnectStates;
+        canvas.DeleteRequested += DeleteSelection;
+        canvas.CancelRequested += UpdateSelection;
+        states.SelectedIndexChanged += (_, _) =>
+        {
+            if (!updating && states.SelectedItem is StateItem item) canvas.SelectState(item.Id, reveal: true);
+        };
+        leftSign.SelectedIndexChanged += (_, _) => SetHandSign(false);
+        rightSign.SelectedIndexChanged += (_, _) => SetHandSign(true);
+        leftHold.ValueChanged += (_, _) => SetHandHold(false);
+        rightHold.ValueChanged += (_, _) => SetHandHold(true);
+        finish.CheckedChanged += (_, _) =>
+        {
+            if (updating || canvas.SelectedState is not { } selected) return;
+            Remember(); selected.IsFinish = finish.Checked; RefreshEditor();
+        };
+        seconds.ValueChanged += (_, _) =>
+        {
+            if (updating) return;
+            Remember(); document.TimeWindowSeconds = (double)seconds.Value; RefreshEditor();
+        };
+        waitOnOpening.CheckedChanged += (_, _) =>
+        {
+            if (updating) return;
+            Remember(); document.WaitWhileOpeningPoseHeld = waitOnOpening.Checked; RefreshEditor();
+        };
+        start.Click += (_, _) =>
+        {
+            if (canvas.SelectedId is not Guid id) return;
+            Remember(); document.StartStateId = id; RefreshEditor();
+        };
+        connect.Click += (_, _) => canvas.StartConnection();
+        delete.Click += (_, _) => DeleteSelection();
+        undoButton.Click += (_, _) => Undo();
+        redoButton.Click += (_, _) => Redo();
+        accept.Click += (_, _) => SaveAndClose();
+        canvas.SetGraph(document);
+        RefreshEditor();
+    }
+
+    private static ComboBox SignChoice(string name)
+    {
+        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+            BackColor = Studio.Pane, ForeColor = Studio.Text, FlatStyle = FlatStyle.Flat, Font = Studio.Regular,
+            DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = name, Margin = new Padding(0, 0, 8, 0),
+            AccessibleDescription = "Choose a sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent." };
+        choice.DrawItem += (_, e) =>
+        {
+            using var fill = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Studio.Hover : Studio.Pane);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Index < 0 ? "Choose a condition..." : (string)choice.Items[e.Index]!, choice.Font,
+                e.Bounds, e.Index < 0 ? Studio.Muted : Studio.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            e.DrawFocusRectangle();
+        };
+        return choice;
+    }
+
+    private static NumericUpDown HoldChoice(string name) => new()
+    {
+        Minimum = 1, Maximum = 10000, Value = 200, Increment = 1, DecimalPlaces = 0,
+        Dock = DockStyle.Fill, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text,
+        Margin = Padding.Empty, AccessibleName = name,
+        AccessibleDescription = "How long this hand condition must stay true continuously in this stage. Indifferent ignores the hold time."
+    };
+
+    private void SetHandSign(bool right)
+    {
+        var input = right ? rightSign : leftSign;
+        if (updating || canvas.SelectedState is not { } selected || input.SelectedItem is not string value) return;
+        if (value == (right ? selected.RightSign : selected.LeftSign)) return;
+        Remember();
+        if (right) selected.RightSign = value; else selected.LeftSign = value;
+        RefreshEditor();
+    }
+
+    private void SetHandHold(bool right)
+    {
+        var input = right ? rightHold : leftHold;
+        if (updating || !input.Enabled || canvas.SelectedState is not { } selected) return;
+        int value = decimal.ToInt32(input.Value);
+        if (value == (right ? selected.RightHoldMilliseconds : selected.LeftHoldMilliseconds)) return;
+        Remember();
+        if (right) selected.RightHoldMilliseconds = value; else selected.LeftHoldMilliseconds = value;
+        RefreshEditor();
+    }
+
+    private void UpdateAddStage() => addStage.Enabled = document.States.Count < GestureStateMachine.MaxStates &&
+        newLeftSign.SelectedIndex >= 0 && newRightSign.SelectedIndex >= 0;
+
+    private Control BuildPalette()
+    {
+        var palette = Studio.Grid([-1], [25, 20, 34, 20, 34, 42, 52, 28, -1]);
+        palette.Controls.Add(Studio.Label("ADD A PAIRED STAGE", Studio.Caption, Studio.Text), 0, 0);
+        palette.Controls.Add(Studio.Label("Left hand", Studio.Small, Studio.AccentHover), 0, 1);
+        palette.Controls.Add(newLeftSign, 0, 2);
+        palette.Controls.Add(Studio.Label("Right hand", Studio.Small, GestureGraphCanvas.RightColor), 0, 3);
+        palette.Controls.Add(newRightSign, 0, 4);
+        palette.Controls.Add(addStage, 0, 5);
+        var hint = Studio.Label("Both choices form one stage.\nAdds after the selected stage.", Studio.Small, Studio.Muted);
+        hint.AutoEllipsis = false;
+        palette.Controls.Add(hint, 0, 6);
+        palette.Controls.Add(count, 0, 7);
+        palette.Controls.Add(states, 0, 8);
+        return palette;
+    }
+
+    private Control BuildWorkspace()
+    {
+        var workspace = Studio.Grid([-1], [42, 42, -1, 8, 124, 44]);
+        var toolbar = Studio.Grid([-1, 212], [-1]);
+        toolbar.Controls.Add(Studio.Actions(undoButton, redoButton, delete), 0, 0);
+        var minus = new StudioButton("−") { Width = 36, AccessibleName = "Zoom out" };
+        var plus = new StudioButton("+") { Width = 36, AccessibleName = "Zoom in" };
+        var fit = new StudioButton("Fit") { Width = 52, AccessibleName = "Fit all stages" };
+        minus.Click += (_, _) => canvas.ZoomBy(1 / 1.2f);
+        plus.Click += (_, _) => canvas.ZoomBy(1.2f);
+        fit.Click += (_, _) => canvas.Fit();
+        zoomLabel.Dock = DockStyle.None; zoomLabel.Size = new Size(50, 34); zoomLabel.TextAlign = ContentAlignment.MiddleCenter;
+        toolbar.Controls.Add(Studio.Actions(minus, zoomLabel, plus, fit), 1, 0);
+        workspace.Controls.Add(toolbar, 0, 0);
+        var lanes = Studio.Grid([-1, -1], [-1]);
+        lanes.BackColor = Studio.Chrome;
+        var leftTitle = Studio.Label("LEFT HAND", Studio.Strong, Studio.AccentHover);
+        var rightTitle = Studio.Label("RIGHT HAND", Studio.Strong, GestureGraphCanvas.RightColor);
+        leftTitle.TextAlign = rightTitle.TextAlign = ContentAlignment.MiddleCenter;
+        lanes.Controls.Add(leftTitle, 0, 0); lanes.Controls.Add(rightTitle, 1, 0);
+        workspace.Controls.Add(lanes, 0, 1);
+        workspace.Controls.Add(canvas, 0, 2);
+        var inspector = Studio.Grid([-1], [24, 20, 34, 30]);
+        inspector.Controls.Add(selection, 0, 0);
+        var labels = Studio.Grid([-1, 12, -1], [-1]);
+        var leftLabels = Studio.Grid([-1, 8, 102], [-1]);
+        leftLabels.Controls.Add(Studio.Label("Left hand", Studio.Small, Studio.AccentHover), 0, 0);
+        leftLabels.Controls.Add(Studio.Label("Left hold (ms)", Studio.Small, Studio.AccentHover), 2, 0);
+        var rightLabels = Studio.Grid([-1, 8, 102], [-1]);
+        rightLabels.Controls.Add(Studio.Label("Right hand", Studio.Small, GestureGraphCanvas.RightColor), 0, 0);
+        rightLabels.Controls.Add(Studio.Label("Right hold (ms)", Studio.Small, GestureGraphCanvas.RightColor), 2, 0);
+        labels.Controls.Add(leftLabels, 0, 0); labels.Controls.Add(rightLabels, 2, 0);
+        inspector.Controls.Add(labels, 0, 1);
+        var inputs = Studio.Grid([-1, 12, -1], [-1]);
+        var leftInputs = Studio.Grid([-1, 8, 102], [-1]);
+        leftInputs.Controls.Add(leftSign, 0, 0); leftInputs.Controls.Add(leftHold, 2, 0);
+        var rightInputs = Studio.Grid([-1, 8, 102], [-1]);
+        rightInputs.Controls.Add(rightSign, 0, 0); rightInputs.Controls.Add(rightHold, 2, 0);
+        inputs.Controls.Add(leftInputs, 0, 0); inputs.Controls.Add(rightInputs, 2, 0);
+        inspector.Controls.Add(inputs, 0, 2);
+        start.Height = connect.Height = 28;
+        finish.Margin = new Padding(4, 4, 18, 0);
+        inspector.Controls.Add(Studio.Actions(start, finish, connect), 0, 3);
+        workspace.Controls.Add(Studio.Card(inspector, new Padding(10, 6, 10, 6)), 0, 4);
+        feedback.AutoEllipsis = false;
+        workspace.Controls.Add(feedback, 0, 5);
+        return workspace;
+    }
+
+    internal void AddStage(string? left, string? right)
+    {
+        if (document.States.Count >= GestureStateMachine.MaxStates) { ShowProblem("This gesture already has 100 stages."); return; }
+        var previous = canvas.SelectedState;
+        float y = previous is null ? (document.States.Count == 0 ? 0 : document.States.Max(s => s.Y) + GestureGraphCanvas.StageSpacing)
+            : previous.Y + GestureGraphCanvas.StageSpacing;
+        while (document.States.Any(s => Math.Abs(s.Y - y) < 80)) y += GestureGraphCanvas.StageSpacing;
+        if (!float.IsFinite(y) || Math.Abs(y) > GestureStateMachine.CoordinateLimit)
+        { ShowProblem("No room below this stage. Move it upward before adding another stage."); return; }
+        try
+        {
+            // An ignored hand can overlap another branch. Check the complete addition on a
+            // copy, so rejection leaves both the graph and its Undo history untouched.
+            var changed = document.Clone();
+            var added = changed.AddState(left, right, 0, y);
+            added.IsFinish = true;
+            if (previous is not null)
+            {
+                bool wasLeaf = !changed.Transitions.Any(t => t.From == previous.Id);
+                changed.Connect(previous.Id, added.Id);
+                if (wasLeaf) changed.States.Single(state => state.Id == previous.Id).IsFinish = false;
+            }
+            Remember();
+            document = changed;
+            canvas.SetGraph(document, added.Id);
+            canvas.SelectState(added.Id, reveal: true);
+            RefreshEditor();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        { ShowProblem(error.Message); }
+    }
+
+    private void ConnectStates(Guid from, Guid to)
+    {
+        try
+        {
+            // Try on a copy first: rejected connections must not consume an Undo step.
+            var changed = document.Clone();
+            if (!changed.Connect(from, to)) { RefreshEditor(); return; }
+            Remember();
+            bool wasLeaf = !document.Transitions.Any(t => t.From == from);
+            document.Connect(from, to);
+            if (wasLeaf) document.States.Single(s => s.Id == from).IsFinish = false;
+            RefreshEditor();
+        }
+        catch (InvalidOperationException error) { ShowProblem(error.Message); }
+    }
+
+    internal void DeleteSelection()
+    {
+        if (canvas.SelectedId is Guid id)
+        {
+            Remember(); document.RemoveState(id); canvas.SetGraph(document); RefreshEditor();
+        }
+        else if (canvas.SelectedTransition is { } edge)
+        {
+            Remember(); document.Disconnect(edge.From, edge.To); canvas.SetGraph(document); RefreshEditor();
+        }
+    }
+
+    private void Remember()
+    {
+        undo.Add(document.Clone()); if (undo.Count > 100) undo.RemoveAt(0);
+        redo.Clear(); loadProblem = null;
+    }
+
+    internal void Undo()
+    {
+        if (undo.Count == 0) return;
+        redo.Add(document.Clone()); document = undo[^1]; undo.RemoveAt(undo.Count - 1);
+        canvas.SetGraph(document, canvas.SelectedId); RefreshEditor();
+    }
+
+    internal void Redo()
+    {
+        if (redo.Count == 0) return;
+        undo.Add(document.Clone()); document = redo[^1]; redo.RemoveAt(redo.Count - 1);
+        canvas.SetGraph(document, canvas.SelectedId); RefreshEditor();
+    }
+
+    private void RefreshEditor()
+    {
+        updating = true;
+        states.BeginUpdate(); states.Items.Clear();
+        for (int i = 0; i < document.States.Count; i++)
+        {
+            var state = document.States[i];
+            states.Items.Add(new StateItem(state.Id, $"Stage {i + 1:00} · Left: {state.LeftSign ?? "Choose condition"}; Right: {state.RightSign ?? "Choose condition"}"));
+        }
+        states.EndUpdate();
+        seconds.Value = (decimal)document.TimeWindowSeconds;
+        waitOnOpening.Checked = document.WaitWhileOpeningPoseHeld;
+        updating = false;
+        count.Text = $"STAGES · {document.States.Count} / 100";
+        UpdateAddStage();
+        undoButton.Enabled = undo.Count > 0; redoButton.Enabled = redo.Count > 0;
+        var issue = document.Validate();
+        issue ??= GestureLibrary.ActionProblem(document, library is null ? GestureDesktopAction.MoveWindow : (GestureDesktopAction)gestureAction.SelectedIndex);
+        var timingIssue = library is null ? null : GestureLibrary.TimingProblem(document);
+        if (definition?.Enabled == true && gestureAction.SelectedIndex != (int)GestureDesktopAction.None) issue ??= timingIssue;
+        if (library is not null && (string.IsNullOrWhiteSpace(gestureName.Text) || gestureName.Text.Any(char.IsControl)))
+            issue = "Give your gesture a name.";
+        if (library is not null && library.ContainsName(gestureName.Text, definition!.Id))
+            issue = "Another gesture already has that name. Choose a different name.";
+        accept.Enabled = issue is null;
+        feedback.ForeColor = issue is null && timingIssue is null ? Studio.AccentHover : Studio.Body;
+        feedback.Text = loadProblem ?? issue ?? timingIssue ?? $"Ready to save · {document.States.Count} paired stages · {document.Transitions.Count} transitions · {document.TimeWindowSeconds:0.#} seconds on the timer";
+        canvas.Invalidate(); UpdateSelection();
+    }
+
+    private void UpdateSelection()
+    {
+        updating = true;
+        var selected = canvas.SelectedState;
+        leftSign.Enabled = rightSign.Enabled = start.Enabled = finish.Enabled = connect.Enabled = selected is not null;
+        start.Visible = finish.Visible = connect.Visible = selected is not null;
+        delete.Enabled = selected is not null || canvas.SelectedTransition is not null;
+        leftSign.SelectedItem = selected?.LeftSign;
+        rightSign.SelectedItem = selected?.RightSign;
+        leftHold.Enabled = selected is not null && GestureHandCondition.IsCondition(selected.LeftSign) && selected.LeftSign != GestureHandCondition.Indifferent;
+        rightHold.Enabled = selected is not null && GestureHandCondition.IsCondition(selected.RightSign) && selected.RightSign != GestureHandCondition.Indifferent;
+        leftHold.Value = selected?.LeftHoldMilliseconds ?? 200;
+        rightHold.Value = selected?.RightHoldMilliseconds ?? 200;
+        delete.Text = canvas.SelectedTransition is null ? "Delete stage" : "Delete link";
+        finish.Checked = selected?.IsFinish == true;
+        start.Enabled = selected is not null && selected.Id != document.StartStateId;
+        selection.Text = canvas.Connecting ? $"Connect stage {document.States.IndexOf(selected!) + 1} → select the next paired stage"
+            : selected is null ? (canvas.SelectedTransition is null ? "Select a paired stage to edit" : "Shared transition selected · Delete link disconnects both hands")
+            : $"Stage {document.States.IndexOf(selected) + 1} · Hold each hand condition continuously" + (selected.Id == document.StartStateId ? " · Start" : "");
+        connect.Text = canvas.Connecting ? "Cancel link" : "Connect";
+        states.SelectedIndex = selected is null ? -1 : states.Items.Cast<StateItem>().ToList().FindIndex(item => item.Id == selected.Id);
+        updating = false;
+    }
+
+    private void ShowProblem(string message)
+    { feedback.ForeColor = Studio.Danger; feedback.Text = message; }
+
+    private void SaveAndClose()
+    {
+        try
+        {
+            var issue = document.Validate();
+            issue ??= GestureLibrary.ActionProblem(document, library is null ? GestureDesktopAction.MoveWindow : (GestureDesktopAction)gestureAction.SelectedIndex);
+            if (issue is not null) { ShowProblem(issue); return; }
+            if (library is not null && definition is not null)
+            {
+                var saved = definition.Clone();
+                saved.Name = gestureName.Text.Trim(); saved.Sequence = document.Clone();
+                saved.Action = (GestureDesktopAction)gestureAction.SelectedIndex;
+                saved.MinimumConfidence = (float)(confidence.Value / 100m);
+                if (saved.Action == GestureDesktopAction.None) saved.Enabled = false;
+                library.Upsert(saved);
+            }
+            else store!.Save(document);
+            DialogResult = DialogResult.OK; Close();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        { ShowProblem("Could not save. " + error.Message); }
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && canvas.Connecting) { canvas.CancelConnection(); return true; }
+        if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }
+        if (keyData == (Keys.Control | Keys.Y)) { Redo(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private sealed record StateItem(Guid Id, string Caption) { public override string ToString() => Caption; }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        SuspendLayout();
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96, 96);
+        ResumeLayout(true);
+        PerformAutoScale();
+        if (Owner is Form owner)
+        {
+            Icon = owner.Icon;
+        }
+        var area = Screen.FromControl(Owner ?? this).WorkingArea;
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width), Math.Min(MinimumSize.Height, area.Height));
+        Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+        var bounds = Owner?.Bounds ?? area;
+        Location = new Point(Math.Clamp(bounds.Left + (bounds.Width - Width) / 2, area.Left, area.Right - Width),
+            Math.Clamp(bounds.Top + (bounds.Height - Height) / 2, area.Top, area.Bottom - Height));
+        UiTrace.Attach(this);
+        base.OnLoad(e);
+        states.ItemHeight = LogicalToDeviceUnits(58);
+        canvas.ResetView();
+    }
+}

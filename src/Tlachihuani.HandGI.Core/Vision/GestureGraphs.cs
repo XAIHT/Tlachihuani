@@ -49,7 +49,7 @@ public static class GestureGraphs
         return g.Relu(Dense(g, a, m.OutW, m.OutB, E, E));
     }
 
-    /// <summary>The canned classifier: embedding [n,128] → probabilities [n,8] (None + 7 gestures).</summary>
+    /// <summary>The thumb classifier: embedding [n,128] → probabilities [n,3] (None, Thumb_Down, Thumb_Up).</summary>
     public static string EmitReady(OnnxGraph g, string embedding, MediaPipeGestureModel m)
     {
         var z = g.Relu(g.Add(g.Mul(embedding, g.Const(m.CannedMul, 1, E)), g.Const(m.CannedAdd, 1, E)));
@@ -81,7 +81,7 @@ public static class GestureGraphs
         return g.ToModel("handgi_gesture_probe");
     }
 
-    /// <summary>Batch embedding of recorded samples (63 object-normalised values per row) → [b,128] and ready-made probabilities [b,8].</summary>
+    /// <summary>Batch embedding of recorded samples (63 object-normalised values per row) → [b,128] and thumb probabilities [b,3].</summary>
     public static byte[] BuildEmbed(MediaPipeGestureModel m, int batch)
     {
         var g = new OnnxGraph("ge_");

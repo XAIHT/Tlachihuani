@@ -90,7 +90,10 @@ public sealed class GestureDecider
         int best = 0;
         for (int i = 0; i < k; i++)
         {
-            _smoothed[i] = alpha * probs[i] + (1 - alpha) * _smoothed[i];
+            var gesture = _profile.Classes[i];
+            _smoothed[i] = gesture.IsReadyMade && gesture.Ready is null
+                ? 0f
+                : alpha * probs[i] + (1 - alpha) * _smoothed[i];
             if (_smoothed[i] > _smoothed[best]) best = i;
         }
 

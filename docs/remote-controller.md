@@ -64,7 +64,7 @@ The MSI source installs Remote-Controller as an independent own-process service,
 under `NT SERVICE\Tlachihuani.RemoteController`, **Manual and stopped**. Installing
 the package or opening XT does not start it.
 
-Open **XT → Show panel → Services → Remote-Controller…**. The Runtime tab shows
+Open **XT → Remote-Controller…** from the tray menu. The Runtime tab shows
 Windows service state separately from application readiness, and supplies Start,
 Stop, Restart and Open RC client. `Tlachihuani.Tray.exe --remote-controller` opens
 the same panel directly. Closing this panel leaves services alone. **Exit Tray…** offers
@@ -301,7 +301,4 @@ session/account checks. Tokens, response bodies and file bytes are not cached in
 the service worker. Formatted responses exceeding the native receipt budget load
 through a bounded 8 MiB content endpoint, with at most three client loads at once.
 
-Build both main editions and then Tlachihuani to deliver these matching changes.
-The canonical Tlamatini-RC/public assets and the packaged wwwroot assets must stay
-identical. This is development work; installed acceptance is a separate gate.
-See [the rendering and file verification record](verification/2026-11-14-rc-rich-responses.md).
+For maintainers, the canonical Tlamatini-RC/public assets and packaged wwwroot assets must match. The [14 November rendering and file checks](verification/2026-11-14-rc-rich-responses.md) identify the builds and test inputs used.

@@ -6,6 +6,8 @@ using Microsoft.ML.OnnxRuntime;
 
 namespace HandGI.Core.Vision;
 
+internal delegate void HandCandidateProbe(string decision, long trackId, RotatedRect crop, HandObservation? hand, float palmScore);
+
 public sealed class HandTrackerOptions
 {
     public int DxgiIndex { get; init; }
@@ -19,6 +21,7 @@ public sealed class HandTrackerOptions
 public sealed class HandObservation
 {
     public bool HasHand;
+    public long TrackId;
     public bool Detected;
     public float Presence;
     public float Handedness;
@@ -32,7 +35,7 @@ public sealed class HandObservation
     public readonly float[] GestureInput = new float[HandGraphs.GestureInputCount];
     /// <summary>Google's 128 numbers describing the hand shape.</summary>
     public readonly float[] Embedding = new float[HandGraphs.EmbeddingSize];
-    /// <summary>Google's ready-made classifier: None + 7 gestures.</summary>
+    /// <summary>None and the five signs available to gesture sequences.</summary>
     public readonly float[] Ready = new float[HandGraphs.ReadyCount];
     /// <summary>Your own gestures' head: index 0 = not one of yours, then your gestures in order.</summary>
     public readonly float[] Own = new float[HandGraphs.MaxClasses];
@@ -40,6 +43,7 @@ public sealed class HandObservation
     public void Clear()
     {
         HasHand = false;
+        TrackId = 0;
         Detected = false;
         Presence = 0;
         Handedness = 0;
@@ -54,13 +58,31 @@ public sealed class HandObservation
         Array.Clear(Ready);
         Array.Clear(Own);
     }
+
+    public void CopyTo(HandObservation destination)
+    {
+        destination.HasHand = HasHand;
+        destination.TrackId = TrackId;
+        destination.Detected = Detected;
+        destination.Presence = Presence;
+        destination.Handedness = Handedness;
+        destination.PalmScore = PalmScore;
+        destination.Roi = Roi;
+        destination.PalmMs = PalmMs;
+        destination.HandMs = HandMs;
+        destination.GpuRuns = GpuRuns;
+        Landmarks.CopyTo(destination.Landmarks, 0);
+        GestureInput.CopyTo(destination.GestureInput, 0);
+        Embedding.CopyTo(destination.Embedding, 0);
+        Ready.CopyTo(destination.Ready, 0);
+        Own.CopyTo(destination.Own, 0);
+    }
 }
 
 /// <summary>
-/// MediaPipe-style hand tracking on the GPU: the palm detector runs only when no hand is being
-/// tracked; otherwise the next crop comes from this frame's landmarks, so steady state is a single
-/// GPU dispatch per frame (crop + landmarks + features + gesture classifier).
-/// If tracking is lost, detection re-runs on the same frame, so a lost hand costs no extra frame.
+/// Two independent landmark crops from the same camera frame, sharing GPU weights but never output
+/// buffers. Palm detection reacquires missing hands while each tracked crop is checked every frame.
+/// Anatomical identity and duplicate rejection run before either hand reaches the sequence matcher.
 /// </summary>
 public sealed class HandTracker : IDisposable
 {
@@ -98,8 +120,15 @@ public sealed class HandTracker : IDisposable
     private OrtIoBinding? _palmBinding;
     private OrtIoBinding? _handBinding;
     private FrameLayout? _layout;
-    private bool _tracking;
-    private RotatedRect _roi;
+    private readonly TwoHandIdentityTracker _identities = new();
+    private readonly HandObservation _previousLeft = new();
+    private readonly HandObservation _previousRight = new();
+    private readonly HandObservation _compatibilityLeft = new();
+    private readonly HandObservation _compatibilityRight = new();
+    private readonly HandObservation _refinedCrop = new();
+    private readonly HandObservation[] _candidates = Enumerable.Range(0, 6).Select(_ => new HandObservation()).ToArray();
+    private readonly int[] _palmIndices = new int[6];
+    private long _primaryTrackId;
 
     private ClassifierWeights? _pendingWeights;
     private int _pendingClassCount;
@@ -115,7 +144,7 @@ public sealed class HandTracker : IDisposable
     }
 
     public FrameLayout? Layout => _layout;
-    public bool IsTracking => _tracking;
+    public bool IsTracking => _previousLeft.HasHand || _previousRight.HasHand;
     public double LastBuildMs { get; private set; }
 
     /// <summary>Builds (or rebuilds) the GPU sessions for a frame layout. Takes ~0.5–2 s the first time.</summary>
@@ -156,7 +185,7 @@ public sealed class HandTracker : IDisposable
         _handBinding.BindOutput(HandGraphs.OutProbs, _probs.V);
 
         _layout = layout;
-        _tracking = false;
+        ResetTracking();
         lock (_pendingGate) _hasPending = true; // bind the classifier weights to the new session on the next frame
         LastBuildMs = QpcClock.MsSince(t0);
         _log.Info($"GPU graphs ready for {layout} in {LastBuildMs:0} ms (palm + hand, DirectML adapter {_options.DxgiIndex}).");
@@ -173,50 +202,157 @@ public sealed class HandTracker : IDisposable
         }
     }
 
-    public void ResetTracking() => _tracking = false;
+    public void ResetTracking()
+    {
+        _identities.Reset();
+        _previousLeft.Clear();
+        _previousRight.Clear();
+        _primaryTrackId = 0;
+    }
 
-    /// <summary>Runs one frame. <paramref name="frame"/> must view the raw camera bytes for the prepared layout.</summary>
-    public void Process(OrtValue frame, HandObservation observation)
+    /// <summary>A detected hand could not be assigned confidently to an anatomical lane.</summary>
+    public bool HasUnassignedHand { get; private set; }
+
+    // Offline replay attaches this observer. Production never creates candidate records.
+    internal HandCandidateProbe? CandidateProbe { get; set; }
+
+    /// <summary>Compatibility entry point; static gestures and custom learning use one stable primary hand.</summary>
+    public void Process(OrtValue frame, HandObservation observation) =>
+        Process(frame, observation, _compatibilityLeft, _compatibilityRight);
+
+    /// <summary>Runs both hands on exactly the same raw frame. Output arrays never alias GPU buffers.</summary>
+    public void Process(OrtValue frame, HandObservation primary, HandObservation left, HandObservation right)
     {
         if (_layout is null || _palm is null || _hand is null) throw new InvalidOperationException("Call Prepare first.");
-        observation.Clear();
+        primary.Clear();
+        left.Clear();
+        right.Clear();
+        HasUnassignedHand = false;
+        foreach (var candidate in _candidates) candidate.Clear();
         ApplyPendingClassifier();
+        int count = 0, runs = 0;
+        double palmMs = 0, handMs = 0;
+        bool detected = false;
+        float palmScore = 0;
 
-        if (!_tracking && !Detect(frame, observation)) return;
-
-        RunHand(frame, observation);
-        if (!AcceptPresence(observation.Presence, _options.PresenceThreshold))
+        foreach (var previous in new[] { _previousLeft, _previousRight })
         {
-            if (!_tracking) return; // a fresh detection that did not hold up
-            _tracking = false;      // lost: re-detect on this same frame
-            if (!Detect(frame, observation)) return;
-            RunHand(frame, observation);
-            if (!AcceptPresence(observation.Presence, _options.PresenceThreshold)) return;
+            if (!previous.HasHand) continue;
+            var roi = HandGeometry.FromLandmarks(previous.Landmarks);
+            if (!HandGeometry.IsUsable(roi, _layout.Width, _layout.Height))
+            {
+                CandidateProbe?.Invoke("unusable-prior-roi", previous.TrackId, roi, previous, previous.PalmScore);
+                _identities.Lost(previous.TrackId);
+                continue;
+            }
+            var candidate = _candidates[count];
+            bool valid = RunHand(frame, roi, candidate, previous);
+            CandidateProbe?.Invoke(valid ? "tracked-crop-valid" : "tracked-crop-rejected", previous.TrackId, roi, candidate, previous.PalmScore);
+            handMs += candidate.HandMs;
+            runs += candidate.GpuRuns;
+            if (valid)
+            {
+                candidate.TrackId = previous.TrackId;
+                candidate.PalmScore = previous.PalmScore;
+                count++;
+            }
+            else
+            {
+                FlagUncertainPresence(candidate.Presence);
+                _identities.Lost(previous.TrackId);
+            }
         }
 
-        if (!Finite(_landmarks.B) || !Finite(_gestureInput.B) || !Finite(_embedding.B)
-            || !Finite(_ready.B) || !Finite(_probs.B) || !float.IsFinite(observation.Handedness))
+        // Reacquire a missing hand immediately. Detection continues while there is only one
+        // hand, so a newly raised second hand never waits for the first track to be lost.
+        if (count < 2)
         {
-            _tracking = false;
-            return;
+            // Reset the detector's affine after a previous frame used the context retry.
+            SetPalmContext(1f);
+            long t0 = QpcClock.Now100ns();
+            _palmBinding!.BindInput(HandGraphs.Frame, frame);
+            _palm.RunWithBinding(_run, _palmBinding);
+            palmMs = QpcClock.MsSince(t0);
+            runs++;
+            detected = true;
+            palmScore = float.IsFinite(_palmOut.B[0]) ? _palmOut.B[0] : 0;
+            int palms = TwoHandIdentityTracker.SelectPalms(_palmOut.B, _palmIndices,
+                _options.PalmThreshold, _layout.Width, _layout.Height);
+            if (palms == 0)
+            {
+                // Very large/edge-adjacent palms can fill the detector's receptive field.
+                // A second, wider field of view provides context without changing thresholds,
+                // input handedness, or the raw-frame coordinates delivered to the hand model.
+                SetPalmContext(1.35f);
+                t0 = QpcClock.Now100ns();
+                _palmBinding.BindInput(HandGraphs.Frame, frame);
+                _palm.RunWithBinding(_run, _palmBinding);
+                palmMs += QpcClock.MsSince(t0);
+                runs++;
+                palmScore = float.IsFinite(_palmOut.B[0]) ? _palmOut.B[0] : 0;
+                palms = TwoHandIdentityTracker.SelectPalms(_palmOut.B, _palmIndices,
+                    _options.PalmThreshold, _layout.Width, _layout.Height);
+            }
+            for (int i = 0; i < palms && count < 2; i++)
+            {
+                var palm = _palmOut.B.AsSpan(_palmIndices[i] * HandGraphs.CandidateStride, HandGraphs.CandidateStride);
+                bool covered = false;
+                for (int j = 0; j < count; j++)
+                {
+                    var known = _candidates[j];
+                    float dx = palm[5] - known.Landmarks[0], dy = palm[6] - known.Landmarks[1];
+                    float distance = Math.Max(12, Math.Max(known.Roi.Width, known.Roi.Height) * .20f);
+                    if (dx * dx + dy * dy < distance * distance) { covered = true; break; }
+                }
+                if (covered)
+                {
+                    CandidateProbe?.Invoke("palm-covered", 0, HandGeometry.FromPalm(palm), null, palm[0]);
+                    continue;
+                }
+                var candidate = _candidates[count];
+                var palmRoi = HandGeometry.FromPalm(palm);
+                bool valid = RunHand(frame, palmRoi, candidate);
+                CandidateProbe?.Invoke(valid ? "palm-crop-valid" : "palm-crop-rejected", 0, palmRoi, candidate, palm[0]);
+                handMs += candidate.HandMs;
+                runs += candidate.GpuRuns;
+                if (!valid) { FlagUncertainPresence(candidate.Presence); continue; }
+                bool duplicate = false;
+                for (int j = 0; j < count; j++)
+                    if (TwoHandIdentityTracker.SamePhysicalHand(candidate, _candidates[j])) { duplicate = true; break; }
+                if (duplicate)
+                {
+                    CandidateProbe?.Invoke("duplicate-palm-crop", 0, palmRoi, candidate, palm[0]);
+                    candidate.Clear();
+                    continue;
+                }
+                candidate.Detected = true;
+                candidate.PalmScore = palm[0];
+                count++;
+            }
         }
-        observation.HasHand = true;
-        Array.Copy(_landmarks.B, observation.Landmarks, observation.Landmarks.Length);
-        Array.Copy(_gestureInput.B, observation.GestureInput, observation.GestureInput.Length);
-        Array.Copy(_embedding.B, observation.Embedding, observation.Embedding.Length);
-        Array.Copy(_ready.B, observation.Ready, observation.Ready.Length);
-        Array.Copy(_probs.B, observation.Own, observation.Own.Length);
 
-        var next = HandGeometry.FromLandmarks(observation.Landmarks);
-        if (HandGeometry.IsUsable(next, _layout.Width, _layout.Height))
-        {
-            _roi = next;
-            _tracking = true;
-        }
-        else
-        {
-            _tracking = false;
-        }
+        _identities.Update(_candidates, count, _layout.Width, _layout.Height, left, right, CandidateProbe);
+        HasUnassignedHand |= count > (left.HasHand ? 1 : 0) + (right.HasHand ? 1 : 0);
+        left.CopyTo(_previousLeft);
+        right.CopyTo(_previousRight);
+        HandObservation? selected = left.HasHand && left.TrackId == _primaryTrackId ? left
+            : right.HasHand && right.TrackId == _primaryTrackId ? right
+            : right.HasHand ? right : left.HasHand ? left : count == 1 ? _candidates[0] : null;
+        if (selected is not null) selected.CopyTo(primary);
+        _primaryTrackId = primary.TrackId;
+        primary.PalmMs = palmMs;
+        primary.HandMs = handMs;
+        primary.GpuRuns = runs;
+        primary.Detected = detected;
+        if (detected) primary.PalmScore = palmScore;
+    }
+
+    private void FlagUncertainPresence(float presence)
+    {
+        // A failed crop with a positive/invalid presence result is not a confirmed
+        // absence. Low, finite presence is the normal no-hand case.
+        HasUnassignedHand |= !float.IsFinite(presence) || presence is < 0 or > 1 ||
+            AcceptPresence(presence, _options.PresenceThreshold);
     }
 
     internal static bool AcceptPresence(float presence, float threshold) =>
@@ -229,27 +365,74 @@ public sealed class HandTracker : IDisposable
         return true;
     }
 
-    private bool Detect(OrtValue frame, HandObservation observation)
+    private void SetPalmContext(float factor)
     {
-        long t0 = QpcClock.Now100ns();
-        _palmBinding!.BindInput(HandGraphs.Frame, frame);
-        _palm!.RunWithBinding(_run, _palmBinding);
-        observation.PalmMs += QpcClock.MsSince(t0);
-        observation.GpuRuns++;
-        observation.Detected = true;
-
-        var c = _palmOut.B; // candidates sorted by score (TopK)
-        observation.PalmScore = c[0];
-        if (!(c[0] >= _options.PalmThreshold)) return false;
-        var rect = HandGeometry.FromPalm(c.AsSpan(0, HandGraphs.CandidateStride));
-        if (!HandGeometry.IsUsable(rect, _layout!.Width, _layout.Height)) return false;
-        _roi = rect;
-        return true;
+        var layout = _layout!;
+        float scale = Math.Max(layout.Width, layout.Height) / (float)HandGraphs.PalmSize * factor;
+        float half = HandGraphs.PalmSize * .5f;
+        float[] affine = [scale, 0, layout.Width * .5f - scale * half,
+            0, scale, layout.Height * .5f - scale * half];
+        affine.CopyTo(_palmAffine.B, 0);
+        _palmBinding!.BindInput(HandGraphs.PalmAffine, _palmAffine.V);
     }
 
-    private void RunHand(OrtValue frame, HandObservation observation)
+    private bool RunHand(OrtValue frame, RotatedRect roi, HandObservation observation, HandObservation? previous = null)
     {
-        var (affine, scale) = HandGeometry.CropAffine(_roi, HandGraphs.HandSize);
+        bool valid = RunHandCrop(frame, roi, observation);
+        float best = observation.Ready.Max();
+        if (!valid) return false;
+        double elapsed = observation.HandMs;
+        int runs = observation.GpuRuns;
+        int originalSide = TwoHandIdentityTracker.AnatomicalSide(observation.Handedness);
+        int trackedSide = originalSide < 0 && previous is not null &&
+            TwoHandIdentityTracker.SamePhysicalHand(previous, observation)
+            ? TwoHandIdentityTracker.AnatomicalSide(previous.Handedness) : -1;
+        if (best >= .75f && trackedSide < 0) return true;
+        float sideSupport = observation.Handedness;
+        bool contradictsTrack = false;
+        int originalSign = Array.IndexOf(observation.Ready, best);
+        foreach (float factor in new[] { .85f, 1.15f })
+        {
+            var adjusted = roi with { Width = roi.Width * factor, Height = roi.Height * factor };
+            bool refined = RunHandCrop(frame, adjusted, _refinedCrop);
+            elapsed += _refinedCrop.HandMs;
+            runs += _refinedCrop.GpuRuns;
+            float confidence = _refinedCrop.Ready.Max();
+            int refinedSide = TwoHandIdentityTracker.AnatomicalSide(_refinedCrop.Handedness);
+            // Multi-crop agreement refines a borderline score using real model evidence. The
+            // original landmarks always own tracking: feeding an enlarged crop's landmarks
+            // back into the next ROI can cause runaway crop growth on edge-adjacent hands.
+            bool sameHand = refined && refinedSide >= 0 && TwoHandIdentityTracker.SamePhysicalHand(observation, _refinedCrop);
+            if (sameHand && trackedSide >= 0)
+            {
+                if (refinedSide != trackedSide) contradictsTrack = true;
+                else if (Math.Abs(_refinedCrop.Handedness - .5f) > Math.Abs(sideSupport - .5f))
+                    sideSupport = _refinedCrop.Handedness;
+            }
+            if (sameHand && Array.IndexOf(_refinedCrop.Ready, confidence) == originalSign &&
+                (originalSide < 0 || originalSide == refinedSide) && confidence > best)
+            {
+                _refinedCrop.Ready.CopyTo(observation.Ready, 0);
+                best = confidence;
+            }
+        }
+        // A large palm can give an ambiguous side on one crop of a clear tracked hand.
+        // Use a confident current-frame view of the same hand, retaining the original
+        // pose, landmarks and geometry. An opposite-side observation vetoes the rescue.
+        if (trackedSide >= 0 && !contradictsTrack && TwoHandIdentityTracker.AnatomicalSide(sideSupport) == trackedSide)
+        {
+            observation.Handedness = sideSupport;
+            CandidateProbe?.Invoke("tracked-side-corroborated", previous!.TrackId, roi, observation, previous.PalmScore);
+        }
+        observation.HandMs = elapsed;
+        observation.GpuRuns = runs;
+        return valid;
+    }
+
+    private bool RunHandCrop(OrtValue frame, RotatedRect roi, HandObservation observation)
+    {
+        observation.Clear();
+        var (affine, scale) = HandGeometry.CropAffine(roi, HandGraphs.HandSize);
         affine.CopyTo(_roiAffine.B, 0);
         _roiScale.B[0] = scale;
         long t0 = QpcClock.Now100ns();
@@ -257,11 +440,31 @@ public sealed class HandTracker : IDisposable
         _handBinding.BindInput(HandGraphs.RoiScale, _roiScale.V);
         _handBinding.BindInput(HandGraphs.Frame, frame);
         _hand!.RunWithBinding(_run, _handBinding);
-        observation.HandMs += QpcClock.MsSince(t0);
-        observation.GpuRuns++;
+        observation.HandMs = QpcClock.MsSince(t0);
+        observation.GpuRuns = 1;
         observation.Presence = _presence.B[0];
         observation.Handedness = _handedness.B[0];
-        observation.Roi = _roi;
+        observation.Roi = roi;
+        if (!AcceptPresence(observation.Presence, _options.PresenceThreshold) ||
+            !Finite(_landmarks.B) || !Finite(_gestureInput.B) || !Finite(_embedding.B) ||
+            !Finite(_ready.B) || !Finite(_probs.B) || !float.IsFinite(observation.Handedness) ||
+            observation.Handedness < 0 || observation.Handedness > 1)
+        {
+            CandidateProbe?.Invoke(!AcceptPresence(observation.Presence, _options.PresenceThreshold) ? "reject-presence" : "reject-nonfinite-model-output-or-handedness", 0, roi, observation, 0);
+            return false;
+        }
+        _landmarks.B.CopyTo(observation.Landmarks, 0);
+        _gestureInput.B.CopyTo(observation.GestureInput, 0);
+        _embedding.B.CopyTo(observation.Embedding, 0);
+        _ready.B.CopyTo(observation.Ready, 0);
+        _probs.B.CopyTo(observation.Own, 0);
+        if (!HandGeometry.IsUsable(HandGeometry.FromLandmarks(observation.Landmarks), _layout!.Width, _layout.Height))
+        {
+            CandidateProbe?.Invoke("reject-implied-landmark-roi", 0, roi, observation, 0);
+            return false;
+        }
+        observation.HasHand = true;
+        return true;
     }
 
     private void ApplyPendingClassifier()

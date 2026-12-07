@@ -15,6 +15,7 @@ internal sealed class StatusForm : StudioForm
     private readonly StudioButton start, stop, restart;
     internal event Action<string>? Requested;
     internal event Action? ExitRequested;
+    internal event Action? MaintenanceExitRequested;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool AllowExit { get; set; }
 
@@ -57,6 +58,37 @@ internal sealed class StatusForm : StudioForm
         Commands.Controls.AddRange([close, Command("Refresh", () => Requested?.Invoke("status")), Command("Exit tray", () => ExitRequested?.Invoke())]);
         CancelButton = close;
         FormClosing += (_, e) => { if (!AllowExit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        // A direct WM_CLOSE (without SC_CLOSE first) is labelled TaskManagerClosing
+        // by WinForms. Keep the resident overview's HWND alive in either case, even
+        // when it has never been shown. Explicit exit sets AllowExit before Close().
+        if (message.Msg == 0x0010 && !AllowExit)
+        {
+            Hide();
+            message.Result = IntPtr.Zero;
+            return;
+        }
+        // Restart Manager asks first; the query itself and a cancelled shutdown must not
+        // change resident activity. Only the confirmed ENDSESSION_CLOSEAPP closes XT.
+        // Ordinary WM_CLOSE continues to hide the overview, as before.
+        if ((message.LParam.ToInt64() & 0x1) != 0)
+        {
+            if (message.Msg == 0x0011) // WM_QUERYENDSESSION
+            {
+                message.Result = new IntPtr(1);
+                return;
+            }
+            if (message.Msg == 0x0016) // WM_ENDSESSION
+            {
+                message.Result = IntPtr.Zero;
+                if (message.WParam != IntPtr.Zero) MaintenanceExitRequested?.Invoke();
+                return;
+            }
+        }
+        base.WndProc(ref message);
     }
 
     internal void Render(ControlReply result, JobsState? jobs, bool busy)

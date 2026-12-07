@@ -21,9 +21,9 @@ The wording-only website candidate was built but not promoted. Read the
 installation or release-acceptance claims. This pass changes documentation only;
 existing version identifiers and installed services remain unchanged.
 
-## Current boundary, verified in source
+## Development cloud and connector
 
-CloudConfiguration.Validate in src/Tlachihuani.RC.Cloud/CloudConfiguration.cs accepts only development-loopback and an HTTPS loopback IP. Program.cs accepts only --development. The public xaiht.org origin is currently rejected by implementation. Hosted full workspace and voice are also unavailable in this profile. Record these as unavailable/blocked, never passed. Do not remove the origin guards or expose the lab through an unrestricted proxy to make a deployment test pass.
+CloudConfiguration.Validate in src/Tlachihuani.RC.Cloud/CloudConfiguration.cs accepts only development-loopback and an HTTPS loopback IP. Program.cs accepts only --development. This development host rejects the public xaiht.org origin. The separately deployed [XT website link](xaiht-link.md) handles public prompts through outgoing HTTPS. Hosted full workspace and voice are also unavailable in this profile. Record these as unavailable/blocked, never passed. Do not remove the origin guards or expose the lab through an unrestricted proxy to make a deployment test pass.
 
 The remaining public profile, browser-to-PC security protocol/client trust, consumer account/PC provisioning, production identity/secrets/operations and real external-device acceptance are described in [the hosted contract](../src/Tlachihuani.RC.Cloud/README.md) and [development guide](hosted-development.md). Testing the existing lab is useful predeployment evidence; these remaining implementation gates still need to be closed before a public launch.
 

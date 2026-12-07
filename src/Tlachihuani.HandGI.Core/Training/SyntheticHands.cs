@@ -6,9 +6,9 @@ namespace HandGI.Core.Training;
 
 /// <summary>
 /// Hand shapes drawn from a small 3-D hand model (a palm, four three-joint fingers and a thumb).
-/// Google's model recognises these drawings as the real gestures (open palm, fist, pointing up,
-/// victory, I love you, thumb up), so they serve as counter-examples when HandGI learns your own
-/// gestures: "this is NOT one of yours". That is how HandGI learns your gestures without ever asking
+/// These reference hand shapes serve as counter-examples when HandGI learns your own gestures:
+/// "this is NOT one of yours". Shapes unsupported by the built-in thumb classifier are retained
+/// only as negative training/test data. That is how HandGI learns without ever asking
 /// you to record an empty or resting hand. They also drive the self-test and the manual's figures.
 /// </summary>
 public static class SyntheticHands
@@ -52,7 +52,7 @@ public static class SyntheticHands
     public static readonly Pose ThreeFingers = new("Three fingers", new[] { S, S, S, C }, 18, ThumbTucked, new[] { 0.18f, 0f, -0.14f, -0.18f }, 0, 0);
     public static readonly Pose Relaxed = new("Relaxed hand", new[] { H, H, H, H }, 35, new float[] { 10, 20, 15 }, Narrow, 0, 0);
 
-    /// <summary>The seven ready-made gestures as drawings, keyed by Google's label.</summary>
+    /// <summary>Upstream reference shapes used as negative examples; this is not the supported-gesture catalog.</summary>
     public static readonly IReadOnlyDictionary<string, Pose> ReadyMade = new Dictionary<string, Pose>
     {
         ["Open_Palm"] = OpenPalm,

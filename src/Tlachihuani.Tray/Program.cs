@@ -6,6 +6,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        args = PrepareStartup(args);
         Tlachihuani.Windows.LogPaths.UseUserLog(args.FirstOrDefault() switch
         {
             "--rc-stop-console" => "xt-rc-stop", "--remote-controller" => "xt-rc-panel", "--flow-pills" => "xt-flow-pills", _ => "xt"
@@ -55,5 +56,25 @@ internal static class Program
         // A service Windows restarted after Stop Services is stopped again even when XT closes now.
         Tlachihuani.Windows.ForcedStop.FinishGuards(Tlachihuani.Windows.ForcedStop.GuardWindow);
         singleton.ReleaseMutex();
+    }
+
+    // A shortcut or installer can leave the installed directory as our working directory.
+    // Release that directory handle before any resident mode starts. Preserve relative flow
+    // file arguments against the caller's directory before changing their resolution base.
+    internal static string[] PrepareStartup(string[] args)
+    {
+        string original = Environment.CurrentDirectory;
+        Directory.SetCurrentDirectory(Environment.SystemDirectory);
+        if (args.Length == 0 || args[0] != "--flow-pills") return args;
+        var normalized = (string[])args.Clone();
+        for (int index = 1; index < normalized.Length; index++)
+        {
+            try { normalized[index] = Path.GetFullPath(normalized[index], original); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // FlowPillsHost retains its existing validation and diagnostic for bad paths.
+            }
+        }
+        return normalized;
     }
 }

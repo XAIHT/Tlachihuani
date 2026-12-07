@@ -3,9 +3,11 @@
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
+using HandGI.App;
 using HandGI.Core.Audio;
 using HandGI.Core.Capture;
 using HandGI.Core.Engine;
+using HandGI.Core.Gestures;
 using HandGI.Core.Util;
 using HandGI.Core.Vision;
 
@@ -17,8 +19,13 @@ internal static class GestureEngineChecks
     {
         CheckFrameOwnership();
         CheckInvalidInference();
+        CheckSequenceClassifierConfidence();
+        OpenPalmEvidenceChecks.Run();
+        await CheckSequenceSignReservations();
+        await CheckLowConfidenceSequenceReservations();
         CheckAudioShutdown();
         await CheckCanceledStartup();
+        await CheckArmingDuringCaptureChanges();
         await CheckHungWorkerOwnership();
         await CheckModelDownloads();
         Console.WriteLine("PASS Gesture engine: frame validation, inference clearing, audio shutdown, lifecycle cancellation/ownership and verified bounded downloads.");
@@ -66,6 +73,210 @@ internal static class GestureEngineChecks
         Require(!observation.HasHand && new[] { observation.Landmarks, observation.GestureInput, observation.Ready, observation.Own, observation.Embedding }
             .All(a => a.All(v => v == 0)), "No-hand reports must not contain the last hand's coordinates or classifier scores.");
         Console.WriteLine("PASS Non-finite inference is rejected and no-hand reports clear previous observations.");
+        var report = new FrameReport { HandPresenceUncertain = true };
+        var copied = new FrameReport(); report.CopyTo(copied);
+        Require(copied.HandPresenceUncertain, "Copying a camera report lost uncertain hand presence.");
+        report.HandPresenceUncertain = false; report.CopyTo(copied);
+        Require(!copied.HandPresenceUncertain, "A later certain frame retained an old uncertainty flag.");
+    }
+
+    private static void CheckSequenceClassifierConfidence()
+    {
+        float[] quarter = [.20f, .19f, .25f, .14f, .12f, .10f];
+        Require(HandFrame.SequenceSign(quarter, out float score) == "Thumb up" && score == .25f,
+            "A unique 25% classifier winner was discarded before the saved gesture threshold could see it.");
+        Require(Completes(quarter, .25f), "Classifier output through HandFrame.Set did not complete a 25% gesture.");
+        Require(!Completes(quarter), "A 25% classifier winner bypassed the unchanged 55% default.");
+        float[] below = [.20f, .191f, .249f, .14f, .12f, .10f];
+        Require(HandFrame.SequenceSign(below, out score) == "Thumb up" && score == .249f && !Completes(below, .25f),
+            "The classifier score was rounded up or a below-threshold sign completed a gesture.");
+        Require(Completes([.20f, .10f, .55f, .05f, .05f, .05f]), "The default 55% threshold rejected its boundary.");
+        Require(Completes([.002f, .002f, .99f, .002f, .002f, .002f], .99f), "The 99% threshold rejected its boundary.");
+        Require(!Completes([.003f, .002f, .989f, .002f, .002f, .002f], .99f), "The saved 99% threshold was ignored.");
+
+        string[] labels = ["Thumb down", "Thumb up", "Closed fist", "Open hand", "Peace and love"];
+        for (int index = 1; index <= labels.Length; index++)
+        {
+            float[] values = [.15f, .15f, .15f, .15f, .15f, .15f];
+            values[index] = .25f;
+            Require(HandFrame.SequenceSign(values, out score) == labels[index - 1] && score == .25f,
+                "The classifier winner changed its sign label or confidence.");
+        }
+
+        List<float[]?> invalid =
+        [
+            null, [], new float[HandGraphs.ReadyCount - 1], new float[HandGraphs.ReadyCount + 1],
+            new float[HandGraphs.ReadyCount],
+            [.10f, .30f, .30f, .10f, .10f, .10f], // Tied named signs.
+            [0f, .60f, .60f, 0f, 0f, 0f],
+            [.30f, .10f, .30f, .10f, .10f, .10f], // None tied with a named sign.
+            [.40f, .10f, .20f, .10f, .10f, .10f]  // None is the unique winner.
+        ];
+        foreach (float bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -.01f, 1.01f })
+        {
+            foreach (int index in new[] { 2, 5 })
+            {
+                float[] values = [.01f, .01f, .95f, .01f, .01f, .01f];
+                values[index] = bad;
+                invalid.Add(values); // Validate nonwinning scores as well as the apparent winner.
+            }
+        }
+        foreach (float[]? values in invalid)
+        {
+            Require(HandFrame.SequenceSign(values, out score) is null && score == 0,
+                "Malformed, tied or None classifier output became a sequence sign.");
+            Require(HandFrame.RecognizedSign(values, out score) is null && score == 0,
+                "Malformed, tied or None classifier output entered the confidence-filtered classifier view.");
+            if (values?.Length == HandGraphs.ReadyCount)
+                Require(!Completes(values, .25f), "Invalid classifier output completed a low-confidence gesture.");
+        }
+
+        Require(HandFrame.RecognizedSign(quarter, out score) is null && score == 0,
+            "The lower sequence threshold changed the separate confidence-filtered classifier view.");
+        Require(HandFrame.RecognizedSign([.20f, .10f, .54f, .06f, .05f, .05f], out score) is null && score == 0,
+            "The confidence-filtered classifier view no longer requires 55% confidence.");
+        Require(HandFrame.RecognizedSign([.20f, .10f, .55f, .05f, .05f, .05f], out score) == "Thumb up" && score == .55f,
+            "The confidence-filtered classifier view rejected its existing 55% boundary.");
+        Require(HandFrame.RecognizedSign([.10f, .55f, .60f, .05f, .05f, .05f], out score) is null && score == 0,
+            "The confidence-filtered classifier view lost its existing 10-point margin.");
+        Console.WriteLine("PASS Classifier → HandFrame.Set → gesture runtime honors 25% through 99% configuration, keeps the 55% sequence default, and rejects invalid, tied and None scores (camera OFF).");
+
+        static bool Completes(float[] values, float? minimumConfidence = null)
+        {
+            var sequence = new GestureStateMachine();
+            sequence.AddState("Thumb up", GestureHandCondition.Indifferent, 0, 0);
+            var definition = new GestureDefinition
+            {
+                Name = "Classifier confidence check", Enabled = true,
+                Action = GestureDesktopAction.CloseWindow, Sequence = sequence
+            };
+            if (minimumConfidence.HasValue) definition.MinimumConfidence = minimumConfidence.Value;
+            var runtime = new GestureRuntime(); runtime.Configure([definition]);
+            var observation = new HandObservation { HasHand = true, TrackId = 7, Presence = .95f, Handedness = .95f };
+            var hand = new HandFrame();
+            observation.Ready[2] = .95f;
+            hand.Set(observation, 640, 480);
+            Require(hand.SignName == "Thumb up", "A valid initial classifier frame was not identified.");
+            values.CopyTo(observation.Ready, 0);
+            hand.Set(observation, 640, 480); // Reuse a frame to detect stale valid signs after invalid inference.
+            Require(hand.SignName == HandFrame.SequenceSign(values, out float expectedScore) && hand.Confidence == expectedScore,
+                "HandFrame.Set retained a previous sign or applied an extra confidence cutoff.");
+            var sample = new GestureHandSample(hand.HasHand, hand.TrackId, hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY);
+            var absent = new GestureHandSample(false, 0, null, 0, 0, 0);
+            Require(runtime.Process(new GestureFrame(1, 1000, sample, absent)).Completion is null,
+                "A classifier frame bypassed the gesture hold.");
+            return runtime.Process(new GestureFrame(2, 1000 + GestureRuntime.DwellMilliseconds, sample, absent)).Completion is not null;
+        }
+    }
+
+    private static async Task CheckSequenceSignReservations()
+    {
+        await using var engine = Engine();
+        engine.Armed = true;
+        var left = (HandObservation)Field(engine, "_leftHand")!;
+        var right = (HandObservation)Field(engine, "_rightHand")!;
+        bool Armed() => (bool)typeof(GestureEngine).GetMethod("ActionsArmed", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, null)!;
+        void Sign(HandObservation hand, int classifierIndex)
+        { hand.Clear(); hand.HasHand = true; hand.Ready[classifierIndex] = .95f; }
+        string[] reservedLeft = ["Thumb up"];
+        engine.ReserveSequenceSigns(reservedLeft, ["Thumb down"]);
+        reservedLeft[0] = "Thumb down";
+        Sign(left, 2);
+        Require(!Armed(), "A reserved left thumb also permitted volume control, or its snapshot followed a caller mutation.");
+        Sign(left, 1);
+        Require(Armed(), "An unreserved left thumb was suppressed by a right-hand reservation.");
+        left.Clear(); Sign(right, 1);
+        Require(!Armed(), "A reserved right thumb also permitted volume control.");
+        Sign(right, 2);
+        Require(Armed(), "An unreserved right thumb was suppressed by a left-hand reservation.");
+        left.Clear(); right.Clear();
+        var unassigned = (HandObservation)Field(engine, "_obs")!;
+        Sign(unassigned, 2);
+        Require(!Armed(), "An anatomically unassigned thumb bypassed the left-hand sequence reservation.");
+        Sign(unassigned, 1);
+        Require(!Armed(), "An anatomically unassigned thumb bypassed the right-hand sequence reservation.");
+        engine.ReserveSequenceSigns([], []);
+        Require(Armed(), "Clearing reservations retained the unassigned-hand static-action block.");
+        unassigned.Clear();
+        Sign(right, 1);
+        Require(Armed(), "Removing sequence reservations did not restore static volume eligibility.");
+        Require(!engine.IsRunning, "Reservation checks started a camera worker.");
+        using var failedFrame = new FrameBuffer(FrameLayout.Packed(PixelLayoutKind.Gray8, 2, 2))
+        { Sequence = 1, ArrivedTime100ns = 10_000 };
+        Invoke(engine, "HandleError", new InvalidDataException("Synthetic inference failure"), failedFrame);
+        var errorReport = new FrameReport(); long lastSequence = 0;
+        Require(engine.TryGetReport(errorReport, ref lastSequence) && errorReport.HandPresenceUncertain &&
+            !errorReport.LeftHand.HasHand && !errorReport.RightHand.HasHand,
+            "An inference-error report could be mistaken for confirmed hand absence.");
+        Console.WriteLine("PASS one-hand sequence reservations suppress only their assigned anatomical thumb signs; clearing reservations restores static eligibility (no camera/audio endpoint).");
+        Console.WriteLine("PASS unassigned hand crops honor either lane's reservation and inference-error reports cannot certify absence.");
+    }
+
+    private static async Task CheckLowConfidenceSequenceReservations()
+    {
+        await using var engine = Engine();
+        engine.Armed = true;
+        var left = (HandObservation)Field(engine, "_leftHand")!;
+        var right = (HandObservation)Field(engine, "_rightHand")!;
+        var unassigned = (HandObservation)Field(engine, "_obs")!;
+        bool Reserved() => (bool)typeof(GestureEngine).GetMethod("SequenceOwnsStaticSign", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, null)!;
+        bool Armed() => (bool)typeof(GestureEngine).GetMethod("ActionsArmed", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, null)!;
+        void Scores(HandObservation hand, float[] values)
+        { hand.Clear(); hand.HasHand = true; values.CopyTo(hand.Ready, 0); }
+
+        // Both are legitimate sequence winners. Neither satisfies the former .55/
+        // .10 reservation gate; the first also lies above the static exit threshold.
+        float[][] lowWinners = [[.47f, 0, .53f, 0, 0, 0], [.20f, .19f, .25f, .14f, .12f, .10f]];
+        foreach (float[] scores in lowWinners)
+        {
+            engine.ReserveSequenceSigns([], ["Thumb up"]);
+            Scores(right, scores);
+            Require(Reserved() && !Armed(), "A reserved right thumb below 55% also permitted sound actions.");
+            right.Clear(); Scores(left, scores);
+            Require(!Reserved() && Armed(), "A right-hand reservation blocked the unreserved left thumb.");
+            left.Clear(); Scores(unassigned, scores);
+            Require(Reserved() && !Armed(), "An unassigned low-confidence thumb bypassed its sequence reservation.");
+            engine.ReserveSequenceSigns([], []);
+            Require(!Reserved() && Armed(), "Removing a low-confidence reservation did not restore static control.");
+            unassigned.Clear();
+        }
+
+        engine.ReserveSequenceSigns([], ["Thumb up"]);
+        Scores(right, lowWinners[0]);
+        var profile = GestureProfile.CreateDefault();
+        profile.Decision.Smoothing = 1;
+        profile.Decision.EnterThreshold = .45f;
+        profile.Decision.ExitThreshold = .20f;
+        profile.Decision.EnterFrames = 1;
+        var volume = new CountingVolume();
+        var decider = new GestureDecider(profile, volume, Armed);
+        var probabilities = new float[HandGraphs.MaxGestures];
+        int thumb = profile.Classes.FindIndex(item => item.Ready?.Label == 2);
+        Require(thumb >= 0, "The static thumb-up class is missing.");
+        probabilities[thumb] = .53f;
+        var events = new List<GestureEvent>();
+        // Use the production staticHand reservation condition and action callback.
+        decider.Update(!Reserved(), probabilities, .5f, 1000, 0, events);
+        Require(volume.Changes == 0 && !events.Any(item => item.Kind == GestureEventKind.Action),
+            "A reserved thumb changed sound through the configurable static decider.");
+        engine.ReserveSequenceSigns([], []);
+        decider.Update(!Reserved(), probabilities, .5f, 1200, 0, events);
+        Require(volume.Changes == 1 && events.Any(item => item.Kind == GestureEventKind.Action && !item.DryRun),
+            "Disabling the sequence reservation did not restore the same static thumb's sound action.");
+        Scores(left, lowWinners[0]);
+        Require(!Armed(), "Two tracked hands no longer suppress static sound actions.");
+        Require(!engine.IsRunning, "Low-confidence reservation checks started a camera worker.");
+        Console.WriteLine("PASS 25% and 53% sequence thumbs reserve only their assigned hand, uncertain crops cannot bypass them, and disabling the reservation restores real decider output (fake audio; camera OFF).");
+    }
+
+    private sealed class CountingVolume : IVolumeSink
+    {
+        public float Level { get; private set; } = .5f;
+        public bool Muted => false;
+        internal int Changes { get; private set; }
+        public void SetLevel(float value) { Level = value; Changes++; }
+        public void ToggleMute() => throw new Exception("This thumb test must not mute.");
+        public event Action<float, bool>? Changed { add { } remove { } }
     }
 
     private static void CheckAudioShutdown()
@@ -111,6 +322,75 @@ internal static class GestureEngineChecks
         Invoke(engine, "SetState", EngineState.Running, "late GPU preparation");
         Require(engine.State == EngineState.Faulted, "Late GPU preparation must not hide a camera failure.");
         Console.WriteLine("PASS Canceled and stop-superseded startup never reaches camera access; camera faults cannot re-arm or become Running.");
+    }
+
+    private static async Task CheckArmingDuringCaptureChanges()
+    {
+        // A real lifecycle call waits for a synthetic previous worker. Cancellation
+        // is issued before releasing it, so startup never reaches model/camera code.
+        foreach (bool finalIntent in new[] { false, true })
+        await using (var engine = Engine())
+        using (var release = new ManualResetEventSlim())
+        using (var cancel = new CancellationTokenSource())
+        {
+            var worker = new Thread(() => release.Wait()) { IsBackground = true };
+            worker.Start(); SetField(engine, "_thread", worker);
+            engine.Armed = true;
+            var camera = new CameraInfo("synthetic-never-open", "Synthetic", "none", CameraKind.Color);
+            var gate = new CameraStartGate();
+            Task start = gate.StartAsync(async token =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, cancel.Token);
+                await engine.StartAsync(camera, null, false, new EngineOptions(), linked.Token);
+            });
+            Task replacement = Task.CompletedTask;
+            bool? replacementIntent = null;
+            try
+            {
+                Require(engine.Armed, "Internal startup teardown erased the initial hand-control intent.");
+                engine.Armed = false;
+                Require(!engine.Armed, "Pause during blocked startup was ignored.");
+                engine.Armed = finalIntent;
+                Require(engine.Armed == finalIntent, "The latest Pause/Arm during blocked startup was ignored.");
+                Require(!engine.ActionsEnabled, "Desktop action permission stayed on during blocked startup teardown.");
+                Require(!(bool)typeof(GestureEngine).GetMethod("ActionsArmed", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, null)!,
+                    "A control intent enabled actions while capture teardown was blocked.");
+                replacement = gate.RestartAsync(_ =>
+                {
+                    replacementIntent = engine.Armed;
+                    return Task.CompletedTask; // Observe replacement intent; never initialize a camera/model.
+                }, () => engine.StopAsync(preserveHandControl: true));
+            }
+            finally { cancel.Cancel(); release.Set(); }
+            await Task.WhenAll(start, replacement);
+            Require(replacementIntent == finalIntent && engine.Armed == finalIntent && !engine.ActionsEnabled &&
+                Field(engine, "_camera") is null && Field(engine, "_tracker") is null,
+                "Superseding a startup lost the newest Arm intent, enabled actions, or reached camera/model initialization.");
+            await engine.StopAsync();
+            Require(!engine.Armed, "Explicit Stop did not disarm after a superseded startup.");
+        }
+
+        foreach (bool latest in new[] { false, true })
+        {
+            await using var engine = Engine();
+            using var release = new ManualResetEventSlim();
+            var worker = new Thread(() => release.Wait()) { IsBackground = true };
+            worker.Start(); SetField(engine, "_thread", worker);
+            engine.Armed = !latest;
+            Task change = engine.StopAsync(preserveHandControl: true);
+            try
+            {
+                Require(engine.Armed == !latest, "A camera change replaced the existing control intent.");
+                engine.Armed = latest;
+                Require(!engine.ActionsEnabled, "Camera-change teardown permitted desktop actions.");
+            }
+            finally { release.Set(); }
+            await change;
+            Require(engine.Armed == latest && !engine.IsRunning, "Camera teardown overwrote the latest Pause/Arm.");
+            await engine.StopAsync();
+            Require(!engine.Armed, "The ordinary Stop overload stopped disarming control.");
+        }
+        Console.WriteLine("PASS blocked/superseded startup and camera changes retain the newest Pause/Arm; teardown/cancellation suppress action delivery, explicit Stop disarms, and no camera/model is opened.");
     }
 
     private static async Task CheckHungWorkerOwnership()

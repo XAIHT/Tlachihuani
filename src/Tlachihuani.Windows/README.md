@@ -1,6 +1,6 @@
 # Windows integration
 
-Fixed-name own-process SCM adapter, protected installation-manifest discovery, named-pipe creation with explicit DACL/remote denial, held process-image identity and cross-process lifecycle mutex. Native installed-service ACL/elevation testing remains pending; see [verification](../../docs/verification/2026-10-11-foundation.md).
+Fixed-name own-process SCM adapter, protected installation-manifest discovery, named-pipe creation with explicit DACL/remote denial, held process-image identity and cross-process lifecycle mutex. The [October foundation checks](../../docs/verification/2026-10-11-foundation.md) cover the console host. Later [installed lifecycle evidence](../../docs/verification/2026-12-05-startup-trace-error.md) and [isolated maintenance checks](../../docs/verification/2026-12-06-installer-folder-release.md) cover specific operations on Windows. Cross-account ACL coverage requires its own test.
 
 ## Stopping and per-user processes · since 1.1.0 (commit 41b045a)
 

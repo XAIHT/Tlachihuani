@@ -60,6 +60,7 @@ def compile_tool(name, sources, *extra, generated=()):
             "/win32icon:" + str(ICON), "/out:" + str(target),
             "/reference:System.ServiceProcess.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Web.Extensions.dll",
             *extra, str(config), *(str(g) for g in generated), str(SRC / "Ownership.cs"), str(SRC / "ServiceIdentity.cs"),
+            str(SRC / "InstalledResidents.cs"), str(SRC / "SetupRelocation.cs"),
             *(str(SRC / s) for s in sources)]
     subprocess.run(args, check=True)
     return target
@@ -145,12 +146,12 @@ for sd,label in [("ProgramMenuFolder",NAME+" XT"),("DesktopFolder",NAME+" XT"),(
         # MSI installs the common login shortcut only for an explicit choice.
         # Neither shortcut nor ServiceControl starts an SCM service at login.
         c.set("Condition", 'TLTRAYSTARTUP = "1"')
-    child(c,"Shortcut",Id="Link"+sd,Name=label,Target=tray,WorkingDirectory=ident("D","Tray"),Icon="XT.ico",**({"Arguments":"--show"} if sd!="StartupFolder" else {}))
+    child(c,"Shortcut",Id="Link"+sd,Name=label,Target=tray,WorkingDirectory="System64Folder",Icon="XT.ico",**({"Arguments":"--show"} if sd!="StartupFolder" else {}))
     child(c,"RegistryValue",Root="HKLM",Key="Software\\XAIHT\\"+NAME+"\\Setup",Name=sd,Type="integer",Value="1",KeyPath="yes")
 # App-owned discovery values are transactional, machine-wide and removed with
 # the package. Protected ProgramData identity/history are deliberately separate.
 c=component(files,"ProductRegistration")
-for name,value in {"InstallLocation":"[appRoot]","Version":VERSION,"OperatorSID":"[TLOPERATOR]"}.items():
+for name,value in {"InstallLocation":"[appRoot]","ProductCode":CODE,"Version":VERSION,"OperatorSID":"[TLOPERATOR]"}.items():
     child(c,"RegistryValue",Root="HKLM",Key="Software\\XAIHT\\"+NAME,Name=name,Type="string",Value=value,**({"KeyPath":"yes"} if name=="InstallLocation" else {}))
 child(c,"RegistryValue",Root="HKLM",Key="Software\\XAIHT\\"+NAME,Name="TrayAtLogin",Type="integer",Value="[TLTRAYSTARTUP]")
 menu=standard_dirs["ProgramMenuFolder"]

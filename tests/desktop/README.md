@@ -41,6 +41,18 @@ python tests\desktop\xaiht_link.py
 
 Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
+## Gesture sequences and Close
+
+[HandGIGestureSequences.ps1](HandGIGestureSequences.ps1) checks the gesture library, graph, matcher, native dispatch, UI layout and isolated camera-off lifecycle. The [HandGI guide](../../docs/handgi.md#checks) describes the optional recorded-photo fixtures. The full-video and Explorer checks are separate modes of `Tlachihuani.HandGI.Checks.exe`.
+
+| Check | What it measures |
+|---|---|
+| `--gesture-runtime-regressions` | Stage locks, shared starts, branches, deadlines, ambiguous completions and repeat suppression. |
+| `--gesture-video-repeat` | Decodes the measured signs from prepared video frames using the original timestamps. Each pass starts a fresh tracker and matcher. Desktop input stays off. |
+| `--gesture-explorer-video <output> <frame-trace>` | Replays recorded hand observations through a resident HandGI run with Settings and Practice closed. Checks Alt+F4 against a dedicated Explorer window and verifies other Explorer windows survive. |
+
+See the [6–7 December recording results](../../docs/verification/2026-12-06-handgi-recorded-close.md) for the exact test inputs and outcomes.
+
 ## Services panel, Stop Services and HandGI
 
 `ServicesAndHandGI.ps1` checks the Services window's sections, **Stop Services**, HandGI, its
@@ -60,9 +72,9 @@ foreground console:
 Results go to `artifacts/verification/services-handgi-<date>-<time>/`: `run.log`, `photos/`
 and the layout screenshots.
 
-Real XT tray presence/menu, Explorer restart, per-session behavior, DPI, keyboard operation and host consent. Every harness must be visible, monitored and retain truthful evidence; no headless mode. See [the execution policy](../../docs/development-execution.md).
+[TrayLifecycle.ps1](TrayLifecycle.ps1) checks aggregate startup, exit choices, restoring a hidden XT, cancellation and failure recovery. The exit dialog runs at desktop DPI and 96 DPI. Run it in a verified visible foreground console. See [the execution policy](../../docs/development-execution.md).
 
-For the installer and uninstaller UI and their transactions (`SetupWizard.ps1`, `SetupTransactions.ps1`), use [the setup acceptance commands](../../packaging/setup/README.md#reproduce-a-build).
+For the installer and uninstaller UI and their transactions (`SetupWizard.ps1`, `SetupTransactions.ps1`), use [the setup acceptance commands](../../packaging/setup/README.md#reproduce-a-build). [SetupFolderRelease.ps1](SetupFolderRelease.ps1) checks external and registered-MSI removal using a separately registered QA package and inert processes. It requires a verified visible administrator console. [Folder-release results](../../docs/verification/2026-12-06-installer-folder-release.md)
 
 From a verified foreground PowerShell console, build the solution in Release, then run the native dialog audit at the desktop DPI and the Windows 96-DPI baseline. Both runs display the production forms, measure their controls at default and minimum size, and save screenshots. Credential and erasure views use fixtures.
 

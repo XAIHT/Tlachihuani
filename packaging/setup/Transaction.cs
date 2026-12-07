@@ -47,7 +47,7 @@ internal static class Phase {
 internal sealed class SetupChannel : IDisposable {
     const int Size=16384, Magic=0x31484354;
     const int OffMagic=0, OffAbort=4, OffCancelOk=8, OffPermille=12, OffPhase=16, OffResult=20, OffSeq=24,
-              OffHelperPid=28, OffWizardPid=32, OffBeat=36, OffPaused=40;
+              OffHelperPid=28, OffWizardPid=32, OffBeat=36, OffPaused=40, OffApplicationsExitRequested=44;
     const int OffAction=256, MaxAction=300, OffCause=1024, MaxCause=3000, OffNote=8192, MaxNote=1500, OffPauseAt=12288, MaxPauseAt=64;
     readonly MemoryMappedFile map;
     readonly MemoryMappedViewAccessor view;
@@ -94,6 +94,7 @@ internal sealed class SetupChannel : IDisposable {
     internal bool AbortRequested { get { return Get(OffAbort)!=0; } set { lock(gate){ Put(OffAbort,value?1:0); Bump(); } } }
     internal bool CancelAllowed { get { return Get(OffCancelOk)!=0; } }
     internal bool Paused { get { return Get(OffPaused)!=0; } set { lock(gate){ Put(OffPaused,value?1:0); Bump(); } } }
+    internal bool ApplicationsExitRequested { get { return Get(OffApplicationsExitRequested)!=0; } set { lock(gate){ Put(OffApplicationsExitRequested,value?1:0); Bump(); } } }
     internal int Permille { get { return Get(OffPermille); } }
     internal int Phase { get { return Get(OffPhase); } set { lock(gate){ Put(OffPhase,value); Bump(); } } }
     internal int Result { get { return Get(OffResult); } set { Put(OffResult,value); } }
@@ -328,6 +329,7 @@ internal static class Checks {
         }else{
             if(registered)found.Add("Windows still lists "+Product.Name+" as installed.");
             if(Directory.Exists(Ownership.Program) && !restartPending)found.Add("The folder "+Ownership.Program+" is still there.");
+            foreach(string resident in InstalledResidents.Running(Ownership.Program))found.Add("The installed application is still running: "+resident+".");
             foreach(string name in Ownership.DataNames())if(ServiceRegistered(name))found.Add("The Windows service "+name+" is still registered.");
             if(DiscoveryValues())found.Add(@"The registry values in HKLM\Software\XAIHT\"+Product.Name+" are still there.");
             if(!removing && identitiesBefore!=null){
@@ -442,6 +444,19 @@ internal sealed class Transaction {
             try{ Checks.Preflight(removing,sid); Checks.EnsureSpace(removing); }
             catch(InvalidOperationException ex){ return Report(Phase.DoneRefused,2,ex.Message); }
             if(Hold("BeforeWindowsInstaller") || abortRequested)return Report(Phase.DoneAborted,1602,"");
+            if(removing){
+                Publish(Phase.Checking,"Closing installed applications before removal",20);
+                try{InstalledResidents.Stop(Ownership.Program,()=>abortRequested,()=> {
+                    // Persist before the first shutdown request: Abort or helper loss can happen
+                    // after one resident exits but before Windows Installer changes any files.
+                    if(channel!=null)channel.ApplicationsExitRequested=true;
+                });}
+                catch(OperationCanceledException){return Report(Phase.DoneAborted,1602,"");}
+                catch(Exception ex){
+                    SetupLog.Warn("removal stopped before Windows Installer: "+ex.Message);
+                    return Report(Phase.DoneRefused,2,"The installed applications could not be closed. No installed files were changed. "+ex.Message);
+                }
+            }
             string scratch=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"Installer",Product.Name+"-"+stamp);
             string pkg=Path.Combine(scratch,"payload.msi");
             try{

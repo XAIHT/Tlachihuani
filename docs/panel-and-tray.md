@@ -1,8 +1,6 @@
 # Tlachihuani panel and tray experience
 
-The original XT native tray/status foundation is implemented; the complete menu/consent design and Tlamatini panel remain planned. See [current status](implementation-status.md).
-
-The panel belongs inside Tlamatini under **Panels → Tlachihuani**. This document and [the static concept](design/panel-concept.html) describe a future dialog; they do not add a menu entry or control a real service.
+In [Tlachihuani 1.2.1](releases/v1.2.1.md), open the Windows **XT** tray icon to start and stop services, open HandGI, or manage access. See [Tray](#tray) for the installed controls. Tlamatini also exposes **Panels → Tlachihuani · Remote-Controller**, **Torrenter Workspace** and **Torrenter Sources**. The proposed general-purpose browser lifecycle dialog has a [static concept](design/panel-concept.html) and a separate [integration design](tlamatini-integration.md).
 
 ## Hosted prompt integration · 23 November review
 
@@ -21,7 +19,9 @@ The wording-only website candidate was built but not promoted. Read the
 installation or release-acceptance claims. This pass changes documentation only;
 existing version identifiers and installed services remain unchanged.
 
-## Visual direction
+## Proposed browser lifecycle panel
+
+### Visual direction
 
 Use Tlamatini's existing gray/slate surfaces, teal accent, Nunito typography, thin bright borders, 8 px card radius, and restrained shadows. Actual source tokens: surface `#4a4f5c`, header/footer `#444853`, accent `#55bbaa`, primary text `#f0f1f7`, body `#c1c5d0`. The implementation references `--tlm-dlg-*` rather than copying a second theme. Keep `dialog_theme.css` last.
 
@@ -29,7 +29,7 @@ Give the original XT icon a compact title position beside **Tlachihuani**, with 
 
 Proposed desktop bounds: `min(80vw, 1120px)` wide by at most `74dvh` high; smaller windows use up to 94vw/63dvh with internal body scrolling and a reachable footer. This follows the recent Usage dialog's compact visual scale, not a new global rule for every dialog.
 
-## Content structure
+### Content structure
 
 1. **Header:** XT icon, name, host scope, status badge, X.
 2. **Overview:** service state, health/freshness, uptime, version. Show an em dash plus explanation where no observation exists. No invented zero values.
@@ -40,7 +40,7 @@ Proposed desktop bounds: `min(80vw, 1120px)` wide by at most `74dvh` high; small
 | Observed state | Controls and copy |
 |---|---|
 | Not installed | Refresh and installation guidance; no fake Start success or automatic installation |
-| Stopped | Start enabled; Stop/Force kill disabled; explain delayed automatic start on next boot |
+| Stopped | Start enabled; Stop/Force kill disabled. Setup configures manual service startup. |
 | Starting | Progress text and freshness; conflicting mutations disabled; Refresh/Close available |
 | Running / healthy | Stop and Restart enabled; normal read-only monitoring |
 | Running / health unavailable | State stays Running; show IPC error and last observation; do not guess a crash |
@@ -49,7 +49,7 @@ Proposed desktop bounds: `min(80vw, 1120px)` wide by at most `74dvh` high; small
 | Connection lost | Explicit stale data; retry refresh; do not display old state as live |
 | Incompatible protocol | Show detected versions and compatible-upgrade guidance; disable mutations |
 
-## Interaction contract
+### Interaction contract
 
 Keep this Panels entry usable while chat is answering. Opening it starts a fresh status read; one poll is in flight at a time, coalesced by the server. Closing or hiding the document cancels UI fetches and stops its poll timer. It does not cancel an accepted service action. Reopening reconciles the last operation with SCM status.
 
@@ -59,13 +59,13 @@ Stop uses a themed confirmation if an eventual workload reports active work. For
 
 ## Tray
 
-The native overview shows primary service health, version, process ID, uptime and Torrenter API availability. **Services…** opens three views. **Runtime** gives every service the same section: a light (filled while it runs, a ring when it is off, red when it needs attention), its name, one status line in plain words and its buttons, always in the same place. The sections are **Jobs host**; **Torrent engine** (its Start also starts the Jobs host); **REST workspace**; **Remote-Controller** (Start, Stop, and **Settings…** for the [Remote-Controller panel](remote-controller.md#start-and-stop)); **Flow Pills** (Open; Stop stops every flow the way Tlamatini's Stop does, then closes the [Flow Pills window](flow-pills.md)); and **HandGI** (Start, Stop, Pause or Turn on hand control) with its **Hand signs** line: **Signs…**, **Camera…** and **Try it…** open [HandGI's](handgi.md) own windows. **Access** opens the signed-in download workspace and holds automation credentials and erasure review. **xaiht.org** connects the computer to the Tlamatini-RC page on xaiht.org and shows the link's state, last contact and messages received; see the [xaiht.org link](xaiht-link.md). The header's **See log** opens Tlachihuani.log inside XT. In Runtime, the REST workspace's **Open** always opens the Tlamatini login page first, even when the browser is already signed in, so the queue shown belongs only to the account that signs in there; Access's **Open downloads** keeps the current login. Every view uses Tlamatini's dialog colors, typography and footer actions, and a status line cut short shows its full text when pointed at. File lists wrap long paths and allow scrolling when the list exceeds its own pane. The [visible layout checks](../tests/desktop/README.md) cover the service windows and their secondary dialogs.
+The native overview shows primary service health, version, process ID, uptime and Torrenter API availability. **Services…** opens three views. **Runtime** gives every service the same section: a light (filled while it runs, a ring when it is off, red when it needs attention), its name, one status line in plain words and its buttons, always in the same place. The sections are **Jobs host**; **Torrent engine** (its Start also starts the Jobs host); **REST workspace**; **Remote-Controller** (Start, Stop, and **Settings…** for the [Remote-Controller panel](remote-controller.md#start-and-stop)); **Flow Pills** (Open; Stop stops every flow the way Tlamatini's Stop does, then closes the [Flow Pills window](flow-pills.md)); and **HandGI** (Start, Stop, Pause or Turn on hand control) with its **Hand signs** line: **Signs…** opens the **Gestures** tab with **Statics** for sound signs and **Dynamics** for gesture sequences. **Camera…** and **Try it…** open the other [HandGI settings](handgi.md) pages. **Access** opens the signed-in download workspace and holds automation credentials and erasure review. **xaiht.org** connects the computer to the Tlamatini-RC page on xaiht.org and shows the link's state, last contact and messages received; see the [xaiht.org link](xaiht-link.md). The header's **See log** opens Tlachihuani.log inside XT. In Runtime, the REST workspace's **Open** always opens the Tlamatini login page first, even when the browser is already signed in, so the queue shown belongs only to the account that signs in there; Access's **Open downloads** keeps the current login. Every view uses Tlamatini's dialog colors, typography and footer actions, and a status line cut short shows its full text when pointed at. File lists wrap long paths and allow scrolling when the list exceeds its own pane. The [visible layout checks](../tests/desktop/README.md) cover the service windows and their secondary dialogs.
 
 The tray displays the original [XT icon](../assets/branding/README.md) in color when the primary and Jobs Windows services are running, the trusted Jobs host reports its worker and web server ready, the Torrenter REST health check succeeds on port 12064, and Remote-Controller is ready. The tooltip then reads **Services ready · RC available**. During startup, shutdown, partial availability or an outage it displays a grayscale version of the same icon. The tooltip describes the state in words. Opening XT at sign-in only observes the services.
 
 The menu begins with **Remote-Controller…**, which opens the Remote-Controller panel (`--remote-controller` opens it directly), followed by **Flow Pills…**, which opens the [Flow Pills window](flow-pills.md) in a process of its own (`--flow-pills [files]` opens it directly; a second launch hands its files to the open window).
 
-**Start Services** attempts all five components: Tlachihuani, Jobs with Torrenter and its REST API, Remote-Controller, HandGI and Flow Pills. Independent branches start in parallel and failures are reported together after all attempts. Legacy inclusion flags do not skip components. Flow Pills opens without executing a flow; HandGI retains its camera and pause settings. Both aggregate Start and Stop remain available when idle, including when only a user-session component needs attention.
+**Start Services** attempts all five components: Tlachihuani, Jobs with Torrenter and its REST API, Remote-Controller, HandGI and Flow Pills. Independent branches start in parallel and failures are reported together after all attempts. Legacy inclusion flags do not skip components. Flow Pills opens without executing a flow. A fresh HandGI launch starts its camera using the saved camera and hand-control preferences. Both aggregate Start and Stop remain available when idle, including when only a user-session component needs attention.
 
 **Stop Services** ends every Tlachihuani service at once. HandGI and Flow Pills are ended immediately; each Flow Pills run lives in a kill-on-close job and ends with it. Remote-Controller, Jobs and the primary service are asked to stop together. One still running three seconds later is ended through the process Windows names for it, after its executable is checked against the installation. Jobs' owned workers end with Jobs. If Windows restarts an ended service through recovery settings, XT stops it again for up to 75 seconds; an explicit Start cancels that guard. If Windows refuses termination rights, XT reports the component left running instead of claiming success.
 

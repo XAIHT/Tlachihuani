@@ -3,7 +3,7 @@
 This guide validates the new hosted client, cloud BFF and outbound PC connector
 inside an isolated development environment. It does not install anything,
 change xaiht.org, expose the PC to the Internet or touch the running Tlamatini
-accounts. Torrenter remains independent.
+accounts. Torrenter remains independent. For the released xaiht.org prompt channel through XT, see the [setup guide](xaiht-link.md).
 
 ## Run the verification
 

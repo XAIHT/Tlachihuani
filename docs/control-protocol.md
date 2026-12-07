@@ -1,10 +1,10 @@
-# Local control protocol v1 — proposed
+# Local control protocol v1
 
-The implemented synchronous subset and the required reply receipt byte are documented in [implementation status](implementation-status.md). Force-stop, consent IPC and persistent operation receipts below are future work.
+In **[1.2.1](releases/v1.2.1.md)** the primary controller returns a synchronous JSON result. XT also implements verified shutdown of its services and session processes. The original proposal for a browser-requested elevated helper and durable lifecycle receipts is documented in [the integration design](tlamatini-integration.md).
 
 Jobs, Remote-Controller and HandGI have their own native interfaces: XT manages Torrenter providers over the Jobs pipe ([Torrenter](torrenter.md)), `Tlachihuani.RC.Server.exe --control` serves trusted native adapters and XT over an installation-specific, ACL-protected pipe ([Remote-Controller](remote-controller.md#storage-and-native-control)), and XT drives HandGI over a pipe of the signed-in user ([HandGI's pipe](#scm-and-pipe-roles)). None accepts browser-supplied commands.
 
-The browser API, transient controller CLI and service IPC have separate responsibilities. The protocol is local-only; no TCP listener or new inbound firewall rule is planned.
+The primary service accepts local named-pipe connections. Windows SCM handles its lifecycle operations.
 
 ## Hosted prompt integration · 23 November review
 
@@ -25,84 +25,35 @@ existing version identifiers and installed services remain unchanged.
 
 ## SCM and pipe roles
 
-`Tlachihuani.Control` queries SCM to discover installation/state/PID even while the service is stopped or its IPC is broken. Start, Stop, and Restart use SCM. Health and bounded event history use the service's named pipe, proposed `\\.\pipe\XAIHT.Tlachihuani.v1.<installation-id>`. The installation ID is generated once by the installer, not supplied by a browser.
+`Tlachihuani.Control` queries SCM to discover installation/state/PID even while the service is stopped or its IPC is broken. Start, Stop, and Restart use SCM. Health and bounded event history use the service's named pipe, `\\.\pipe\XAIHT.Tlachihuani.v1.<installation-id>`. The installation ID is generated once by the installer, not supplied by a browser.
 
 Use an explicit ACL and reject remote pipe clients. A single pipe can serve authorized local sessions; authenticate the connected Windows identity on every connection and authorize each operation. Do not trust a JSON `user`, `role`, or `pid` claim. Verify the pipe server identity against the live SCM service before trusting responses. Do not let a pipe-squatting process impersonate a stopped service.
 
-Proposed framing: 4-byte little-endian byte length followed by one UTF-8 JSON object, maximum 64 KiB, one request and reply per exchange, a 3 s read deadline for status, and bounded concurrent clients (initial limit 16). Reject malformed UTF-8, unknown action, oversized body, wrong major version and trailing frames. No deserialization into arbitrary runtime types. Event reads use a cursor and at most 100 redacted entries.
+Each message starts with a four-byte little-endian length and carries one UTF-8 JSON object of up to 65,536 bytes. The primary service hosts 16 pipe instances. Each exchange has a three-second deadline and ends after the client reads the reply and acknowledges it with byte `0x06`. Events accept a nonnegative cursor and a limit of 1–100 (default 50). The server validates the major version, request ID and operation.
 
 ## Closed operation set
 
 | Surface | Allowed operations |
 |---|---|
-| Controller CLI | `status`, `start`, `stop`, `restart`, `events`, `operation-status`, `request-force-stop` |
+| Primary controller CLI | `status` (default), `start`, `stop`, `restart`, `events [--cursor N]` |
 | Service pipe | `hello`, `status`, `events`; later workload methods require separate design |
-| Elevated helper | Fixed `Tlachihuani` service force-stop; no browser-selected PID, service, binary or shell |
+| XT Stop Services | Requests shutdown for the registered services and closes the verified session processes. XT checks the SCM process identity before escalating a service stop. |
 | HandGI pipe | `status`, `arm`, `disarm`, `show` with one page (`signs`, `camera`, `try` or `expert`), `stop`; XT refuses anything else before sending, and no caller names a program, path or PID |
 
-Start/Stop must not depend on a responsive pipe. Force-stop must work against an unresponsive service; the elevated helper independently queries SCM and process identity. The GUI's force-stop request is an operation request routed to host consent, not an instruction to terminate a JSON PID.
+Start, Stop and Restart use SCM even when the primary service's pipe is unavailable. The controller serializes them with an installation-specific mutex. On contention it returns `busy`. Each operation queries SCM again under the lock and has a 30-second deadline. [Controller](../src/Tlachihuani.Client/Controller.cs) · [Lifecycle gate](../src/Tlachihuani.Windows/LifecycleGate.cs)
 
-For that consent handoff, the tray exposes a separate session pipe, proposed `\\.\pipe\XAIHT.Tlachihuani.Tray.v1.<session-id>`, with the interactive logon SID on its DACL and remote clients rejected. The controller locates the tray matching its authorized host Windows user/session, verifies its process identity, and submits a bounded pending request. The tray asks the person at that host to approve before starting UAC. This route does not pass through the hung service. If no matching tray exists, return the host-consent requirement; do not pick another user's session or launch elevation invisibly.
+**HandGI's pipe (implemented in the current source).** HandGI runs camera, sound and desktop gesture controls in the signed-in user's session. Its pipe is `\\.\pipe\XAIHT.Tlachihuani.HandGI.v1.<user-SID>.<session-id>`; a test folder adds its own name. Only that user, SYSTEM and Administrators can open it, and Windows refuses remote clients. XT reads HandGI's `service.json` record, opens the process it names and trusts a reply only when the pipe's server is that process (same PID and executable). Each exchange is one request, one reply and XT's one-byte acknowledgement, and has a five-second deadline. A second HandGI start uses the same pipe to hand over, then leaves. No service in Session 0 talks to HandGI. See [HandGI](handgi.md#how-xt-and-handgi-work-together).
 
-**HandGI's pipe (implemented in the current source).** HandGI, the hand-sign volume control, is a program of the signed-in user that runs in that user's own session, not a service. Its pipe is `\\.\pipe\XAIHT.Tlachihuani.HandGI.v1.<user-SID>.<session-id>`; a test folder adds its own name. Only that user, SYSTEM and Administrators can open it, and Windows refuses remote clients. XT reads HandGI's `service.json` record, opens the process it names and trusts a reply only when the pipe's server is that process (same PID and executable). Each exchange is one request, one reply and XT's one-byte acknowledgement, like every Tlachihuani pipe; XT gives up after 5 s. A second HandGI start uses the same pipe to hand over, then leaves. No service in Session 0 talks to HandGI. See [HandGI](handgi.md#how-xt-and-handgi-work-together).
+## Request and result
 
-## Envelope
-
-Examples are illustrative protocol fixtures, not observations or runtime configuration:
+A primary service pipe request uses snake-case fields. For example, a client can request the first page of events with this body, preceded by its binary length.
 
 ```json
-{
-  "protocol_major": 1,
-  "protocol_minor": 0,
-  "request_id": "00000000-0000-4000-8000-000000000001",
-  "operation": "status"
-}
+{"protocol_major":1,"protocol_minor":0,"request_id":"00000000-0000-4000-8000-000000000001","operation":"events","cursor":0,"limit":50}
 ```
 
-```json
-{
-  "protocol_major": 1,
-  "protocol_minor": 0,
-  "request_id": "00000000-0000-4000-8000-000000000001",
-  "ok": true,
-  "error": null,
-  "service": {
-    "name": "Tlachihuani",
-    "scm_state": "stopped",
-    "health": "unknown",
-    "instance_id": null,
-    "pid": null,
-    "version": null,
-    "uptime_seconds": null,
-    "last_heartbeat_utc": null
-  }
-}
-```
+The service reply carries the request and installation IDs, observation time, health snapshot and, for events, the page and cursor. The controller verifies the pipe server's PID and executable, checks the reply IDs, then checks that SCM still identifies the same process. Each service boot has its own instance ID.
 
-Real replies also contain `observed_at_utc`, `installation_id`, capabilities and their reasons, and observation source. A service boot creates a fresh `instance_id`; PID is diagnostic data, never authority. Operation replies include `operation_id` and `phase` (`accepted`, `pending_host_consent`, `running`, `succeeded`, `failed`, `canceled`, or `timed_out`). A terminal success requires observed final state. Accepted is not succeeded.
+The CLI emits a separate `ControlReply` on standard output. It carries the operation, phase, observation time, mode, installation ID, observed service state, capabilities and any error. Status can successfully report that the service is absent or stopped. The exit code is 0 for success, 2 for invalid input, 3 for an absent installation, 4 for access denial, 5 for contention or identity change, 6 for timeout, 7 for a protocol mismatch and 8 for other failures.
 
-Compatibility: reject an unknown major version. Minor versions may add optional fields; ignore unknown response fields but reject unknown commands. Both peers enforce framing and required-field bounds. Invalid JSON or empty stdout is failure even if the process exit code is zero.
-
-## Errors and mapping
-
-| Machine code | Meaning / suggested web status |
-|---|---|
-| `not_installed` | Valid status observation; action returns 409 |
-| `access_denied` | Caller lacks app or Windows rights; 403 |
-| `invalid_request` | Bad action/body or reused key with different action; 400/409 |
-| `busy` | Conflicting lifecycle action is pending; 409 |
-| `timeout` | Deadline expired; preserve last measured state; 504 |
-| `unavailable` | Controller/pipe cannot be contacted; 503 |
-| `incompatible_protocol` | Peer version cannot be used; 409 |
-| `identity_changed` | Service instance changed since confirmation; no termination; 409 |
-| `host_consent_required` | Local interactive consent still needed; accepted operation, not success |
-| `canceled` | User dismissed confirmation/elevation; terminal canceled operation |
-| `internal_error` | Redacted diagnostic ID plus actionable message; 500 |
-
-Proposed CLI exit codes: 0 valid completed query/action, 2 invalid input, 3 not installed, 4 access denied, 5 conflict/identity change, 6 timeout, 7 incompatible protocol, 8 unavailable/internal failure. An accepted asynchronous operation returns 0 with its nonterminal phase; callers must inspect that phase. Structured stdout has exactly one bounded JSON reply; diagnostics go to stderr. Never infer success from exit code alone.
-
-## Serialization and audit
-
-Use a machine-scoped named mutex with a restricted DACL to serialize mutations across controller/tray instances. On abandoned ownership, query SCM and reconcile receipts before accepting another mutation. Read-only status remains independently callable. Store bounded operation receipts in Tlachihuani's own protected data area with atomic replacement; retention proposed 24 hours/1,000 operations.
-
-Tlamatini audits its authenticated account plus operation ID in its main logger. The Windows layer audits the authenticated Windows SID and operation ID. These identities are different; the shared Windows account of Django does not automatically authorize every web user.
+[Wire records and framing](../src/Tlachihuani.Contracts/Protocol.cs) · [Primary service exchange](../src/Tlachihuani.Service/ServiceWorker.cs) · [CLI arguments and exit codes](../src/Tlachihuani.Control/Program.cs)

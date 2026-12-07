@@ -1,0 +1,29 @@
+HandGI model notices
+
+The following model files are redistributed unchanged under the Apache License,
+Version 2.0. A complete copy is included as Apache-2.0.txt in this directory.
+
+Google MediaPipe / The MediaPipe Authors
+https://github.com/google-ai-edge/mediapipe
+
+OpenCV Zoo / The OpenCV Authors (ONNX exports)
+https://github.com/opencv/opencv_zoo
+
+palm_detection_mediapipe_2023feb.onnx
+Source: https://huggingface.co/opencv/palm_detection_mediapipe
+Bytes: 3905734
+SHA-256: 78FF51C38496B7FC8B8EBDB6CC8C1ABB02FA6C38427C6848254CDABA57FCCE7C
+
+handpose_estimation_mediapipe_2023feb.onnx
+Source: https://huggingface.co/opencv/handpose_estimation_mediapipe
+Bytes: 4099621
+SHA-256: DB0898AE717B76B075D9BF563AF315B29562E11F8DF5027A1EF07B02BEF6D81C
+
+gesture_recognizer.task
+Source: https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task
+Bytes: 8373440
+SHA-256: 97952348CF6A6A4915C2EA1496B4B37EBABC50CBBF80571435643C455F2B0482
+
+HandGI translates the gesture embedder and selected classifier outputs into
+its own in-memory ONNX graphs. The distributed source model bundles are intact.
+Model pins are also verified by HandGI whenever it loads these files.

@@ -5,7 +5,7 @@ using HandGI.Core.Onnx;
 
 namespace HandGI.Core.Gestures;
 
-/// <summary>One of the seven gestures Google's MediaPipe model recognises out of the box.</summary>
+/// <summary>One of the two thumb gestures supported by HandGI's built-in classifier.</summary>
 public sealed record ReadyGesture(int Label, string Id, string Name, string Emoji, GestureAction DefaultAction, string Hint);
 
 /// <summary>The ready-made gestures in the order HandGI lists them, with their default actions.</summary>
@@ -13,13 +13,8 @@ public static class ReadyGestures
 {
     public static readonly IReadOnlyList<ReadyGesture> All = new[]
     {
-        new ReadyGesture(5, "Thumb_Up", "Thumb up", "\U0001F44D", GestureAction.VolumeUp, "Make a fist and point your thumb up."),
-        new ReadyGesture(4, "Thumb_Down", "Thumb down", "\U0001F44E", GestureAction.VolumeDown, "Make a fist and point your thumb down."),
-        new ReadyGesture(1, "Closed_Fist", "Closed fist", "✊", GestureAction.MuteToggle, "Close all your fingers into a fist, facing the camera."),
-        new ReadyGesture(2, "Open_Palm", "Open palm", "✋", GestureAction.None, "Open all five fingers, palm facing the camera."),
-        new ReadyGesture(3, "Pointing_Up", "Pointing up", "☝", GestureAction.None, "Only your index finger up, the others closed."),
-        new ReadyGesture(6, "Victory", "Victory", "✌", GestureAction.None, "Index and middle fingers up in a V."),
-        new ReadyGesture(7, "ILoveYou", "I love you", "\U0001F91F", GestureAction.None, "Thumb, index and little finger out; middle and ring fingers closed."),
+        new ReadyGesture(2, "Thumb_Up", "Thumb up", "\U0001F44D", GestureAction.VolumeUp, "Make a fist and point your thumb up."),
+        new ReadyGesture(1, "Thumb_Down", "Thumb down", "\U0001F44E", GestureAction.VolumeDown, "Make a fist and point your thumb down."),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);
@@ -28,20 +23,27 @@ public static class ReadyGestures
 /// <summary>
 /// Google's MediaPipe gesture recognizer (Apache-2.0), read directly from the official
 /// gesture_recognizer.task bundle: the gesture embedder (21 hand landmarks → 128 numbers) and the
-/// canned classifier (128 numbers → None + 7 gestures). HandGI rebuilds both networks as ONNX for
-/// DirectML (<see cref="Vision.GestureGraphs"/>); this class also holds a plain CPU reference of the
-/// same maths for the self-test. Verified against TensorFlow Lite to 1e-6 (see the self-test vectors).
+/// sign classifier (128 numbers → None and five signs). Only those six source-classifier
+/// rows are retained; the other gesture outputs are never evaluated. HandGI rebuilds the retained
+/// network as ONNX for DirectML (<see cref="Vision.GestureGraphs"/>), with a matching CPU reference
+/// for the self-test. The upstream bundle stays unchanged for provenance and verification.
 /// </summary>
 public sealed class MediaPipeGestureModel
 {
     public const int Landmarks = 21;
     public const int InputSize = Landmarks * 3;
     public const int EmbeddingSize = 128;
-    public const int ClassCount = 8;
+    public const int ClassCount = 6;
     public const int Blocks = 6;
 
-    /// <summary>Label order of the canned classifier (index 0 is "no gesture").</summary>
-    public static readonly string[] Labels = { "None", "Closed_Fist", "Open_Palm", "Pointing_Up", "Thumb_Down", "Thumb_Up", "Victory", "ILoveYou" };
+    /// <summary>Runtime classifier outputs; the first three indices preserve existing thumb profiles.</summary>
+    public static readonly string[] Labels = { "None", "Thumb_Down", "Thumb_Up", "Closed_Fist", "Open_Palm", "Victory" };
+
+    // The original bundle's schema is validated before its unused output rows are discarded.
+    // These source labels are metadata only; CPU and GPU inference use Labels and ClassCount above.
+    private const int SourceClassCount = 8;
+    private static readonly string[] SourceLabels = { "None", "Closed_Fist", "Open_Palm", "Pointing_Up", "Thumb_Down", "Thumb_Up", "Victory", "ILoveYou" };
+    private static readonly int[] RetainedSourceRows = { 0, 4, 5, 1, 2, 6 };
 
     private MediaPipeGestureModel() { }
 
@@ -63,7 +65,7 @@ public sealed class MediaPipeGestureModel
     public float[] CannedAdd { get; private init; } = Array.Empty<float>();
     public float[] CannedW { get; private init; } = Array.Empty<float>();
     public float[] CannedB { get; private init; } = Array.Empty<float>();
-    /// <summary>The labels found inside the bundle (labels.txt), or empty when the bundle carries none.</summary>
+    /// <summary>Original source-bundle metadata, or empty when absent; not the runtime output labels.</summary>
     public string[] BundleLabels { get; private init; } = Array.Empty<string>();
     public long EmbedderBytes { get; private init; }
     public long ClassifierBytes { get; private init; }
@@ -143,6 +145,18 @@ public sealed class MediaPipeGestureModel
             return data;
         }
 
+        float[] RetainRows(float[] source, int columns)
+        {
+            var retained = new float[ClassCount * columns];
+            for (int row = 0; row < ClassCount; row++)
+                Array.Copy(source, RetainedSourceRows[row] * columns, retained, row * columns, columns);
+            return retained;
+        }
+
+        var bundleLabels = TryReadLabels(classifierFile);
+        if (bundleLabels.Length > 0 && !bundleLabels.SequenceEqual(SourceLabels))
+            throw new InvalidDataException($"The classifier's labels ({string.Join(", ", bundleLabels)}) are not the ones HandGI expects.");
+
         var model = new MediaPipeGestureModel
         {
             CentreIndices = centre,
@@ -159,14 +173,12 @@ public sealed class MediaPipeGestureModel
             OutB = F(42, 2, EmbeddingSize),
             CannedMul = C(0, 1, EmbeddingSize),
             CannedAdd = C(1, 1, EmbeddingSize),
-            CannedW = C(2, 1, ClassCount * EmbeddingSize),
-            CannedB = C(2, 2, ClassCount),
-            BundleLabels = TryReadLabels(classifierFile),
+            CannedW = RetainRows(C(2, 1, SourceClassCount * EmbeddingSize), EmbeddingSize),
+            CannedB = RetainRows(C(2, 2, SourceClassCount), 1),
+            BundleLabels = bundleLabels,
             EmbedderBytes = embedderFile.LongLength,
             ClassifierBytes = classifierFile.LongLength,
         };
-        if (model.BundleLabels.Length > 0 && !model.BundleLabels.SequenceEqual(Labels))
-            throw new InvalidDataException($"The classifier's labels ({string.Join(", ", model.BundleLabels)}) are not the ones HandGI expects.");
         return model;
     }
 
@@ -298,7 +310,7 @@ public sealed class MediaPipeGestureModel
         return e.Select(v => (float)v).ToArray();
     }
 
-    /// <summary>The canned classifier on the CPU: 128 numbers → 8 probabilities (None + 7 gestures).</summary>
+    /// <summary>The retained classifier on the CPU: 128 numbers → 6 probabilities (None + five signs).</summary>
     public float[] Classify(ReadOnlySpan<float> embedding)
     {
         var z = new double[EmbeddingSize];
@@ -334,5 +346,5 @@ public sealed class MediaPipeGestureModel
 
     public string Describe() =>
         $"gesture embedder {EmbedderBytes:N0} bytes ({Blocks + 3} dense layers, {Blocks} residual blocks, centre landmarks {string.Join(",", CentreIndices)}), " +
-        $"canned classifier {ClassifierBytes:N0} bytes, labels {(BundleLabels.Length > 0 ? "read from the bundle" : "built in")}: {string.Join(", ", Labels)}";
+        $"source classifier {ClassifierBytes:N0} bytes; runtime sign classifier {ClassCount} outputs: {string.Join(", ", Labels)}";
 }

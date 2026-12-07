@@ -27,7 +27,7 @@ public enum GestureAction
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum GestureSource
 {
-    /// <summary>One of Google's seven gestures: it works at once, nothing to record.</summary>
+    /// <summary>One of the two built-in thumb gestures: it works at once, nothing to record.</summary>
     ReadyMade,
     /// <summary>A gesture you taught HandGI by showing it to the camera.</summary>
     Mine,
@@ -249,7 +249,7 @@ public sealed class TrainingSummary
 }
 
 /// <summary>
-/// A named set of gestures: Google's seven ready-made ones (each can do something, nothing, or be
+/// A named set of gestures: the two ready-made thumb gestures (each can do something, nothing, or be
 /// replaced) and your own ones with their recorded examples, the learned weights and the decision rules.
 /// </summary>
 public sealed class GestureProfile
@@ -287,7 +287,7 @@ public sealed class GestureProfile
     public bool IsTrained => MineCount > 0 && Weights is not null && Weights.IsValid() && Weights.ClassCount == MineCount + 1;
 
     [JsonIgnore]
-    public bool HasReadyMade => Classes.Any(c => c.IsReadyMade && c.Enabled);
+    public bool HasReadyMade => Classes.Any(c => c.IsReadyMade && c.Enabled && c.Ready is not null);
 
     /// <summary>Something can be recognised: an enabled ready-made gesture or your learned ones.</summary>
     [JsonIgnore]
@@ -354,7 +354,8 @@ public sealed class GestureProfile
     {
         Version = Version,
         Name = Name,
-        Classes = Classes.Select(c => new GestureClass(c.Name, c.Action, c.Hint, c.Source, c.ReadyMadeId) { Enabled = c.Enabled }).ToList(),
+        Classes = Classes.Where(c => !c.IsReadyMade || c.Ready is not null)
+            .Select(c => new GestureClass(c.Name, c.Action, c.Hint, c.Source, c.ReadyMadeId) { Enabled = c.Enabled }).ToList(),
         Weights = Weights,
         Training = Training,
         Decision = Decision,
@@ -373,19 +374,32 @@ public sealed class GestureProfile
 
     public void Save(string path)
     {
-        ValidateContents();
-        Version = CurrentVersion;
-        ModifiedUtc = DateTime.UtcNow;
+        string json = ToJson();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
+        File.WriteAllText(tmp, json);
         File.Move(tmp, path, overwrite: true);
         FilePath = path;
     }
 
+    // The same serialization path serves file persistence and camera-free self-tests.
+    internal string ToJson()
+    {
+        ValidateContents();
+        Version = CurrentVersion;
+        ModifiedUtc = DateTime.UtcNow;
+        return JsonSerializer.Serialize(this, JsonOptions);
+    }
+
     public static GestureProfile Load(string path)
     {
-        string json = File.ReadAllText(path);
+        var profile = FromJson(File.ReadAllText(path));
+        profile.FilePath = path;
+        return profile;
+    }
+
+    internal static GestureProfile FromJson(string json)
+    {
         var root = JsonNode.Parse(json) ?? throw new InvalidDataException("Empty profile file.");
         int version = root["Version"]?.GetValue<int>() ?? 1;
         if (version < 1 || version > CurrentVersion)
@@ -393,7 +407,6 @@ public sealed class GestureProfile
         var profile = version < 2
             ? MigrateFromVersion1(root)
             : JsonSerializer.Deserialize<GestureProfile>(json, JsonOptions) ?? throw new InvalidDataException("Empty profile file.");
-        profile.FilePath = path;
         profile.ValidateContents();
         if (profile.Weights is not null && !profile.Weights.IsValid()) profile.Weights = null;
         profile.EnsureReadyMade();
@@ -412,7 +425,7 @@ public sealed class GestureProfile
             throw new InvalidDataException("Gesture profile contains invalid action thresholds, timing or volume limits.");
     }
 
-    /// <summary>Every ready-made gesture appears exactly once, first and in the standard order.</summary>
+    /// <summary>Keep only supported built-ins, exactly once and first; preserve all custom-gesture ordinals.</summary>
     private void EnsureReadyMade()
     {
         var mine = Classes.Where(c => !c.IsReadyMade).ToList();
@@ -471,8 +484,8 @@ public sealed class GestureProfile
         }
         profile.Weights = null;
         profile.MigrationNote = kept == 0
-            ? "This profile was upgraded: it now starts with Google's 7 ready-made gestures (it had no recorded examples to keep)."
-            : $"This profile was upgraded: Google's 7 ready-made gestures were added and {kept} gesture(s) of yours with {samples} examples were kept. Learn them again in the Trainer.";
+            ? "This profile was upgraded: it now starts with Thumb up and Thumb down (it had no recorded examples to keep)."
+            : $"This profile was upgraded: Thumb up and Thumb down were added and {kept} gesture(s) of yours with {samples} examples were kept. Learn them again in the Trainer.";
         return profile;
     }
 

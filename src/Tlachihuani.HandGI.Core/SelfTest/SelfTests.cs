@@ -73,6 +73,7 @@ public static class SelfTests
         Add(Check("Scheduling policy", ScheduleCheck));
         Add(Check("Palm anchors", AnchorCheck));
         Add(Check("Hand geometry", GeometryCheck));
+        Add(CheckTwoHandTracking());
         Add(Check("Gesture decisions", DeciderCheck));
         Add(Check("Gesture lists: Google's, yours, replaced", ProfileCheck));
         cancellationToken.ThrowIfCancellationRequested();
@@ -112,6 +113,7 @@ public static class SelfTests
             Add(Check("Google's gestures: HandGI vs Google", () => gestures is null ? NoGestures() : GestureReferenceCheck(gestures)));
             Add(device ? Check("Google's gestures on the GPU", () => gestures is null ? NoGestures() : GestureGpuCheck(gestures, adapter, fallback)) : Skip("Google's gestures on the GPU"));
             cancellationToken.ThrowIfCancellationRequested();
+            Add(Check("Sequence signs do not change static sound", () => gestures is null ? NoGestures() : RemovedGesturesCheck(gestures)));
             Add(Check("Your gestures beside Google's", () => gestures is null ? NoGestures() : FusionCheck(gestures)));
             Add(device ? Check("Hand pipeline timing", () => gestures is null ? NoGestures() : PipelineCheck(adapter, fallback, log, gestures)) : Skip("Hand pipeline timing"));
             cancellationToken.ThrowIfCancellationRequested();
@@ -127,6 +129,139 @@ public static class SelfTests
 
         Add(Check("Audio endpoint", () => AudioCheck(log)));
         return results;
+    }
+
+    /// <summary>Camera-free identity, duplicate suppression, epoch and report-copy regression checks.</summary>
+    public static SelfTestResult CheckTwoHandTracking() => Check("Two-hand identity and frame isolation", TwoHandTrackingCheck);
+
+    private static (SelfTestOutcome, string) TwoHandTrackingCheck()
+    {
+        var errors = new List<string>();
+        void Require(bool condition, string message) { if (!condition) errors.Add(message); }
+        HandObservation Hand(float x, float y, float handedness, int sign = 2)
+        {
+            var hand = new HandObservation
+            {
+                HasHand = true, Handedness = handedness, Presence = .99f,
+                Roi = new RotatedRect(x, y, 160, 160, 0),
+            };
+            for (int i = 0; i < 21; i++)
+            {
+                hand.Landmarks[i * 3] = x + (i % 5 - 2) * 8;
+                hand.Landmarks[i * 3 + 1] = y + (i / 5 - 2) * 10;
+            }
+            hand.Ready[sign] = .98f;
+            return hand;
+        }
+        Require(TwoHandIdentityTracker.AnatomicalSide(.95f) == 1 &&
+            TwoHandIdentityTracker.AnatomicalSide(.05f) == 0 &&
+            TwoHandIdentityTracker.AnatomicalSide(.5f) == -1 &&
+            TwoHandIdentityTracker.AnatomicalSide(float.NaN) == -1,
+            "anatomical side mapping or ambiguous-handedness rejection failed");
+        var identities = new TwoHandIdentityTracker();
+        var left = new HandObservation();
+        var right = new HandObservation();
+        var leftInput = Hand(750, 300, .05f, 4);
+        var rightInput = Hand(250, 300, .95f, 3);
+        identities.Update([rightInput, leftInput], 2, 1000, 600, left, right);
+        long leftId = left.TrackId, rightId = right.TrackId;
+        Require(left.HasHand && right.HasHand && leftId > 0 && rightId > 0 && leftId != rightId &&
+            left.Ready[4] == .98f && right.Ready[3] == .98f,
+            "different signs on independent anatomical hands were not preserved");
+        identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.TrackId == leftId && right.TrackId == rightId, "ordinary movement changed track identity");
+        for (int frame = 0; frame < 100; frame++)
+        {
+            // MCP centres remain nearly still while fingers open, close and change sign.
+            // Epochs belong to hands, never to a classifier label or fingertip bounding box.
+            var movingLeft = Hand(720 + MathF.Sin(frame * .08f) * 25, 300, .05f, frame % 5 + 1);
+            var movingRight = Hand(280 + MathF.Cos(frame * .08f) * 25, 300, .95f, (frame + 2) % 5 + 1);
+            movingLeft.TrackId = leftId;
+            movingRight.TrackId = rightId;
+            foreach (int tip in new[] { 4, 8, 12, 16, 20 })
+            {
+                movingLeft.Landmarks[tip * 3 + 1] -= frame % 5 * 10;
+                movingRight.Landmarks[tip * 3 + 1] += frame % 5 * 8;
+            }
+            identities.Update([movingRight, movingLeft], 2, 1000, 600, left, right);
+            Require(left.TrackId == leftId && right.TrackId == rightId,
+                "ordinary movement and sign changes reset an epoch at frame " + frame);
+        }
+
+        // Unknown handedness clears only that lane on this frame. It cannot borrow yesterday's hand.
+        identities.Update([Hand(720, 300, .5f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(!left.HasHand && left.TrackId == 0 && right.TrackId == rightId && left.Landmarks.All(v => v == 0),
+            "uncertain side retained a previous observation");
+        identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.TrackId != leftId && left.TrackId > 0 && right.TrackId == rightId,
+            "reacquisition did not start a new epoch");
+        long reacquiredLeft = left.TrackId;
+        identities.Lost(reacquiredLeft);
+        identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.TrackId != reacquiredLeft, "same-frame lost-and-reacquired crop reused its epoch");
+
+        var firstCrop = Hand(500, 300, .05f);
+        var duplicateCrop = Hand(502, 301, .95f);
+        identities.Update([firstCrop, duplicateCrop], 2, 1000, 600, left, right);
+        Require(!left.HasHand && !right.HasHand, "two crops of one hand satisfied both lanes");
+        identities.Update([Hand(200, 300, .05f), Hand(800, 300, .05f)], 2, 1000, 600, left, right);
+        Require(!left.HasHand && !right.HasHand, "two same-side hands were silently assigned to different lanes");
+        // Crossing is allowed when shape-derived handedness stays certain, never by left/right x order.
+        identities.Update([Hand(250, 300, .05f), Hand(750, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.HasHand && right.HasHand && TwoHandIdentityTracker.Center(left).X < TwoHandIdentityTracker.Center(right).X,
+            "crossed hands were assigned by screen position");
+        var switchedCrop = Hand(250, 300, .95f);
+        switchedCrop.TrackId = left.TrackId;
+        identities.Update([switchedCrop], 1, 1000, 600, left, right);
+        Require(!left.HasHand && !right.HasHand, "a tracked crop transferred its identity to the opposite hand");
+
+        var source = new FrameReport { Sequence = 37, Timestamp100ns = 1234567, Mirror = true };
+        identities.Update([leftInput, rightInput], 2, 1000, 600, left, right);
+        source.LeftHand.Set(left, 1000, 600);
+        source.RightHand.Set(right, 1000, 600);
+        var copy = new FrameReport();
+        source.CopyTo(copy);
+        Require(copy.Timestamp100ns == source.Timestamp100ns && copy.LeftHand.SignName == "Open hand" &&
+            copy.RightHand.SignName == "Closed fist" && copy.LeftHand.CenterX > copy.RightHand.CenterX &&
+            copy.LeftHand.Landmarks[0] == source.LeftHand.Landmarks[0],
+            "frame copy changed raw coordinates, signs, or the common timestamp");
+        source.LeftHand.Landmarks[0] = -999;
+        Require(copy.LeftHand.Landmarks[0] != -999, "frame copies share mutable landmark storage");
+        identities.Update([], 0, 1000, 600, left, right);
+        copy.LeftHand.Set(left, 1000, 600);
+        Require(!copy.LeftHand.HasHand && copy.LeftHand.TrackId == 0 && copy.LeftHand.SignName is null &&
+            copy.LeftHand.Ready.All(p => p == 0), "no-hand frame leaked a sign from the last frame");
+        string[] names = ["Thumb down", "Thumb up", "Closed fist", "Open hand", "Peace and love"];
+        for (int sign = 1; sign <= 5; sign++)
+        {
+            var hand = Hand(500, 300, .05f, sign);
+            hand.TrackId = 1;
+            copy.LeftHand.Set(hand, 1000, 600);
+            Require(copy.LeftHand.SignName == names[sign - 1] && copy.LeftHand.Confidence > .9f,
+                "the sign contract changed for output " + sign);
+        }
+        var unknown = Hand(500, 300, .05f, 0);
+        unknown.TrackId = 1;
+        copy.LeftHand.Set(unknown, 1000, 600);
+        Require(copy.LeftHand.HasHand && copy.LeftHand.SignName is null && copy.LeftHand.Confidence == 0,
+            "unknown shape became a confident sequence sign");
+
+        var anchors = new float[6 * HandGraphs.CandidateStride];
+        for (int i = 0; i < 6; i++)
+        {
+            var palm = anchors.AsSpan(i * HandGraphs.CandidateStride, HandGraphs.CandidateStride);
+            float x = i == 5 ? 650 : 200 + i;
+            palm[0] = .99f - .01f * i;
+            palm[1] = x; palm[2] = 250; palm[3] = x + 80; palm[4] = 330;
+            palm[5] = x + 40; palm[6] = 330; palm[9] = x + 40; palm[10] = 260;
+        }
+        int[] selected = new int[6];
+        int selectedCount = TwoHandIdentityTracker.SelectPalms(anchors, selected, .5f, 1000, 600);
+        Require(selectedCount == 2 && selected[0] == 0 && selected[1] == 5 && HandGraphs.Candidates > 4,
+            "duplicate high-score anchors hid the second palm");
+        return errors.Count == 0
+            ? (SelfTestOutcome.Pass, "Anatomical sides, independent signs, crossing, duplicate crops, uncertain/lost/reacquired epochs, NMS, monotonic frame timestamps and copied buffers passed without camera access.")
+            : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
     private static SelfTestResult Check(string name, Func<(SelfTestOutcome Outcome, string Detail)> body)
@@ -330,16 +465,19 @@ public static class SelfTests
     {
         public float Level { get; private set; } = 0.5f;
         public bool Muted { get; private set; }
+        public int Writes { get; private set; }
         public event Action<float, bool>? Changed;
 
         public void SetLevel(float level)
         {
+            Writes++;
             Level = level;
             Changed?.Invoke(Level, Muted);
         }
 
         public void ToggleMute()
         {
+            Writes++;
             Muted = !Muted;
             Changed?.Invoke(Level, Muted);
         }
@@ -409,12 +547,12 @@ public static class SelfTests
     {
         var errors = new List<string>();
         var p = GestureProfile.CreateDefault();
-        if (p.Classes.Count != ReadyGestures.All.Count || p.MineCount != 0)
+        if (p.Classes.Count != 2 || ReadyGestures.All.Count != 2 || p.MineCount != 0)
             errors.Add($"a new profile has {p.Classes.Count} gestures ({p.MineCount} of your own); expected Google's {ReadyGestures.All.Count}");
         if (!p.IsUsable || p.NeedsTraining) errors.Add("a new profile cannot be used without training");
         GestureAction ActionOf(string id) => p.Classes.First(c => c.IsReadyMade && c.ReadyMadeId == id).Action;
-        if (ActionOf("Thumb_Up") != GestureAction.VolumeUp || ActionOf("Thumb_Down") != GestureAction.VolumeDown || ActionOf("Closed_Fist") != GestureAction.MuteToggle)
-            errors.Add("the starting actions are not thumb up = volume up, thumb down = volume down, fist = mute");
+        if (ActionOf("Thumb_Up") != GestureAction.VolumeUp || ActionOf("Thumb_Down") != GestureAction.VolumeDown)
+            errors.Add("the starting actions are not thumb up = volume up and thumb down = volume down");
         int up = p.Classes.FindIndex(c => c.IsReadyMade && c.ReadyMadeId == "Thumb_Up");
 
         int pinky = p.AddMine("Little finger up", GestureAction.None);
@@ -429,22 +567,14 @@ public static class SelfTests
         for (int i = 0; i < 5; i++) p.Samples.Add(RandomRow(rng), 0);
         for (int i = 0; i < 7; i++) p.Samples.Add(RandomRow(rng), 1);
 
-        string path = Path.Combine(Path.GetTempPath(), $"handgi-selftest-{Guid.NewGuid():N}.json");
-        try
-        {
-            p.Save(path);
-            var q = GestureProfile.Load(path);
-            bool same = q.Classes.Count == p.Classes.Count && q.Classes.Zip(p.Classes).All(x =>
-                x.First.Name == x.Second.Name && x.First.Source == x.Second.Source && x.First.Action == x.Second.Action &&
-                x.First.Enabled == x.Second.Enabled && x.First.ReadyMadeId == x.Second.ReadyMadeId);
-            if (!same) errors.Add("the gestures came back changed after saving and loading");
-            if (q.Samples.Count != 12 || q.Samples.CountOf(1) != 7 || MaxDiff(q.Samples.Features[11], p.Samples.Features[11]) != 0)
-                errors.Add("the recorded examples came back changed after saving and loading");
-        }
-        finally
-        {
-            TryDelete(path);
-        }
+        // Exercise the production JSON codec without creating scratch in a user profile.
+        var q = GestureProfile.FromJson(p.ToJson());
+        bool same = q.Classes.Count == p.Classes.Count && q.Classes.Zip(p.Classes).All(x =>
+            x.First.Name == x.Second.Name && x.First.Source == x.Second.Source && x.First.Action == x.Second.Action &&
+            x.First.Enabled == x.Second.Enabled && x.First.ReadyMadeId == x.Second.ReadyMadeId);
+        if (!same) errors.Add("the gestures came back changed after serialization");
+        if (q.Samples.Count != 12 || q.Samples.CountOf(1) != 7 || MaxDiff(q.Samples.Features[11], p.Samples.Features[11]) != 0)
+            errors.Add("the recorded examples came back changed after serialization");
 
         p.RemoveMine(myUp);
         if (!p.Classes[up].Enabled) errors.Add("removing your replacement did not bring Google's thumb up back");
@@ -466,38 +596,29 @@ public static class SelfTests
             Samples = new { Labels = new[] { 0, 0, 1 }, Data = Convert.ToBase64String(MemoryMarshal.AsBytes(data.AsSpan())) },
             Decision = new { EnterThreshold = 0.8f, ExitThreshold = 0.5f },
         });
-        string oldPath = Path.Combine(Path.GetTempPath(), $"handgi-selftest-v1-{Guid.NewGuid():N}.json");
-        try
+        var old = GestureProfile.FromJson(json);
+        if (old.Classes.Count(c => c.IsReadyMade) != ReadyGestures.All.Count || old.MineCount != 2 || old.Samples.Count != 3)
         {
-            File.WriteAllText(oldPath, json);
-            var old = GestureProfile.Load(oldPath);
-            if (old.Classes.Count(c => c.IsReadyMade) != ReadyGestures.All.Count || old.MineCount != 2 || old.Samples.Count != 3)
-            {
-                errors.Add($"an old profile was not upgraded to Google's gestures + its own ({old.Classes.Count} gestures, {old.Samples.Count} examples)");
-            }
-            else
-            {
-                var expected = MediaPipeGestureModel.Normalize(hand, 1280, 720);
-                double dxy = 0;
-                for (int i = 0; i < HandGraphs.LandmarkCount; i++)
-                {
-                    dxy = Math.Max(dxy, Math.Abs(old.Samples.Features[0][i * 3] - expected[i * 3]));
-                    dxy = Math.Max(dxy, Math.Abs(old.Samples.Features[0][i * 3 + 1] - expected[i * 3 + 1]));
-                }
-                if (dxy > 1e-3) errors.Add($"old examples were converted wrongly (off by {dxy:0.0000})");
-            }
-            if (old.Weights is not null || old.MigrationNote is null) errors.Add("an upgraded profile did not ask for its gestures to be learned again");
-            if (MathF.Abs(old.Decision.EnterThreshold - 0.65f) > 1e-4f) errors.Add("an upgraded profile kept the old start threshold");
+            errors.Add($"an old profile was not upgraded to Google's gestures + its own ({old.Classes.Count} gestures, {old.Samples.Count} examples)");
         }
-        finally
+        else
         {
-            TryDelete(oldPath);
+            var expected = MediaPipeGestureModel.Normalize(hand, 1280, 720);
+            double dxy = 0;
+            for (int i = 0; i < HandGraphs.LandmarkCount; i++)
+            {
+                dxy = Math.Max(dxy, Math.Abs(old.Samples.Features[0][i * 3] - expected[i * 3]));
+                dxy = Math.Max(dxy, Math.Abs(old.Samples.Features[0][i * 3 + 1] - expected[i * 3 + 1]));
+            }
+            if (dxy > 1e-3) errors.Add($"old examples were converted wrongly (off by {dxy:0.0000})");
         }
+        if (old.Weights is not null || old.MigrationNote is null) errors.Add("an upgraded profile did not ask for its gestures to be learned again");
+        if (MathF.Abs(old.Decision.EnterThreshold - 0.65f) > 1e-4f) errors.Add("an upgraded profile kept the old start threshold");
 
         return errors.Count == 0
-            ? (SelfTestOutcome.Pass, "A new list starts with Google's 7 gestures (thumb up = volume up, thumb down = volume down, fist = mute) and works without training. " +
+            ? (SelfTestOutcome.Pass, "A new static list starts with Google's two thumb signs (thumb up = volume up, thumb down = volume down) and works without training. " +
                                      "Your own gestures are added and numbered; a replacement takes over its gesture's action and switches Google's off; removing it brings Google's back. " +
-                                     "Saving and loading keeps everything; an old profile is upgraded and keeps its examples.")
+                                     "JSON serialization keeps everything; an old profile is upgraded and keeps its examples.")
             : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
@@ -506,20 +627,6 @@ public static class SelfTests
         var row = new float[SampleSet.Dimension];
         for (int i = 0; i < row.Length; i++) row[i] = (float)Gaussian(rng);
         return row;
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
     }
 
     // ------------------------------------------------------------------ GPU checks
@@ -1302,7 +1409,7 @@ public static class SelfTests
 
     private sealed record GestureCase(string Name, int Width, int Height, float[] Pixels, float[] Normalized, float[] Embedding, float[] Probs);
 
-    /// <summary>Google's own answers (TensorFlow Lite) for 18 hands, built into HandGI (see tools\gesture_reference.py).</summary>
+    /// <summary>Google's recorded TensorFlow Lite answers, projected onto HandGI's retained output rows (see tools\gesture_reference.py).</summary>
     private static List<GestureCase> LoadGestureCases()
     {
         using var stream = typeof(SelfTests).Assembly.GetManifestResourceStream("HandGI.Core.SelfTest.gesture_vectors.json")
@@ -1313,19 +1420,36 @@ public static class SelfTests
         {
             float[] Floats(string name) => c.GetProperty(name).EnumerateArray().Select(v => (float)v.GetDouble()).ToArray();
             cases.Add(new GestureCase(c.GetProperty("name").GetString() ?? "?", c.GetProperty("width").GetInt32(), c.GetProperty("height").GetInt32(),
-                Floats("landmarks_px"), Floats("normalized"), Floats("embedding"), Floats("probs")));
+                Floats("landmarks_px"), Floats("normalized"), Floats("embedding"), RetainedReferenceProbabilities(Floats("probs"))));
         }
         return cases;
     }
 
+    // The upstream fixture intentionally keeps all eight source-model outputs. Derive the
+    // independent golden result from source rows None=0, Thumb_Down=4, Thumb_Up=5, Closed_Fist=1, Open_Palm=2, Victory=6, then
+    // renormalize exactly as a softmax over only those six retained logits does.
+    private static float[] RetainedReferenceProbabilities(float[] source)
+    {
+        if (source.Length != 8 || source.Any(p => !float.IsFinite(p) || p < 0))
+            throw new InvalidDataException("A gesture reference must contain the eight original source probabilities.");
+        int[] sourceRows = [0, 4, 5, 1, 2, 6];
+        double sum = sourceRows.Sum(i => (double)source[i]);
+        if (!(sum > 0) || !double.IsFinite(sum)) throw new InvalidDataException("The retained reference probabilities cannot be normalized.");
+        return sourceRows.Select(i => (float)(source[i] / sum)).ToArray();
+    }
+
     private static string LabelOf(ReadOnlySpan<float> probs) => MediaPipeGestureModel.Labels[ArgMax(probs)];
 
-    /// <summary>HandGI's copy of Google's networks (CPU) against Google's TensorFlow Lite answers.</summary>
+    /// <summary>HandGI's six-output network (CPU) against the explicitly projected TensorFlow Lite answers.</summary>
     private static (SelfTestOutcome, string) GestureReferenceCheck(MediaPipeGestureModel model)
     {
         var cases = LoadGestureCases();
         double dn = 0, de = 0, dp = 0;
         var errors = new List<string>();
+        if (MediaPipeGestureModel.ClassCount != 6 || HandGraphs.ReadyCount != 6 ||
+            !MediaPipeGestureModel.Labels.SequenceEqual(new[] { "None", "Thumb_Down", "Thumb_Up", "Closed_Fist", "Open_Palm", "Victory" }) ||
+            model.CannedW.Length != 6 * MediaPipeGestureModel.EmbeddingSize || model.CannedB.Length != 6)
+            errors.Add("the runtime classifier does not contain exactly the six retained output rows");
         foreach (var c in cases)
         {
             var n = MediaPipeGestureModel.Normalize(c.Pixels, c.Width, c.Height);
@@ -1334,10 +1458,10 @@ public static class SelfTests
             dn = Math.Max(dn, MaxDiff(n, c.Normalized));
             de = Math.Max(de, MaxDiff(e, c.Embedding));
             dp = Math.Max(dp, MaxDiff(p, c.Probs));
-            if (ArgMax(p) != ArgMax(c.Probs)) errors.Add($"{c.Name}: HandGI says {LabelOf(p)}, Google says {LabelOf(c.Probs)}");
+            if (ArgMax(p) != ArgMax(c.Probs)) errors.Add($"{c.Name}: HandGI says {LabelOf(p)}, the retained source rows say {LabelOf(c.Probs)}");
         }
         int shapes = cases.Select(c => (c.Width, c.Height)).Distinct().Count();
-        string detail = $"{cases.Count} hands in {shapes} picture shapes: the same answer as Google for {cases.Count - errors.Count}/{cases.Count}; " +
+        string detail = $"{cases.Count} hands in {shapes} picture shapes: the same answer as the retained source rows for {cases.Count - errors.Count}/{cases.Count}; " +
                         $"largest differences: hand position {dn:0.0e0}, Google's 128 numbers {de:0.0e0}, gesture probabilities {dp:0.0e0}. {model.Describe()}.";
         bool close = dn <= 1e-4 && de <= 2e-3 && dp <= 1e-3;
         return errors.Count == 0 && close
@@ -1345,7 +1469,7 @@ public static class SelfTests
             : (SelfTestOutcome.Fail, string.Join("; ", errors.Prepend(detail)));
     }
 
-    /// <summary>The same 18 hands through HandGI's GPU graph (DirectML), compared with Google's answers.</summary>
+    /// <summary>The same synthetic reference hands through the six-output GPU graph, compared with projected source answers.</summary>
     private static (SelfTestOutcome, string) GestureGpuCheck(MediaPipeGestureModel model, int adapter, bool fallback)
     {
         var cases = LoadGestureCases();
@@ -1387,7 +1511,7 @@ public static class SelfTests
                     dn = Math.Max(dn, MaxDiff(normalized.B.AsSpan(i * MediaPipeGestureModel.InputSize, MediaPipeGestureModel.InputSize), c.Normalized));
                     de = Math.Max(de, MaxDiff(embedding.B.AsSpan(i * MediaPipeGestureModel.EmbeddingSize, MediaPipeGestureModel.EmbeddingSize), c.Embedding));
                     dp = Math.Max(dp, MaxDiff(p, c.Probs));
-                    if (ArgMax(p) != ArgMax(c.Probs)) errors.Add($"{c.Name}: the GPU says {LabelOf(p)}, Google says {LabelOf(c.Probs)}");
+                    if (ArgMax(p) != ArgMax(c.Probs)) errors.Add($"{c.Name}: the GPU says {LabelOf(p)}, the retained source rows say {LabelOf(c.Probs)}");
                 }
             }
             finally
@@ -1396,12 +1520,50 @@ public static class SelfTests
             }
         }
         string where = adapter < 0 ? "the CPU" : $"GPU adapter {adapter}";
-        string detail = $"{cases.Count} hands on {where}: the same answer as Google for {cases.Count - errors.Count}/{cases.Count}; " +
+        string detail = $"{cases.Count} hands on {where}: the same answer as the retained source rows for {cases.Count - errors.Count}/{cases.Count}; " +
                         $"largest differences: hand position {dn:0.0e0}, Google's 128 numbers {de:0.0e0}, gesture probabilities {dp:0.0e0}; one batch {ms:0.00} ms.";
         bool close = dn <= 1e-4 && de <= 5e-3 && dp <= 2e-3;
         return errors.Count == 0 && close
             ? (SelfTestOutcome.Pass, detail)
             : (SelfTestOutcome.Fail, string.Join("; ", errors.Prepend(detail)));
+    }
+
+    /// <summary>Non-static poses pass through the real CPU classifier, fusion and decision path without an action.</summary>
+    private static (SelfTestOutcome, string) RemovedGesturesCheck(MediaPipeGestureModel model)
+    {
+        string[] removed = ["Closed_Fist", "Open_Palm", "Pointing_Up", "Victory", "ILoveYou"];
+        var cases = LoadGestureCases();
+        var errors = new List<string>();
+        int checkedHands = 0;
+        float highestThumb = 0;
+        foreach (string id in removed)
+        {
+            var examples = cases.Where(c => c.Name.StartsWith(id + " ", StringComparison.Ordinal)).ToList();
+            if (examples.Count == 0) errors.Add($"no synthetic reference covers non-static gesture {id}");
+            foreach (var example in examples)
+            {
+                var profile = GestureProfile.CreateDefault();
+                var volume = new FakeVolume();
+                var events = new List<GestureEvent>();
+                var decider = new GestureDecider(profile, volume, () => true);
+                var fusion = new GestureFusion();
+                var normalized = MediaPipeGestureModel.Normalize(example.Pixels, example.Width, example.Height);
+                var embedding = model.Embed(normalized);
+                var probabilities = model.Classify(embedding);
+                var fused = new float[HandGraphs.MaxGestures];
+                fusion.Fuse(profile, model, probabilities, Array.Empty<float>(), embedding, fused);
+                highestThumb = Math.Max(highestThumb, Math.Max(probabilities[1], probabilities[2]));
+                if (fused.Take(profile.Classes.Count).Any(p => p >= profile.Decision.EnterThreshold))
+                    errors.Add($"{example.Name}: a removed shape passed the default gesture-entry threshold");
+                for (int frame = 0; frame < 90; frame++)
+                    decider.Update(true, fused, .5f, frame * (1000d / 30), 0, events);
+                if (decider.ActiveClass != -1 || events.Count != 0 || volume.Writes != 0)
+                    errors.Add($"{example.Name}: a held removed shape produced a recognition event or audio write");
+                checkedHands++;
+            }
+        }
+        string detail = $"All five non-static shapes covered by {checkedHands} synthetic references; 90 frames each through the six-output classifier, fusion and armed decision layer with an inert audio sink. Highest thumb probability {highestThumb:0.000}; no recognition events or audio writes.";
+        return errors.Count == 0 ? (SelfTestOutcome.Pass, detail) : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
     /// <summary>
@@ -1414,7 +1576,8 @@ public static class SelfTests
         var errors = new List<string>();
         var cases = LoadGestureCases();
         var upCase = cases.First(c => LabelOf(c.Probs) == "Thumb_Up");
-        var palmCase = cases.First(c => LabelOf(c.Probs) == "Open_Palm");
+        var downCase = cases.First(c => c.Name.StartsWith("Thumb_Down ", StringComparison.Ordinal));
+        var palmCase = cases.First(c => c.Name.StartsWith("Open_Palm ", StringComparison.Ordinal));
         var pinkyCase = cases.First(c => c.Name.StartsWith("Pinky", StringComparison.OrdinalIgnoreCase));
 
         var profile = GestureProfile.CreateDefault();
@@ -1428,11 +1591,14 @@ public static class SelfTests
             return ArgMax(fused.AsSpan(0, profile.Classes.Count));
         }
         int up = profile.Classes.FindIndex(c => c.ReadyMadeId == "Thumb_Up");
-        int palm = profile.Classes.FindIndex(c => c.ReadyMadeId == "Open_Palm");
+        int down = profile.Classes.FindIndex(c => c.ReadyMadeId == "Thumb_Down");
         int thumbUpLabel = Array.IndexOf(MediaPipeGestureModel.Labels, "Thumb_Up");
+        int thumbDownLabel = Array.IndexOf(MediaPipeGestureModel.Labels, "Thumb_Down");
 
         if (Fuse(upCase) != up || MathF.Abs(fused[up] - upCase.Probs[thumbUpLabel]) > 1e-6f) errors.Add("Google's thumb up did not come through unchanged");
         float google = fused[up];
+        if (Fuse(downCase) != down || MathF.Abs(fused[down] - downCase.Probs[thumbDownLabel]) > 1e-6f)
+            errors.Add("the retained thumb-down output did not map unchanged to the thumb-down profile row");
         profile.Classes[up].Enabled = false;
         Fuse(upCase);
         if (fused[up] != 0) errors.Add("a switched-off gesture was still recognised");
@@ -1453,9 +1619,10 @@ public static class SelfTests
         if (Fuse(pinkyCase) != mine || MathF.Abs(fused[mine] - 0.9f) > 1e-3f) errors.Add("your gesture did not win when it was shown");
         float yours = fused[mine];
         if (profile.Classes[mine].Action != GestureAction.VolumeUp) errors.Add("your replacement does not turn the volume up");
-        int other = Fuse(palmCase);
+        Fuse(palmCase);
         float palmSimilarity = fusion.Similarity[0];
-        if (fused[mine] != 0 || other != palm) errors.Add($"an open palm was taken for your gesture (similarity {palmSimilarity:0.00})");
+        if (fused[mine] != 0 || fused.Take(profile.Classes.Count).Any(p => p >= profile.Decision.EnterThreshold))
+            errors.Add($"an untrained open palm was taken for an enabled gesture (similarity {palmSimilarity:0.00})");
         Fuse(upCase);
         float upSimilarity = fusion.Similarity[0];
         if (fused[up] != 0 || fused[mine] != 0) errors.Add("the replaced thumb up still did something");
@@ -1467,7 +1634,7 @@ public static class SelfTests
         else if (Fuse(upCase) != up) errors.Add("Google's thumb up did not work again after removing your replacement");
 
         return errors.Count == 0
-            ? (SelfTestOutcome.Pass, $"Thumb up → volume up (Google {google:P0}); switched off → nothing; replaced by your own gesture → yours wins ({yours:P0}) and Google's thumb up does nothing; " +
+            ? (SelfTestOutcome.Pass, $"Thumb up and down map unchanged to their profile rows (thumb up {google:P0}); switched off → nothing; replaced by your own gesture → yours wins ({yours:P0}) and Google's thumb up does nothing; " +
                                      $"an open palm is not taken for yours (similarity {palmSimilarity:0.00}, thumb up {upSimilarity:0.00}, needed 0.80); removing yours brings Google's back.")
             : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }

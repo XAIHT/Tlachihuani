@@ -3,7 +3,7 @@
 Esta guía verifica el cliente alojado, el BFF de la nube y el conector saliente
 del PC dentro de un entorno de desarrollo aislado. No instala aplicaciones,
 no cambia xaiht.org, no expone el PC a Internet ni modifica las cuentas activas
-de Tlamatini. Torrenter conserva su funcionamiento independiente.
+de Tlamatini. Torrenter conserva su funcionamiento independiente. Para enviar mensajes desde xaiht.org a través de XT en la versión publicada, consulta la [guía de configuración](xaiht-link.md).
 
 ## Ejecutar la verificación
 

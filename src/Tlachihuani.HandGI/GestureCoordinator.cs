@@ -1,0 +1,479 @@
+// Tlachihuani — Angela López Mendoza · XAIHT
+// tlachihuani:trace-off (camera-frame polling; recognized desktop actions are explicitly logged)
+using HandGI.Core.Engine;
+using HandGI.Core.Gestures;
+using HandGI.Core.Util;
+
+namespace HandGI.App;
+
+// The UI message loop owns this coordinator. Recognition consumes immutable, same-frame pairs;
+// only this coordinator grants permission to dispatch desktop actions.
+internal sealed partial class AppController
+{
+    internal GestureLibrary GestureLibrary { get; }
+    internal WindowGestureActions WindowActions { get; }
+    private readonly GestureRuntime gestureRuntime = new();
+    private readonly GestureAttemptTrace attemptTrace = new();
+    private readonly GestureObservation[] gestureReports = new GestureObservation[GestureEngine.GestureObservationCapacity];
+    private double gestureFps;
+    private long gestureDeliveryEpoch;
+    private bool gestureWasArmed;
+    private string gestureActionMessage = "";
+    private long gestureActionMessageUntil;
+    private int gestureSuspensions;
+    private IHandGIHost? gestureHost;
+    private GesturePracticeForm? gesturePractice;
+    private readonly GestureRuntime practiceRuntime = new();
+    private Guid? practiceId;
+    internal string GestureStatus { get; private set; } = "Camera off.";
+    internal GestureRuntimeResult GestureFeedback { get; private set; } = new(GestureRuntimeStatus.Idle, "Camera off.");
+    internal GestureRuntimeResult PracticeFeedback => practiceRuntime.LastResult;
+    internal GestureFrame? LatestGestureFrame { get; private set; }
+    internal bool GesturePracticeVisible => gesturePractice is { IsDisposed: false, Visible: true };
+    internal event Action? GestureFeedbackChanged;
+    internal event Action<GestureNotification>? GestureNotificationReady;
+    internal event Action<GestureLiveFeedback>? GestureLiveFeedbackReady;
+    internal GestureLiveFeedback? CurrentLiveFeedback { get; private set; }
+    private long nextLiveFeedbackAt;
+    private int enabledGestureCount;
+    private readonly HashSet<Guid> notifiedGestureTokens = [];
+    private readonly Queue<Guid> notifiedGestureOrder = [];
+    private int staticNotificationClass = -1;
+    private bool staticActionNotified;
+
+    internal void AttachHost(IHandGIHost host) => gestureHost = host;
+
+    private void ConfigureGestures()
+    {
+        ResetGestureDelivery();
+        attemptTrace.Clear();
+        var definitions = GestureLibrary.Items;
+        gestureRuntime.Configure(definitions);
+        enabledGestureCount = definitions.Count(item => item.Enabled);
+        ConfigureSequenceSignReservations();
+        WindowActions.Cancel("The gesture library changed. Start again.");
+        if (practiceId is Guid id)
+        {
+            var definition = GestureLibrary.Get(id);
+            if (definition is not null && definition.Sequence.Validate() is null)
+            {
+                definition.Enabled = true;
+                practiceRuntime.Configure([definition]);
+            }
+            else practiceRuntime.Configure([]);
+        }
+    }
+
+    private void ConfigureSequenceSignReservations()
+    {
+        var stages = GestureLibrary.Items.Where(item => item.Enabled).SelectMany(item => item.Sequence.States).ToArray();
+        var left = stages.Where(stage => !GestureHandCondition.IsSign(stage.RightSign) && stage.LeftSign is "Thumb up" or "Thumb down").Select(stage => stage.LeftSign!).ToArray();
+        var right = stages.Where(stage => !GestureHandCondition.IsSign(stage.LeftSign) && stage.RightSign is "Thumb up" or "Thumb down").Select(stage => stage.RightSign!).ToArray();
+        HasSequenceVolumeReservations = left.Length > 0 || right.Length > 0;
+        Engine?.ReserveSequenceSigns(left, right);
+    }
+
+    internal bool HasSequenceVolumeReservations { get; private set; }
+
+    private void ResetGestureDelivery()
+    {
+        gestureDeliveryEpoch++;
+        Engine?.ResetGestureDelivery();
+    }
+
+    internal IDisposable SuspendGestureActions()
+    {
+        ResetGestureDelivery();
+        attemptTrace.Clear();
+        gestureSuspensions++;
+        if (Engine is not null) { Engine.SuppressActions = true; Engine.Armed = false; }
+        gestureRuntime.Reset("Editing or practice is open. Desktop control is paused.");
+        WindowActions.Cancel("Desktop control is paused.");
+        gestureWasArmed = false;
+        return new GestureSuspension(this);
+    }
+
+    private sealed class GestureSuspension(AppController app) : IDisposable
+    {
+        private AppController? owner = app;
+        public void Dispose()
+        {
+            if (owner is not AppController app) return;
+            owner = null;
+            app.ResetGestureDelivery();
+            app.gestureSuspensions = Math.Max(0, app.gestureSuspensions - 1);
+            if (app.Engine is not null) { app.Engine.Armed = false; app.Engine.SuppressActions = app.gestureSuspensions > 0; }
+            app.gestureRuntime.Reset("Hand control is paused. Turn it on when ready.");
+            app.WindowActions.Cancel("Hand control is paused.");
+            app.gestureWasArmed = false;
+        }
+    }
+
+    internal void PumpGestures()
+    {
+        if (IsClosed) return;
+        long now100ns = QpcClock.Now100ns();
+        long now = now100ns / 10_000;
+        bool running = Engine?.State == EngineState.Running;
+        bool armed = running && Engine!.ActionsEnabled && gestureSuspensions == 0;
+        SetGestureArmed(armed);
+        if (!running)
+        {
+            if (LatestGestureFrame is not null)
+            {
+                LatestGestureFrame = null;
+                gestureRuntime.Reset("Camera off.");
+                practiceRuntime.Reset("Camera off. Start the camera when you are ready.");
+                WindowActions.Cancel("Camera off.");
+            }
+            gestureFps = 0;
+            GestureStatus = "Camera off.";
+            GestureFeedback = new(GestureRuntimeStatus.WaitingForHands, GestureStatus);
+            PublishLiveFeedback(false, false, now100ns);
+            return;
+        }
+        var source = Engine!;
+        int count = source.DrainGestureObservations(gestureReports, out bool interrupted, out bool newControlSession, out long generation);
+        ConsumeGestureObservations(gestureReports.AsSpan(0, count), interrupted, armed, now100ns, source, generation, newControlSession);
+        if (count == 0)
+        {
+            PollGestureClock(now100ns);
+            if (armed) attemptTrace.Observe(GestureFeedback, null, now100ns, Log);
+            if (WindowActions.IsMoving)
+            {
+                var expired = WindowActions.Expire(now);
+                if (!WindowActions.IsMoving) RememberActionMessage(expired.Message);
+            }
+            GestureStatus = Environment.TickCount64 < gestureActionMessageUntil ? gestureActionMessage : GestureFeedback.Message;
+            PublishLiveFeedback(true, armed, now100ns);
+        }
+    }
+
+    internal void PollGestureClock(long now100ns)
+    {
+        // The final on-time frame may still be in inference. Normal deadlines are decided
+        // by captured observations; the wall clock only declares a genuine stream stall.
+        if (LatestGestureFrame is not { } latest || now100ns - latest.Timestamp100ns <= GestureRuntime.MaximumFrameGapMilliseconds * 10_000L) return;
+        GestureFeedback = gestureRuntime.Expire100ns(now100ns);
+        practiceRuntime.Expire100ns(now100ns);
+    }
+
+    internal void ConsumeGestureObservations(ReadOnlySpan<GestureObservation> reports, bool interrupted, bool armed, long now100ns,
+        GestureEngine? source = null, long generation = 0, bool newControlSession = false)
+    {
+        if (interrupted)
+        {
+            attemptTrace.Clear();
+            LatestGestureFrame = null;
+            const string reason = "Camera observation history changed. Start the gesture again.";
+            if (newControlSession)
+            {
+                gestureRuntime.Reset(reason);
+                practiceRuntime.Reset(reason);
+            }
+            else
+            {
+                gestureRuntime.InterruptObservations(reason);
+                practiceRuntime.InterruptObservations(reason);
+            }
+            GestureFeedback = gestureRuntime.LastResult;
+            WindowActions.Cancel("Camera observation history changed.");
+        }
+        GestureCompletion? pending = null;
+        nint pendingWindow = 0;
+        long pendingCapture = 0;
+        long epoch = gestureDeliveryEpoch;
+        void WithholdPending(string reason)
+        {
+            if (pending is null) return;
+            var withheld = pending;
+            pending = null;
+            string message = $"Gesture recognized. {reason}";
+            Log.Info($"Gesture {withheld.Name}: {message}");
+            NotifyGestureCompletion(withheld, GestureNotificationKind.Failure, message);
+        }
+        for (int i = 0; i < reports.Length; i++)
+        {
+            if (epoch != gestureDeliveryEpoch || IsClosed)
+            {
+                WithholdPending("Hand control changed before the action.");
+                break;
+            }
+            var report = reports[i];
+            gestureFps = report.Fps;
+            var frame = new GestureFrame(report.Sequence, report.Timestamp100ns / 10_000, Sample(report.Left),
+                Sample(report.Right), report.Mirror, report.HandPresenceUncertain, report.Timestamp100ns);
+            bool newest = i == reports.Length - 1;
+            if (report.Recording)
+            {
+                WithholdPending("Teaching started before the action.");
+                PauseForTeaching(frame, now100ns);
+                continue;
+            }
+            long received = Engine is null ? now100ns : QpcClock.Now100ns();
+            if (pending is not null)
+            {
+                if (received - pendingCapture > GestureRuntime.MaximumFrameGapMilliseconds * 10_000L)
+                    WithholdPending("The camera update arrived too late to act.");
+                else if (pendingWindow == 0 || pendingWindow != report.Foreground)
+                    WithholdPending("The active window changed before the action.");
+                else if (!GestureMotion.MatchesCompletion(pending, frame))
+                    WithholdPending("The finishing hand pose changed before the action.");
+            }
+            var guard = new GestureDispatchGuard(source, generation, pending is null ? report.Timestamp100ns : pendingCapture);
+            ProcessGestureFrame(frame, received / 10_000, armed, received, newest, newest ? pending : null, report.Foreground, guard);
+            if (pending is not null && (GestureFeedback.Status != GestureRuntimeStatus.Correct || GestureFeedback.GestureId != pending.GestureId))
+                WithholdPending("Tracking changed before the action.");
+            if (armed && !newest && GestureFeedback.Completion is { } match)
+            {
+                WithholdPending("A later gesture finished before the action.");
+                pending = match;
+                pendingWindow = report.Foreground;
+                pendingCapture = frame.Timestamp100ns;
+            }
+        }
+    }
+
+    private void PauseForTeaching(GestureFrame frame, long now100ns)
+    {
+        attemptTrace.Clear();
+        LatestGestureFrame = frame;
+        gestureRuntime.Reset("Teaching a sign. Desktop control is paused.");
+        practiceRuntime.Reset("Finish teaching the sign before practicing a sequence.");
+        WindowActions.Cancel("Teaching a sign.");
+        GestureStatus = gestureRuntime.LastResult.Message;
+        GestureFeedback = gestureRuntime.LastResult;
+        PublishLiveFeedback(true, false, now100ns, "Teaching · actions paused");
+    }
+
+    internal void SetGestureArmed(bool armed)
+    {
+        if (armed != gestureWasArmed)
+        {
+            attemptTrace.Clear();
+            gestureRuntime.Reset(armed ? "Show the gesture from its first stage." : "Hand control is paused.");
+            WindowActions.Cancel("Hand control changed. Start again.");
+            gestureWasArmed = armed;
+        }
+    }
+
+    internal void ProcessGestureFrame(GestureFrame frame, long now, bool armed, long? preciseNow100ns = null,
+        bool newest = true, GestureCompletion? pending = null, nint? expectedForeground = null, GestureDispatchGuard guard = default)
+    {
+        LatestGestureFrame = frame;
+        long received100ns = preciseNow100ns ?? (now is >= 0 and <= long.MaxValue / 10_000 ? now * 10_000 : -1);
+        long captured100ns;
+        try { captured100ns = frame.Timestamp100ns; }
+        catch (OverflowException) { captured100ns = -1; }
+        if (now < 0 || received100ns < 0 || captured100ns < 0 || frame.TimestampMilliseconds < 0 ||
+            (captured100ns > received100ns && captured100ns - received100ns > 50 * 10_000L) ||
+            (received100ns >= captured100ns && received100ns - captured100ns > GestureRuntime.MaximumFrameGapMilliseconds * 10_000L))
+        {
+            gestureRuntime.InterruptObservations("The camera frame is too old. Start again.");
+            practiceRuntime.InterruptObservations("The camera frame is too old. Start again.");
+            WindowActions.Cancel("Camera frames stopped.");
+            GestureFeedback = gestureRuntime.LastResult;
+            GestureStatus = GestureFeedback.Message;
+            if (armed) attemptTrace.Observe(GestureFeedback, null, received100ns, Log);
+            PublishLiveFeedback(true, armed, received100ns);
+            return;
+        }
+        var practiceResult = practiceId.HasValue ? practiceRuntime.Process(frame) : null;
+        GestureFeedback = gestureRuntime.Process(frame);
+        if (armed && newest && pending is not null && GestureFeedback.Status == GestureRuntimeStatus.Correct &&
+            GestureFeedback.GestureId == pending.GestureId && GestureFeedback.Completion is null && GestureMotion.MatchesCompletion(pending, frame))
+            GestureFeedback = GestureFeedback with { Status = GestureRuntimeStatus.Correct, Completion = pending,
+                GestureId = pending.GestureId, GestureName = pending.Name };
+        if (armed) attemptTrace.Observe(GestureFeedback, frame, received100ns, Log);
+        GestureStatus = GestureFeedback.Message;
+        if (GestureFeedback.Status is GestureRuntimeStatus.Cancelled or GestureRuntimeStatus.Ambiguous) WindowActions.Cancel(GestureStatus);
+        if (armed && newest)
+        {
+            if (WindowActions.IsMoving) RememberActionMessage(WindowActions.UpdateMove(frame, true, guard).Message);
+            if (GestureFeedback.Completion is { } completion)
+            {
+                var action = WindowActions.Execute(completion, frame, true, expectedForeground, guard);
+                GestureStatus = action.Message;
+                RememberActionMessage(action.Message);
+                Log.Info($"Gesture {completion.Name}: {action.Message}" +
+                    (action.Target is { } target ? $" Target: {target.Title}; PID {target.ProcessId}; window 0x{target.Handle:X}." : "") +
+                    (!action.Success && WindowActions.LastTargetDiagnostic is { Length: > 0 } diagnostic ? $" Native target: {diagnostic}" : ""));
+                NotifyGestureCompletion(completion, action.Success ? GestureNotificationKind.Success : GestureNotificationKind.Failure,
+                    action.Message, action.Target?.Handle ?? 0);
+            }
+        }
+        else if (!armed)
+        {
+            WindowActions.Cancel("Hand control is paused.");
+            if (!practiceId.HasValue && GestureFeedback.Completion is { } paused)
+                NotifyGestureCompletion(paused, GestureNotificationKind.Paused,
+                    "Hand control is paused. No action was performed. Turn on hand control to use this gesture.");
+        }
+        if (practiceResult?.Completion is { } practiced)
+            NotifyGestureCompletion(practiced, GestureNotificationKind.Practice,
+                "Practice only — no real window action. Your gesture was recognized correctly.");
+        if (armed && Environment.TickCount64 < gestureActionMessageUntil) GestureStatus = gestureActionMessage;
+        else if (!armed && gestureSuspensions == 0) GestureStatus = "Paused · " + GestureStatus;
+        if (newest)
+        {
+            PublishLiveFeedback(true, armed, received100ns);
+            GestureFeedbackChanged?.Invoke();
+        }
+    }
+
+    // The resident service publishes recognition before completion, even when no settings
+    // window requests a camera preview. UI delivery is bounded to ten snapshots per second.
+    private void PublishLiveFeedback(bool running, bool armed, long now100ns, string? stateOverride = null)
+    {
+        long tick = Environment.TickCount64;
+        if (tick < nextLiveFeedbackAt) return;
+        nextLiveFeedbackAt = tick + 100;
+        var frame = LatestGestureFrame;
+        long? age = null;
+        if (frame is not null)
+        {
+            try { age = Math.Max(0, (now100ns - frame.Timestamp100ns) / 10_000); }
+            catch (OverflowException) { age = long.MaxValue; }
+        }
+        bool fresh = running && frame is not null && age <= GestureRuntime.MaximumFrameGapMilliseconds;
+        bool practicing = practiceId.HasValue;
+        var feedback = practicing ? practiceRuntime.LastResult : GestureFeedback;
+        string state = stateOverride ?? (!running ? Engine?.State switch
+        {
+            EngineState.Starting or EngineState.Preparing => "Camera starting",
+            EngineState.Faulted => "Camera error",
+            _ => "Camera off"
+        } : !fresh ? "Camera frames stopped" : practicing ? "Practice · actions paused"
+            : gestureSuspensions > 0 ? "Editing · actions paused" : armed ? "Live · control on" : "Live · control paused");
+        string hands = !running ? "Start the camera when you are ready."
+            : !fresh ? frame is null ? "Waiting for the first camera frame." : $"Last camera frame: {age} ms ago."
+            : DescribeLiveHand("L", frame!.Left, frame.HandPresenceUncertain) + "   |   " + DescribeLiveHand("R", frame.Right, frame.HandPresenceUncertain) +
+                (frame.HandPresenceUncertain ? " · tracking uncertain" : "");
+        string progress = feedback.Message;
+        if (!running) progress = "No desktop action is running.";
+        else if (!fresh) progress = "Recognition is waiting for fresh camera frames.";
+        else if (feedback.GestureName is { Length: > 0 } name &&
+            feedback.Status is GestureRuntimeStatus.Correct or GestureRuntimeStatus.Cancelled or GestureRuntimeStatus.Ambiguous or GestureRuntimeStatus.Released)
+            // A completed pose remains latched until released. Keep that guidance (and
+            // cancellation/ambiguity reasons) visible instead of repeating a full stage.
+            progress = $"{name} · {feedback.Message}";
+        else if (feedback.GestureName is { Length: > 0 } activeName)
+        {
+            progress = $"{activeName} · stage {feedback.MatchCount}/{feedback.TotalStages}";
+            if (feedback.ExpectedLeft is not null || feedback.ExpectedRight is not null)
+                progress += $" · next L: {feedback.ExpectedLeft ?? "—"}, R: {feedback.ExpectedRight ?? "—"}";
+            if (feedback.RemainingMilliseconds is long remaining) progress += $" · {remaining / 1000d:0.0}s";
+            if (feedback.Status is GestureRuntimeStatus.Holding) progress += " · hold steady";
+        }
+        else if (!practicing && enabledGestureCount == 0)
+            progress = "No window gestures are on. Static sound signs remain available.";
+        var value = new GestureLiveFeedback(running, armed, practicing, fresh, state, hands, progress,
+            feedback.Status, enabledGestureCount, running ? gestureFps : 0, frame, age);
+        if (value == CurrentLiveFeedback) return;
+        CurrentLiveFeedback = value;
+        GestureLiveFeedbackReady?.Invoke(value);
+    }
+
+    private static string DescribeLiveHand(string side, GestureHandSample hand, bool uncertain)
+    {
+        if (!hand.Visible) return side + (uncertain ? ": tracking uncertain" : ": no hand");
+        if (hand.TrackId <= 0) return side + ": hand detected · tracking";
+        if (string.IsNullOrWhiteSpace(hand.Sign)) return side + ": hand detected · unknown sign";
+        float confidence = float.IsFinite(hand.Confidence) ? Math.Clamp(hand.Confidence, 0, 1) : 0;
+        return $"{side}: {hand.Sign} {confidence:P0}" + (hand.LandmarkCorroborated ? " (shape + model)" : "");
+    }
+
+    private void NotifyGestureCompletion(GestureCompletion completion, GestureNotificationKind kind, string message, nint target = 0)
+    {
+        if (!notifiedGestureTokens.Add(completion.Token)) return;
+        notifiedGestureOrder.Enqueue(completion.Token);
+        while (notifiedGestureOrder.Count > 128) notifiedGestureTokens.Remove(notifiedGestureOrder.Dequeue());
+        GestureNotificationReady?.Invoke(new(completion.Token, completion.Name, message, kind, target));
+    }
+
+    // Started is already the static recognizer's stable-sign event, not a camera frame.
+    // Report one action outcome per held sign; its volume-repeat events keep using the meter.
+    internal void NotifyStaticGesture(GestureEvent value)
+    {
+        if (IsClosed) return;
+        if (value.Kind == GestureEventKind.Ended)
+        {
+            if (staticNotificationClass == value.ClassIndex) staticNotificationClass = -1;
+            return;
+        }
+        // A sequence practice reports its selected gesture, not incidental volume signs
+        // inside that sequence. Those signs cannot perform sound actions during practice.
+        if (practiceId.HasValue || gestureSuspensions > 0) return;
+        if (value.Kind == GestureEventKind.Started)
+        {
+            staticNotificationClass = value.ClassIndex;
+            staticActionNotified = value.DryRun || value.Action == GestureAction.None;
+            // Volume steps and mute produce an Action in this same engine update. Use
+            // that result once instead of showing both Started and Action notifications.
+            if (!value.DryRun && value.Action is not (GestureAction.None or GestureAction.VolumeLever)) return;
+            string message = value.DryRun ? "Hand control is paused. No sound action was performed."
+                : value.Action == GestureAction.None ? "No action is assigned to this gesture."
+                : "Move your hand to adjust the sound volume.";
+            GestureNotificationReady?.Invoke(new(Guid.NewGuid(), value.ClassName, message,
+                value.DryRun ? GestureNotificationKind.Paused : GestureNotificationKind.Success));
+        }
+        else if (value.Kind == GestureEventKind.Action &&
+            (staticNotificationClass != value.ClassIndex || !staticActionNotified))
+        {
+            staticNotificationClass = value.ClassIndex;
+            staticActionNotified = true;
+            GestureNotificationReady?.Invoke(new(Guid.NewGuid(), value.ClassName,
+                value.DryRun ? "Hand control is paused. No sound action was performed." : $"Sound action requested: {value.Description}",
+                value.DryRun ? GestureNotificationKind.Paused : GestureNotificationKind.Success));
+        }
+    }
+
+    private void RememberActionMessage(string message)
+    {
+        gestureActionMessage = message;
+        gestureActionMessageUntil = Environment.TickCount64 + 4000;
+    }
+
+    private static GestureHandSample Sample(GestureObservedHand hand) => new(hand.Visible, hand.TrackId,
+        hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY) { LandmarkCorroborated = hand.LandmarkCorroborated };
+
+    internal void BeginGesturePractice(Guid id)
+    {
+        var definition = GestureLibrary.Get(id) ?? throw new InvalidOperationException("This gesture no longer exists.");
+        var problem = definition.Sequence.Validate();
+        if (problem is not null) throw new InvalidOperationException(problem);
+        definition.Enabled = true; // Practice a disabled gesture without enabling it in the library.
+        ResetGestureDelivery();
+        practiceRuntime.Configure([definition]);
+        practiceId = id;
+    }
+    internal void ResetGesturePractice() { ResetGestureDelivery(); practiceRuntime.Reset(); }
+    internal void EndGesturePractice() { ResetGestureDelivery(); practiceId = null; practiceRuntime.Configure([]); }
+
+    internal void ShowGesturePractice(IWin32Window owner, Guid id)
+    {
+        if (gestureHost is null) throw new InvalidOperationException("Open practice from the HandGI window.");
+        if (gesturePractice is { IsDisposed: false }) { gesturePractice.Activate(); return; }
+        var definition = GestureLibrary.Get(id) ?? throw new InvalidOperationException("This gesture no longer exists.");
+        using var suspend = SuspendGestureActions();
+        BeginGesturePractice(id);
+        using var form = new GesturePracticeForm(gestureHost, definition);
+        gesturePractice = form;
+        try { form.ShowDialog(owner); }
+        finally { gesturePractice = null; EndGesturePractice(); }
+    }
+
+    private void CloseGestureWindows()
+    {
+        gesturePractice?.Close();
+        WindowActions.Cancel("HandGI is closing.");
+    }
+}
+
+// A stop/fault or a fast pause-resume can occur after the UI drained an observation.
+// Recheck the producing epoch and the original finish age at the native input boundary.
+internal readonly record struct GestureDispatchGuard(GestureEngine? Source, long Generation, long Captured100ns)
+{
+    internal bool AllowsInput => Source is null || Source.AllowsGestureDispatch(Generation) &&
+        QpcClock.Now100ns() - Captured100ns <= GestureRuntime.MaximumFrameGapMilliseconds * 10_000L;
+}

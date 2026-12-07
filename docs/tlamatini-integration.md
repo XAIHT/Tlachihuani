@@ -1,14 +1,8 @@
-# Future Tlamatini integration — explicitly deferred
+# Tlamatini integration
 
-> **Implemented since this design (0.36.0):** both Tlamatini editions provide
-> **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and the account
-> page **Panels → Tlachihuani · Remote-Controller**. XT's **Services… → Runtime →
-> REST workspace → Open** signs in through the edition's own login page. The
-> **Panels → Tlachihuani** lifecycle
-> dialog described below remains a design target. See [Torrenter](torrenter.md) and
-> [Remote-Controller](remote-controller.md).
+In Tlachihuani **[1.2.1](releases/v1.2.1.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. XT's **Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
 
-Reference checkout: `C:\Development\XAIHT\Tlamatini`; upstream: [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini). Every path below is relative to that checkout unless labeled proposed. **No file in that checkout should be changed during this scaffold or the first standalone implementation phase.**
+The October design notes below describe a separate, proposed Windows service lifecycle dialog. Its proposed routes, filenames and UI controls are design references. The companion source checkout is `C:\Development\XAIHT\Tlamatini`.
 
 ## Hosted prompt integration · 23 November review
 
@@ -27,7 +21,7 @@ The wording-only website candidate was built but not promoted. Read the
 installation or release-acceptance claims. This pass changes documentation only;
 existing version identifiers and installed services remain unchanged.
 
-## Observed integration points
+## October 2026 lifecycle dialog design references
 
 | Existing source | Observed contract / future use |
 |---|---|
@@ -64,11 +58,11 @@ The controller path comes from a validated Tlachihuani installation record, not 
 
 Missing controller/service must not prevent Tlamatini startup or chat. Show **Not installed** with installation guidance. Discovery occurs on panel demand, outside `AppConfig.ready()`. Source mode may use an explicit developer-only override to this new project's built controller; frozen mode must not contain Angela's development path.
 
-## Host/session discovery
+## Proposed host/session discovery
 
 Tlachihuani's installer will own a separate machine installation key, proposed `HKLM\Software\XAIHT\Tlachihuani`, with installation ID, binary paths, version and protocol major. Validate against SCM binary registration and administrator-owned files before execution. Read both registry views deliberately where required; no registry writes occur in this design.
 
-For **Open in Tlamatini**, the tray keeps a validated per-user Tlamatini base URL and reads documented HKCU discovery as a hint. Existing `HKCU\Software\XAIHT\Tlamatini` describes install/catalog paths, not a guaranteed live server or web port. Never assume port 8000. Open the configured origin and planned `#tlachihuani` route after login; do not embed authentication tokens or silently launch a privileged server. Until panel integration ships, open the normal Tlamatini page and explain that the panel requires a compatible version.
+In 1.2.1, XT’s **Open in Tlamatini** opens the configured loopback HTTP(S) URL when it exists. Without a valid URL the tray shows **Tlamatini link not configured**. The proposed lifecycle panel would require additional discovery and navigation. [Tray menu](../src/Tlachihuani.Tray/TrayMenu.cs)
 
 ## Deferred work boundary
 

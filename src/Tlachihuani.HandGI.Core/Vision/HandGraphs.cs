@@ -8,8 +8,8 @@ namespace HandGI.Core.Vision;
 /// Builds the three GPU graphs HandGI runs. Each one is a single ONNX model, so each stage is one
 /// DirectML dispatch with data resident on the GPU from the raw camera bytes to the final numbers:
 /// <list type="bullet">
-/// <item><b>Palm</b>: raw frame → letterbox 192² (GPU) → MediaPipe palm detector → sigmoid, top-4,
-///   anchor decoding and un-letterboxing (GPU) → 4 candidates × 19 floats.</item>
+/// <item><b>Palm</b>: raw frame → letterbox 192² (GPU) → MediaPipe palm detector → sigmoid, top-128,
+///   anchor decoding and un-letterboxing (GPU) → 128 candidates × 19 floats.</item>
 /// <item><b>Hand</b>: raw frame → rotated 224² crop (GPU) → MediaPipe hand landmarks → landmarks mapped
 ///   back to image pixels → Google's gesture embedder (128 numbers), the ready-made gesture classifier
 ///   and the head of your own gestures, all on the GPU in the same run.</item>
@@ -20,19 +20,21 @@ public static class HandGraphs
 {
     public const int PalmSize = 192;
     public const int HandSize = 224;
-    public const int Candidates = 4;
+    // Several anchors describe the same palm. Four top scores could all belong to one hand,
+    // hiding the second hand before suppression even begins.
+    public const int Candidates = 128;
     public const int CandidateStride = 19;
     public const int LandmarkCount = 21;
     /// <summary>One recorded sample: the 21 landmarks in MediaPipe's object-normalised form (x, y, z).</summary>
     public const int GestureInputCount = 63;
     public const int EmbeddingSize = 128;
-    /// <summary>Ready-made classifier outputs: None + 7 gestures.</summary>
-    public const int ReadyCount = 8;
+    /// <summary>Shape classifier outputs: None + five signs; only the two thumbs are static actions.</summary>
+    public const int ReadyCount = MediaPipeGestureModel.ClassCount;
     /// <summary>Own-gesture head outputs: "not one of mine" + up to 7 gestures you taught HandGI.</summary>
     public const int MaxClasses = 8;
     public const int MaxOwnGestures = MaxClasses - 1;
-    /// <summary>All gestures of a profile: the 7 ready-made ones plus yours.</summary>
-    public const int MaxGestures = 7 + MaxOwnGestures;
+    /// <summary>All gestures of a profile: the two ready-made thumb gestures plus yours.</summary>
+    public const int MaxGestures = 2 + MaxOwnGestures;
     public const int Hidden1 = 64;
     public const int Hidden2 = 32;
 
@@ -82,17 +84,17 @@ public static class HandGraphs
         var prob = g.Sigmoid(g.Reshape(scores, PalmAnchors.Count));
         var (values, indices64) = g.TopK(prob, Candidates, 0);
         var indices = g.Cast(indices64, OnnxType.Int32);
-        var selected = g.Gather(reg, indices, 0); // [4,18]
-        var anchors = g.Gather(g.Const(PalmAnchors.Centers192(), PalmAnchors.Count, 2), indices, 0); // [4,2]
+        var selected = g.Gather(reg, indices, 0); // [Candidates,18]
+        var anchors = g.Gather(g.Const(PalmAnchors.Centers192(), PalmAnchors.Count, 2), indices, 0); // [Candidates,2]
 
         var center = g.Add(g.Slice(selected, 0, 2, 1), anchors);
         var half = g.Mul(g.Slice(selected, 2, 4, 1), g.Scalar(0.5f));
         var p1 = g.Sub(center, half);
         var p2 = g.Add(center, half);
         var keypoints = g.Add(g.Reshape(g.Slice(selected, 4, 18, 1), Candidates, 7, 2), g.Reshape(anchors, Candidates, 1, 2));
-        var points = g.Concat(1, g.Reshape(p1, Candidates, 1, 2), g.Reshape(p2, Candidates, 1, 2), keypoints); // [4,9,2]
+        var points = g.Concat(1, g.Reshape(p1, Candidates, 1, 2), g.Reshape(p2, Candidates, 1, 2), keypoints); // [Candidates,9,2]
 
-        // map the 36 points from 192-px letterbox space to image pixels with the same affine (on the GPU)
+        // map the candidate points from 192-px letterbox space to image pixels with the same affine (on the GPU)
         var flat = g.Reshape(points, Candidates * 9, 2);
         var homogeneous = g.Concat(1, flat, g.Ones(Candidates * 9, Candidates * 9, 1));
         var image = g.MatMul(homogeneous, g.Transpose(g.Reshape(affine, 2, 3), 1, 0));
@@ -149,7 +151,7 @@ public static class HandGraphs
         g.Output(OutHandedness, OnnxType.Float, 1, 1);
 
         // Google's gesture networks in the same GPU run: MediaPipe's normalisation, the embedder
-        // (21 landmarks -> 128 numbers) and the ready-made classifier (None + 7 gestures).
+        // (21 landmarks -> 128 numbers) and the sign classifier (None + five signs).
         var gestureInput = GestureGraphs.EmitNormalize(g, g.Reshape(landmarks, 1, LandmarkCount, 3), layout.Width, layout.Height);
         var embedding = GestureGraphs.EmitEmbedder(g, gestureInput, 1, gestures);
         g.IdentityTo(g.Reshape(gestureInput, 1, GestureInputCount), OutGestureInput);

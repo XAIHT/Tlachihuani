@@ -97,10 +97,13 @@ its commit must be an ancestor of HEAD, and its version must fit MSI's
 does not fetch, create or move them.
 
 The current working tree supplies the code, including local edits. The builder
-updates `Directory.Build.props` and internal Tlachihuani project dependency
-ranges in lockfiles to that version. External package pins and hashes stay
-unchanged. No Git commit, push or upload is performed. A local `source.json`
-records the tag, checkout commit and whether local edits were present.
+updates `Directory.Build.props` and **numeric** internal project dependency ranges
+in lockfiles to that version. Its stamping expression does not match prerelease
+ranges such as `[1.3.0-preview.1, )`. The 7 December documentation audit found
+56 such internal entries across 12 lockfiles, including six in
+[the tray lock file](../src/Tlachihuani.Tray/packages.lock.json). Resolve the
+prerelease ranges and verify the locked restore before relying on a fresh 1.2.1 build. External package pins and hashes stay unchanged.
+No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present.
 
 ## What the command does
 
@@ -133,10 +136,12 @@ After successful setup, the original unelevated wizard launches XT once. It is
 gray, with all three services stopped. If the entire wizard was run elevated, the
 result directs the user to the normal Desktop shortcut instead of launching an
 elevated tray. Login startup never starts services. All three services are Manual
-and stay stopped after reboot until the operator chooses **Start Services**, which
-also starts HandGI only when its Camera settings say **Start with the other services**.
-Signing out/in while services are already running does not stop them; use
-**Stop Services** for that. **Exit tray** only closes XT.
+and stay stopped after reboot. **Start Services** attempts the primary service,
+Jobs/Torrenter, Remote-Controller, HandGI and Flow Pills. Opening Flow Pills runs
+no flow. A fresh installed HandGI launch opens the selected or available camera
+and applies the saved hand-control setting. Pausing leaves capture running. **Stop Services**
+stops the components and leaves XT available. **Exit Tray…** lets the user hide
+XT and keep background work running, end everything and exit, or cancel.
 
 Windows Installed apps and Control Panel offer native removal. Uninstall removes
 package-owned shortcuts, registry entries, services and binaries, while keeping

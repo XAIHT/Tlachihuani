@@ -40,6 +40,10 @@ internal sealed class TrayContext : ApplicationContext
         icon = new Icon(resource);
         grayIcon = TrayIcons.Grayscale(icon);
         form = new StatusForm(icon);
+        form.MaintenanceExitRequested += ExitForMaintenance;
+        // A tray started without --show still needs a top-level HWND for Restart Manager.
+        // Creating its handle does not show or activate the overview.
+        _ = form.Handle;
         activation = new WindowActivation(form, showSignal, ShowPanel);
         form.Requested += operation => _ = RunAsync(operation);
         form.ExitRequested += RequestExit;
@@ -76,6 +80,18 @@ internal sealed class TrayContext : ApplicationContext
     private void ShowRemoteController() => RemoteControllerLauncher.Open(form.Visible ? form : null);
 
     private void ShowFlowPills() => FlowPillsLauncher.Open(form.Visible ? form : null);
+
+    private void ExitForMaintenance()
+    {
+        if (closing.IsCancellationRequested) return;
+        ending = true;
+        mutationCancellation?.Cancel();
+        // Windows Installer owns service stop/removal. Do not keep this executable mapped
+        // for the normal 75-second recovery guard after Windows confirms maintenance exit.
+        Tlachihuani.Windows.ForcedStop.CancelRestartGuards();
+        TraceLog.I("Windows Restart Manager confirmed maintenance shutdown; XT is exiting.");
+        ExitThread();
+    }
 
     internal async void RequestExit()
     {
