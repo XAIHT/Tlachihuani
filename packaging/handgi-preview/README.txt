@@ -11,8 +11,8 @@ GET STARTED
    (that hand must be out of view), or Indifferent (ignore that hand).
    Connect the stages and mark the start and at least one finish. Required
    conditions must overlap. Set the hold for each side in milliseconds.
-5. Set the total time limit and confidence. You can also pause the timer
-   while holding the opening pose. Select Accept to save.
+5. Set the time limit, the lock time and the confidence. Holding a sign
+   never uses up the timer; only moving between signs does. Select Accept to save.
    New gestures start off. The library supports up to 1,000 gestures and
    100 stages per gesture, with branches and loops that lead to a finish.
 6. Select the saved gesture and choose Practice. Start the camera when ready.

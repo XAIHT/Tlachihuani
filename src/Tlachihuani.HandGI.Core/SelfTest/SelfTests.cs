@@ -188,17 +188,25 @@ public static class SelfTests
                 "ordinary movement and sign changes reset an epoch at frame " + frame);
         }
 
-        // Unknown handedness clears only that lane on this frame. It cannot borrow yesterday's hand.
+        // One unclear side label on the continuing hand keeps its lane and epoch.
+        identities.Update([Hand(720, 300, .5f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.HasHand && left.TrackId == leftId && right.TrackId == rightId,
+            "one unclear side label ended a continuing hand");
+        // A hand lost for a moment is reacquired where it was, with its epoch.
+        identities.Update([Hand(280, 300, .95f)], 1, 1000, 600, left, right);
+        Require(!left.HasHand && right.TrackId == rightId, "a missing hand was reported");
+        identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
+        Require(left.TrackId == leftId && right.TrackId == rightId, "a hand lost for one frame lost its epoch");
+        // Once the short memory expires, an unclear hand cannot borrow yesterday's lane and a
+        // clear one starts a new epoch.
+        for (int frame = 0; frame <= TwoHandIdentityTracker.MaximumLostFrames; frame++)
+            identities.Update([Hand(280, 300, .95f)], 1, 1000, 600, left, right);
         identities.Update([Hand(720, 300, .5f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
         Require(!left.HasHand && left.TrackId == 0 && right.TrackId == rightId && left.Landmarks.All(v => v == 0),
-            "uncertain side retained a previous observation");
+            "an unclear hand borrowed an expired lane");
         identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
         Require(left.TrackId != leftId && left.TrackId > 0 && right.TrackId == rightId,
-            "reacquisition did not start a new epoch");
-        long reacquiredLeft = left.TrackId;
-        identities.Lost(reacquiredLeft);
-        identities.Update([Hand(720, 300, .05f), Hand(280, 300, .95f)], 2, 1000, 600, left, right);
-        Require(left.TrackId != reacquiredLeft, "same-frame lost-and-reacquired crop reused its epoch");
+            "a hand returning after its memory expired reused its old epoch");
 
         var firstCrop = Hand(500, 300, .05f);
         var duplicateCrop = Hand(502, 301, .95f);

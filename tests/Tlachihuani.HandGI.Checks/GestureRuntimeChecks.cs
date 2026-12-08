@@ -15,30 +15,31 @@ internal static class GestureRuntimeChecks
             ("transient and uncertain signs reset dwell", Confidence),
             ("each gesture uses its saved confidence threshold", PerGestureConfidence),
             ("confirmed stages survive tracking loss while each new hold binds identity", Tracking),
+            ("a hand that leaves the camera cannot carry a locked stage into a later movement", HandAbsence),
             ("unknown and intermediate signs preserve stages and reset only pending dwell", LockedNoise),
             ("20 FPS Close survives a classification dropout in each hold and fires once", CloseWithDropouts),
             ("sampled installed Close attempt, modelled from the December 6 log", LoggedClose),
-            ("unclassified time cannot satisfy a hold or accumulate across repeated dropouts", DropoutBudget),
-            ("one missed reading at 15 and 20 FPS retains only supported hold time", CadenceDropout),
-            ("a cadence change during a short dropout preserves only observed palm time", ChangingCadence),
+            ("with no lock time, every dropout restarts the hold and only the dropout uses the time limit", DropoutBudget),
+            ("one missed reading at 15 and 20 FPS stays inside the lock time", CadenceDropout),
+            ("missed readings inside the lock time keep it at a changing frame rate; longer gaps open it", ChangingCadence),
             ("a real opposing sign or a different hand cannot bridge a classification gap", DropoutBoundaries),
             ("borderline scores can sustain only an acquired same-track sign for a bounded interval", BorderlineLimits),
             ("interrupted first holds keep their original countdown and exact deadline", FixedCountdown),
-            ("held opening wait is opt-in, pays initial dwell and never repeats a held finish", OpeningWait),
-            ("uncertainty, hand loss, identity change and stale frames end opening waits", OpeningWaitInterruptions),
-            ("opening wait clocks remain independent across shared candidates and graph cycles", OpeningWaitBranches),
-            ("passive stages and immediate finishes never enter an opening wait", OpeningWaitIneligible),
-            ("both hands absent then long right palm and fist obey the saved opening policy", OpeningWaitAfterPreparation),
+            ("a sign missing for less than the lock time stays locked; longer unlocks it", LockTime),
+            ("every stage needs lock time + its hold, at least; the timer counts only the moves (Angela's example)", AtLeastHolds),
+            ("every held stage stays parked, and noise inside the lock time never unparks it", ParkedTimer),
+            ("a stage that asks for an absent hand parks on that absence", NotPresentParking),
+            ("both hands absent, then a long right palm and a fist, close the window", ParkingAfterPreparation),
             ("25-percent release latches and prefixes use configured confidence", LowConfidenceRelease),
             ("only a stable shared-prefix branch eliminates its alternatives", SharedPrefixPruning),
             ("late high-confidence catch-up does not eliminate the leading sequence", LateConfidenceCatchup),
             ("unrelated roots cannot start inside an attempt", NoFreshRoot),
             ("a fleeting root sign cannot eliminate a different root before confirmation", FleetingRoot),
             ("pruned branches remain gone until timeout starts a new attempt", PrunedUntilTimeout),
-            ("independent per-hand stage holds govern confirmation and deadlines", ConfiguredHold),
+            ("independent per-hand stage holds govern confirmation and never use the time limit", ConfiguredHold),
             ("precise monotonic timestamps preserve hold and timeout boundaries", PreciseBoundaries),
             ("stale frames and camera stalls cannot finish", Freshness),
-            ("total deadline includes initial dwell", Deadline),
+            ("holding never uses the time limit; a slow move between signs does", Deadline),
             ("completed gesture requires release before repeating", Rearm),
             ("20-FPS repeated Close counts the configured opening hold immediately", RepeatedCloseAt20Fps),
             ("held finishes and brief reopening noise cannot repeat Close", RearmNoise),
@@ -53,6 +54,7 @@ internal static class GestureRuntimeChecks
             ("invalid configuration cannot replace a working library", AtomicConfigure),
             ("1,000 definitions and a 100-stage sequence stay bounded", Capacity)
         };
+        tests = [.. tests, .. GestureNoiseChecks.Tests];
         int failures = 0;
         foreach (var test in tests)
         {
@@ -139,6 +141,40 @@ internal static class GestureRuntimeChecks
         Require(duplicate.Push("Open hand", "Closed fist", 250, leftId: 2).Completion is null, "One track impersonated both hands.");
     }
 
+    private static void HandAbsence()
+    {
+        // 8 December video 4: a fist locked the first stage, the hand left the camera for two
+        // seconds, and an open hand on its return finished an action nobody asked for.
+        var gesture = Definition(("Indifferent", "Closed fist"), ("Indifferent", "Open hand"));
+        gesture.Sequence.TimeWindowSeconds = 5;
+        var gone = new Replay(gesture);
+        Require(gone.Hold(null, "Closed fist").MatchCount == 1, "The first stage did not lock.");
+        GestureRuntimeResult? departed = null;
+        for (int i = 0; i < 6; i++) departed = gone.Push(null, null, 100, rightVisible: false);
+        Require(departed!.Status == GestureRuntimeStatus.Cancelled, "A hand that left the camera kept its locked stage.");
+        gone.Push(null, "Open hand", 100);
+        Require(gone.Push(null, "Open hand", 200).Completion is null, "A later open hand finished a gesture whose hand had left.");
+
+        // A brief loss keeps the stage. An unassigned hand might be either one, so it never counts as gone.
+        foreach (bool uncertain in new[] { false, true })
+        {
+            var brief = new Replay(gesture);
+            brief.Hold(null, "Closed fist");
+            for (int i = 0; i < (uncertain ? 12 : 4); i++)
+                Require(brief.Push(null, null, 100, rightVisible: false, uncertain: uncertain).Status != GestureRuntimeStatus.Cancelled,
+                    uncertain ? "An unassigned hand was treated as gone." : "A brief tracking loss erased a locked stage.");
+            brief.Push(null, "Open hand", 100);
+            Require(brief.Push(null, "Open hand", 200).Completion is not null, "The locked stage did not finish after the hand returned.");
+        }
+
+        // Only hands the next stage needs matter: an ignored hand may leave.
+        var ignored = new Replay(gesture);
+        ignored.Hold(null, "Closed fist");
+        for (int i = 0; i < 8; i++) ignored.Push(null, "Closed fist", 100, visible: false);
+        ignored.Push(null, "Open hand", 100);
+        Require(ignored.Push(null, "Open hand", 200).Completion is not null, "The absent ignored hand ended the gesture.");
+    }
+
     private static void LockedNoise()
     {
         var definition = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
@@ -165,12 +201,14 @@ internal static class GestureRuntimeChecks
         close.Action = GestureDesktopAction.CloseWindow;
         close.MinimumConfidence = .51f;
         close.Sequence.TimeWindowSeconds = 1;
+        close.Sequence.LockMilliseconds = 100;
         var run = new Replay(close);
         GestureRuntimeResult Observe(string? sign, float score = .51f) =>
             run.Push(null, sign, 50, rightConfidence: score);
 
-        // Each hold has 100 ms of good observations on either side of a missed classification.
-        // Use the exact saved score threshold on qualifying samples and realistic frame jitter.
+        // Each hold has one missed classification (55 ms) inside the 100 ms lock time, so the
+        // hold keeps running and needs lock + hold = 300 ms from its first sample. Use the exact
+        // saved score threshold on qualifying samples and realistic frame jitter.
         foreach (var sign in new[] { "Open hand", "Closed fist" })
         {
             Observe(sign); Observe(sign); Observe(sign);
@@ -179,9 +217,9 @@ internal static class GestureRuntimeChecks
             run.Push(null, sign, 55, rightConfidence: .51f);
             var shortHold = Observe(sign);
             Require(shortHold.MatchCount == (sign == "Open hand" ? 0 : 1) && shortHold.Completion is null,
-                "The gap between supporting frames counted toward the hold.");
+                "A stage finished before lock time + hold.");
             var locked = Observe(sign);
-            Require(locked.MatchCount == (sign == "Open hand" ? 1 : 2), "A single dropout erased supported time.");
+            Require(locked.MatchCount == (sign == "Open hand" ? 1 : 2), "A missed classification inside the lock time broke the lock.");
             if (sign == "Closed fist") Require(locked.Completion?.Action == GestureDesktopAction.CloseWindow,
                 "The actual one-second Close definition did not complete.");
         }
@@ -203,6 +241,10 @@ internal static class GestureRuntimeChecks
         close.Action = GestureDesktopAction.CloseWindow;
         close.Sequence.TimeWindowSeconds = 1;
         close.MinimumConfidence = .51f;
+        // This quick attempt fits lock times from 51 ms (to bridge the .509 dip at 841-891 ms)
+        // to 80 ms (its palm lasted 280 ms: lock + 200 ms hold must fit). The 150 ms default
+        // asks for a 350 ms palm instead, so this check names its own lock time.
+        close.Sequence.LockMilliseconds = 70;
         var runtime = new GestureRuntime();
         runtime.Configure([close]);
         (int Milliseconds, string? Sign, float Score)[] samples =
@@ -263,51 +305,59 @@ internal static class GestureRuntimeChecks
         Require(longGap.Push(null, "Closed fist", 199).Completion is null, "Old evidence survived a 166 ms classification gap at slow cadence.");
         Require(longGap.Push(null, "Closed fist", 1).Completion is not null, "A fresh stable hold could not recover.");
 
+        // With no lock time a dropout restarts the hold; only the dropout itself uses the time limit.
         var timed = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
         timed.Sequence.TimeWindowSeconds = .5;
-        var deadline = new Replay(timed);
-        deadline.Hold(null, "Open hand");
-        deadline.Push(null, "Closed fist", 1);
-        deadline.Push(null, "Closed fist", 100);
-        deadline.Push(null, null, 50); deadline.Push(null, "Closed fist", 50);
-        var expired = deadline.Push(null, "Closed fist", 99);
-        Require(expired.Status == GestureRuntimeStatus.Cancelled && expired.Completion is null,
-            "A paused per-sign hold extended the gesture deadline.");
+        var restart = new Replay(timed);
+        restart.Hold(null, "Open hand");
+        restart.Push(null, "Closed fist", 1);
+        restart.Push(null, "Closed fist", 100);
+        restart.Push(null, null, 50); restart.Push(null, "Closed fist", 50);
+        Require(restart.Push(null, "Closed fist", 199).Completion is null, "A hold kept its time across a dropout with no lock time.");
+        Require(restart.Push(null, "Closed fist", 1).Completion is not null, "A restarted hold used up the time limit.");
     }
 
     private static void CadenceDropout()
     {
+        // One missed reading at 20 and 15 FPS stays inside a 100 ms lock: the hold keeps running.
         foreach (int period in new[] { 50, 67 })
         {
-            var run = new Replay(Definition(("Indifferent", "Open hand")));
+            var gesture = Definition(("Indifferent", "Open hand"));
+            gesture.Sequence.LockMilliseconds = 100;
+            var run = new Replay(gesture);
             run.Push(null, "Open hand");
             run.Push(null, "Open hand", period);
             run.Push(null, "Open hand", period);
             run.Push(null, null, period);
-            Require(run.Push(null, "Open hand", period).Completion is null,
-                $"Unclassified time counted toward the hold at a {period} ms frame period.");
-            int supported = 2 * period;
-            while (supported + period < 200)
-            {
-                Require(run.Push(null, "Open hand", period).Completion is null, "A hold locked before 200 ms of support.");
-                supported += period;
-            }
-            Require(run.Push(null, "Open hand", period).Completion is not null,
-                $"A single unclear reading erased same-track evidence at a {period} ms frame period.");
+            GestureRuntimeResult result;
+            do result = run.Push(null, "Open hand", period);
+            while (result.Completion is null && run.Time < 1_000);
+            Require(result.Completion is not null && run.Time - 1 >= 300 && run.Time - 1 - period < 300,
+                $"One missed reading at a {period} ms frame period broke the lock, or the hold finished before lock time + hold.");
         }
     }
 
     private static void ChangingCadence()
     {
-        var run = new Replay(Definition(("Indifferent", "Open hand")));
+        // 60 FPS, then two missed readings at 30 FPS: 66 ms missing stays inside a 100 ms lock.
+        var gesture = Definition(("Indifferent", "Open hand"));
+        gesture.Sequence.LockMilliseconds = 100;
+        var run = new Replay(gesture);
         run.Push(null, "Open hand");
-        for (int i = 0; i < 8; i++) run.Push(null, "Open hand", 16); // 128 ms of supported palm
+        for (int i = 0; i < 8; i++) run.Push(null, "Open hand", 16);
         run.Push(null, null, 33); run.Push(null, null, 33);
-        Require(run.Push(null, "Open hand", 33).Completion is null, "A 99 ms gap counted as palm time.");
-        run.Push(null, "Open hand", 33);
-        Require(run.Push(null, "Open hand", 33).Completion is null, "194 ms of supported palm locked early.");
+        for (int i = 0; i < 3; i++)
+            Require(run.Push(null, "Open hand", 33).Completion is null, "A hold finished before lock time + hold.");
         Require(run.Push(null, "Open hand", 33).Completion is not null,
-            "The pending hold was erased when cadence changed from about 60 FPS to 30 FPS.");
+            "Two missed readings inside the lock time broke it when the frame rate changed.");
+
+        // Four missed readings span 132 ms: the 100 ms lock opens and the hold starts again.
+        var longer = new Replay(gesture);
+        longer.Push(null, "Open hand"); longer.Push(null, "Open hand", 100);
+        for (int i = 0; i < 4; i++) longer.Push(null, null, 33);
+        Require(longer.Push(null, "Open hand", 33).Completion is null, "A sign missing longer than the lock time kept its hold.");
+        Require(longer.Push(null, "Open hand", 299).Completion is null, "A broken lock kept its earlier hold.");
+        Require(longer.Push(null, "Open hand", 1).Completion is not null, "A fresh lock after a long gap could not finish.");
     }
 
     private static void DropoutBoundaries()
@@ -356,122 +406,164 @@ internal static class GestureRuntimeChecks
         Require(run.Hold("Thumb up", "Closed fist").Completion is not null, "A fresh attempt did not restart after timeout.");
     }
 
-    private static void OpeningWait()
+    private static void LockTime()
     {
-        foreach (bool wait in new[] { false, true })
-        {
-            var gesture = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
-            gesture.Sequence.TimeWindowSeconds = .7;
-            gesture.Sequence.WaitWhileOpeningPoseHeld = wait;
-            var run = new Replay(gesture);
-            var locked = run.Hold(null, "Open hand");
-            Require(locked.MatchCount == 1 && locked.RemainingMilliseconds == 500 && locked.OpeningPoseHeld == wait,
-                "The opening hold was excluded or the mode was ignored.");
-            for (int i = 0; i < 4; i++)
-            {
-                var held = run.Push("Thumb down", "Open hand", 100, visible: i % 2 == 1, leftId: i + 8);
-                Require(held.RemainingMilliseconds == (wait ? 500 : 400 - i * 100),
-                    "The countdown did not reflect the selected mode or the ignored hand affected it.");
-            }
-            var departed = run.Push(null, "Closed fist", 100);
-            Require(!departed.OpeningPoseHeld && departed.RemainingMilliseconds == (wait ? 400 : 0),
-                "Departure extended the deadline, or the original fixed deadline changed.");
-            var result = run.Push(null, "Closed fist", 200);
-            Require((result.Completion is not null) == wait, "Only the opted-in sequence should finish this slow opening.");
-            Require(run.Push(null, "Closed fist", 300).Completion is null, "Holding the end pose repeated Close.");
-        }
+        // Lock 100 ms + hold 200 ms: the stage needs 300 ms from its first matching sample.
+        var gesture = Definition(("Indifferent", "Open hand"));
+        gesture.Sequence.LockMilliseconds = 100;
+        var run = new Replay(gesture);
+        run.Push(null, "Open hand");
+        Require(run.Push(null, "Open hand", 200).Completion is null, "A stage finished before lock time + hold.");
+        run.Push(null, null, 40);
+        run.Push(null, "Thumb up", 40);
+        Require(run.Push(null, "Open hand", 19).Completion is null, "A stage finished before lock time + hold after noise.");
+        Require(run.Push(null, "Open hand", 1).Completion is not null, "A sign missing for less than the lock time lost its lock.");
+
+        // Missing for the lock time or longer unlocks it, and the hold starts again.
+        var broken = new Replay(gesture);
+        broken.Push(null, "Open hand"); broken.Push(null, "Open hand", 150);
+        broken.Push(null, null, 10);
+        Require(broken.Push(null, "Open hand", 100).Completion is null, "A sign missing for the whole lock time kept its lock.");
+        Require(broken.Push(null, "Open hand", 299).Completion is null, "A broken lock kept its earlier hold.");
+        Require(broken.Push(null, "Open hand", 1).Completion is not null, "A fresh lock could not finish.");
+
+        // Another physical hand unlocks at once, even inside the lock time.
+        var left = Definition(("Open hand", "Indifferent"));
+        left.Sequence.LockMilliseconds = 100;
+        var swapped = new Replay(left);
+        swapped.Push("Open hand", null, leftId: 3); swapped.Push("Open hand", null, 150, leftId: 3);
+        Require(swapped.Push("Open hand", null, 150, leftId: 4).Completion is null, "Another hand continued the first hand's lock.");
+        Require(swapped.Push("Open hand", null, 299, leftId: 4).Completion is null, "The new hand inherited the first hand's hold.");
+        Require(swapped.Push("Open hand", null, 1, leftId: 4).Completion is not null, "The new hand could not finish its own hold.");
+
+        // A zero lock time tolerates nothing.
+        var strict = Definition(("Indifferent", "Open hand"));
+        strict.Sequence.LockMilliseconds = 0;
+        var zero = new Replay(strict);
+        zero.Push(null, "Open hand"); zero.Push(null, "Open hand", 150);
+        zero.Push(null, null, 1);
+        Require(zero.Push(null, "Open hand", 49).Completion is null, "A zero lock time kept its lock through a missing sample.");
+        Require(zero.Push(null, "Open hand", 200).Completion is not null, "A zero lock time could not finish a fresh hold.");
     }
 
-    private static void OpeningWaitInterruptions()
+    private static void AtLeastHolds()
     {
-        var gesture = Definition(("Open hand", "Indifferent"), ("Closed fist", "Indifferent"));
-        gesture.Sequence.WaitWhileOpeningPoseHeld = true;
-        gesture.Sequence.TimeWindowSeconds = .8;
-        foreach (var sample in new (string? Sign, float Confidence, bool Visible, long Id)[]
-            { (null, 0, true, 1), ("Open hand", .54f, true, 1), ("Open hand", .95f, false, 1),
-              ("Open hand", .95f, true, 4), ("Peace and love", .95f, true, 1) })
-        {
-            var run = new Replay(gesture);
-            run.Hold("Open hand", null); run.Push("Open hand", null, 200);
-            var changed = run.Push(sample.Sign, null, 100, sample.Confidence, sample.Visible, sample.Id);
-            Require(!changed.OpeningPoseHeld && changed.MatchCount == 1 && changed.RemainingMilliseconds == 500,
-                "An uncertain, changed or substituted opening sign bought extra time.");
-            var back = run.Push("Open hand", null, 200);
-            Require(!back.OpeningPoseHeld && back.RemainingMilliseconds == 300, "Re-entering the opening pose paused the clock again.");
-            Require(run.Push("Open hand", null, 300).Status == GestureRuntimeStatus.Cancelled, "The hard transition deadline was extended.");
-        }
-        var stopped = new Replay(gesture);
-        stopped.Hold("Open hand", null);
-        Require(stopped.Runtime.Expire(stopped.Time + 100).RemainingMilliseconds == 600, "A UI-only poll consumed a confirmed waiting pose.");
+        // Angela's example: 0.5 s to move, lock 10 ms, Open hand 300 ms, then Closed fist 190 ms.
+        var close = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
+        close.Action = GestureDesktopAction.CloseWindow;
+        close.Sequence.TimeWindowSeconds = .5;
+        close.Sequence.LockMilliseconds = 10;
+        close.Sequence.States[0].RightHoldMilliseconds = 300;
+        close.Sequence.States[1].RightHoldMilliseconds = 190;
+        var run = new Replay(close);
+        run.Push(null, "Open hand");
+        Require(run.Push(null, "Open hand", 309).MatchCount == 0, "The open hand locked before 10 + 300 ms.");
+        var parked = run.Push(null, "Open hand", 1);
+        Require(parked.MatchCount == 1 && parked.TimerPaused, "The open hand did not park after 310 ms.");
+        for (int i = 0; i < 30; i++) parked = run.Push(null, "Open hand", 100);
+        Require(parked.MatchCount == 1 && parked.Status != GestureRuntimeStatus.Cancelled && parked.RemainingMilliseconds == 500,
+            "Holding the open hand longer used up the time limit.");
+        run.Push(null, "Closed fist", 33);
+        Require(run.Push(null, "Closed fist", 199).Completion is null, "The fist finished before 10 + 190 ms.");
+        Require(run.Push(null, "Closed fist", 1).Completion?.Action == GestureDesktopAction.CloseWindow,
+            "Open hand held for three seconds, then a 200 ms fist, did not close the window.");
+
+        // Moving slowly between the signs is what the time limit measures.
+        var slow = new Replay(close);
+        slow.Push(null, "Open hand"); slow.Push(null, "Open hand", 310);
+        GestureRuntimeResult? moving = null;
+        for (int i = 0; i < 8 && moving?.Status != GestureRuntimeStatus.Cancelled; i++) moving = slow.Push(null, null, 100);
+        Require(moving?.Status == GestureRuntimeStatus.Cancelled, "Half a second of moving between signs did not end the attempt.");
+        slow.Push(null, "Closed fist", 1);
+        Require(slow.Push(null, "Closed fist", 200).Completion is null, "A fist after the time ran out closed the window.");
+
+        var quick = new Replay(close);
+        quick.Push(null, "Open hand"); quick.Push(null, "Open hand", 310);
+        for (int i = 0; i < 3; i++) quick.Push(null, null, 100);
+        quick.Push(null, "Closed fist", 100);
+        Require(quick.Push(null, "Closed fist", 200).Completion is not null, "A move shorter than the time limit could not finish.");
+
+        // A UI poll without frames freezes a held stage's clock; a stalled camera still ends it.
+        var stopped = new Replay(close);
+        stopped.Push(null, "Open hand"); stopped.Push(null, "Open hand", 310);
+        Require(stopped.Runtime.Expire(stopped.Time + 100).RemainingMilliseconds == 500, "A UI-only poll used a held stage's time.");
         Require(stopped.Runtime.Expire(stopped.Time + GestureRuntime.MaximumFrameGapMilliseconds + 1).Status == GestureRuntimeStatus.Cancelled,
             "A stalled camera froze a gesture indefinitely.");
     }
 
-    private static void OpeningWaitBranches()
+    private static void ParkedTimer()
     {
-        var fixedClose = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
-        var waitingPeace = Definition(("Indifferent", "Open hand"), ("Indifferent", "Peace and love"));
-        fixedClose.Sequence.TimeWindowSeconds = waitingPeace.Sequence.TimeWindowSeconds = .8;
-        waitingPeace.Sequence.WaitWhileOpeningPoseHeld = true;
-        var shared = new Replay(fixedClose, waitingPeace);
-        shared.Hold(null, "Open hand");
-        for (int i = 0; i < 7; i++) shared.Push(null, "Open hand", 100);
-        Require(shared.Hold(null, "Closed fist").Completion is null, "An expired fixed branch borrowed another candidate's opening wait.");
-        Require(shared.Hold(null, "Peace and love").Completion?.GestureId == waitingPeace.Id, "The surviving branch did not finish.");
+        // Every completed stage stays parked while held: the timer waits in a middle stage too.
+        var three = Definition(("Indifferent", "Open hand"), ("Indifferent", "Peace and love"), ("Indifferent", "Closed fist"));
+        three.Sequence.TimeWindowSeconds = .5;
+        var walk = new Replay(three);
+        walk.Hold(null, "Open hand");
+        var middle = walk.Hold(null, "Peace and love");
+        for (int i = 0; i < 20; i++) middle = walk.Push(null, "Peace and love", 100);
+        Require(middle.MatchCount == 2 && middle.TimerPaused && middle.RemainingMilliseconds == 500,
+            "Holding a completed middle stage used up the time limit.");
+        Require(walk.Hold(null, "Closed fist").Completion is not null, "The last stage could not finish after a long middle hold.");
 
-        var cycle = Definition(("Indifferent", "Open hand"), ("Indifferent", "Peace and love"), ("Indifferent", "Closed fist"));
-        cycle.Sequence.WaitWhileOpeningPoseHeld = true;
-        cycle.Sequence.Connect(cycle.Sequence.States[1].Id, cycle.Sequence.States[0].Id);
-        var loop = new Replay(cycle);
-        Require(loop.Hold(null, "Open hand").OpeningPoseHeld, "The initial start was not armed.");
-        loop.Hold(null, "Peace and love");
-        Require(!loop.Hold(null, "Open hand").OpeningPoseHeld, "Looping to the start bought a second opening wait.");
-    }
-
-    private static void OpeningWaitIneligible()
-    {
-        var single = Definition(("Open hand", "Indifferent")); single.Sequence.WaitWhileOpeningPoseHeld = true;
-        Require(new Replay(single).Hold("Open hand", null) is { Completion: not null, OpeningPoseHeld: false },
-            "A one-stage gesture waited instead of finishing.");
-        var passive = Definition(("Not present", "Indifferent"), ("Open hand", "Indifferent"));
-        passive.Sequence.WaitWhileOpeningPoseHeld = true;
-        var run = new Replay(passive);
-        run.Push(null, null, visible: false);
-        Require(run.Push(null, null, 200, visible: false) is { MatchCount: 1, RemainingMilliseconds: null, OpeningPoseHeld: false },
-            "A passive start incorrectly became a timed opening wait.");
-        Require(run.Hold("Open hand", null) is { MatchCount: 2, Completion: not null, OpeningPoseHeld: false },
-            "The first actual sign waited instead of completing its finish.");
-    }
-
-    private static void OpeningWaitAfterPreparation()
-    {
-        foreach (bool wait in new[] { false, true })
+        // Brief noise inside the lock time never unparks a stage.
+        var noisy = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
+        noisy.Sequence.TimeWindowSeconds = .3;
+        noisy.Sequence.LockMilliseconds = 100;
+        var shaky = new Replay(noisy);
+        shaky.Push(null, "Open hand"); shaky.Push(null, "Open hand", 300);
+        for (int i = 0; i < 20; i++)
         {
-            var graph = Definition(("Not present", "Not present"), ("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
-            graph.Action = GestureDesktopAction.CloseWindow;
-            graph.Sequence.TimeWindowSeconds = 1.5;
-            graph.Sequence.WaitWhileOpeningPoseHeld = wait;
-            var run = new Replay(graph);
-            run.Push(null, null, visible: false, rightVisible: false);
-            for (int i = 0; i < 10; i++)
-                Require(run.Push(null, null, 200, visible: false, rightVisible: false) is
-                    { MatchCount: 1, OpeningPoseHeld: false, RemainingMilliseconds: null, Completion: null },
-                    "Hands-absent preparation consumed time or armed a pose.");
-            var opening = run.Hold(null, "Open hand");
-            Require(opening.MatchCount == 2 && opening.OpeningPoseHeld == wait && opening.RemainingMilliseconds == 1300,
-                "The first actual sign after preparation did not honor its hold or timing policy.");
-            bool expired = false;
-            for (int i = 0; i < 30; i++)
-            {
-                var held = run.Push(null, "Open hand", 100);
-                expired |= held.Status == GestureRuntimeStatus.Cancelled && held.RemainingMilliseconds == 0;
-                if (wait) Require(held.OpeningPoseHeld && held.RemainingMilliseconds == 1300,
-                    "A continuously tracked opening hand after preparation used the transition budget.");
-            }
-            var result = run.Hold(null, "Closed fist");
-            Require(expired == !wait && (result.Completion?.Action == GestureDesktopAction.CloseWindow) == wait,
-                "Only the opted-in three-stage gesture should close after a three-second opening hold.");
+            var dip = shaky.Push(null, i % 2 == 0 ? null : "Peace and love", 50);
+            Require(dip.Status != GestureRuntimeStatus.Cancelled, "A brief misreading unparked the stage and used the time limit.");
+            shaky.Push(null, "Open hand", 50);
         }
+        shaky.Push(null, "Closed fist", 1);
+        Require(shaky.Push(null, "Closed fist", 300).Completion is not null, "The fist could not finish after a noisy parked open hand.");
+    }
+
+    private static void NotPresentParking()
+    {
+        // A stage that asks for the hand to be out of view parks on that absence.
+        var away = Definition(("Indifferent", "Open hand"), ("Indifferent", "Not present"), ("Indifferent", "Closed fist"));
+        away.Sequence.TimeWindowSeconds = .5;
+        var trip = new Replay(away);
+        trip.Hold(null, "Open hand");
+        trip.Push(null, null, 1, rightVisible: false);
+        var gone = trip.Push(null, null, 200, rightVisible: false);
+        for (int i = 0; i < 20; i++) gone = trip.Push(null, null, 100, rightVisible: false);
+        Require(gone.MatchCount == 2 && gone.Status != GestureRuntimeStatus.Cancelled,
+            "A stage that asks for an absent hand was abandoned while the hand stayed away.");
+        Require(trip.Hold(null, "Closed fist").Completion is not null, "The fist could not finish after the away stage.");
+
+        // A one-stage gesture finishes at once; a passive start never starts the timer.
+        Require(new Replay(Definition(("Open hand", "Indifferent"))).Hold("Open hand", null) is { Completion: not null },
+            "A one-stage gesture waited instead of finishing.");
+        var passive = new Replay(Definition(("Not present", "Indifferent"), ("Open hand", "Indifferent")));
+        passive.Push(null, null, visible: false);
+        Require(passive.Push(null, null, 200, visible: false) is { MatchCount: 1, RemainingMilliseconds: null },
+            "A passive start started the timer.");
+        Require(passive.Hold("Open hand", null) is { MatchCount: 2, Completion: not null },
+            "The first actual sign did not complete its finish.");
+    }
+
+    private static void ParkingAfterPreparation()
+    {
+        // Both hands absent, then a long right palm, then a fist: the palm parks, so it closes.
+        var graph = Definition(("Not present", "Not present"), ("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
+        graph.Action = GestureDesktopAction.CloseWindow;
+        graph.Sequence.TimeWindowSeconds = 1.5;
+        var run = new Replay(graph);
+        run.Push(null, null, visible: false, rightVisible: false);
+        for (int i = 0; i < 10; i++)
+            Require(run.Push(null, null, 200, visible: false, rightVisible: false) is { MatchCount: 1, RemainingMilliseconds: null, Completion: null },
+                "Hands-absent preparation started the timer.");
+        var opening = run.Hold(null, "Open hand");
+        Require(opening.MatchCount == 2 && opening.TimerPaused && opening.RemainingMilliseconds == 1500,
+            "The first actual sign after preparation did not park, or it used the time limit.");
+        for (int i = 0; i < 30; i++)
+            Require(run.Push(null, "Open hand", 100) is { TimerPaused: true, RemainingMilliseconds: 1500 },
+                "A continuously held palm after preparation used the time limit.");
+        Require(run.Hold(null, "Closed fist").Completion?.Action == GestureDesktopAction.CloseWindow,
+            "A three-second palm, then a fist, did not close the window.");
     }
 
     private static void LowConfidenceRelease()
@@ -563,12 +655,11 @@ internal static class GestureRuntimeChecks
         run.Hold(null, "Open hand");
         run.Hold(null, "Peace and love");
         Require(run.Hold(null, "Closed fist").Completion is null, "Pruned Close fired before timeout.");
-        while (run.Time < 1001)
-        {
-            int elapsed = (int)Math.Min(100, 1001 - run.Time);
-            Require(run.Push(null, null, elapsed).Completion is null, "Noise completed a pruned candidate.");
-        }
-        Require(run.Runtime.LastResult.Status == GestureRuntimeStatus.Cancelled, "Attempt did not expire at its original deadline.");
+        // Only moving uses the time: the attempt ends one second after its last held stage let go.
+        for (int i = 0; i < 20 && run.Runtime.LastResult.Status != GestureRuntimeStatus.Cancelled; i++)
+            Require(run.Push(null, null, 100).Completion is null, "Noise completed a pruned candidate.");
+        Require(run.Runtime.LastResult.Status == GestureRuntimeStatus.Cancelled && run.Time <= 1_500,
+            "The attempt did not expire one second after its last held stage let go.");
         run.Hold(null, "Open hand");
         Require(run.Hold(null, "Closed fist").Completion?.GestureId == close.Id, "Timeout did not permit a fresh Close attempt.");
     }
@@ -643,12 +734,11 @@ internal static class GestureRuntimeChecks
         Require(shared.Push(null, "Thumb down", 50).Completion?.GestureId == fast.Id, "Fast candidate did not retain its configured hold.");
 
         var shortDeadline = Definition(("Indifferent", "Open hand"));
-        shortDeadline.Sequence.States[0].RightHoldMilliseconds = 300; shortDeadline.Sequence.TimeWindowSeconds = .3;
+        shortDeadline.Sequence.States[0].RightHoldMilliseconds = 300; shortDeadline.Sequence.TimeWindowSeconds = .1;
         var deadline = new Replay(shortDeadline);
         deadline.Push(null, "Open hand");
-        var timedOut = deadline.Push(null, "Open hand", 300);
-        Require(timedOut.Completion is null && timedOut.Status == GestureRuntimeStatus.Cancelled,
-            "Stable hold extended the total deadline or accepted at the expiration boundary.");
+        Require(deadline.Push(null, "Open hand", 300).Completion is not null,
+            "A held sign used up the time limit; holding must never count against it.");
         foreach (int invalid in new[] { 0, -1, 10_001 })
         foreach (bool left in new[] { true, false })
         {
@@ -677,12 +767,21 @@ internal static class GestureRuntimeChecks
         definition.Sequence.States[0].RightHoldMilliseconds = 100;
         runtime.Configure([definition]); runtime.Process(Precise(1, origin));
         Require(runtime.Process(Precise(2, origin + 999_999)).Completion is null, "Precise hold fired one tick early.");
-        var expired = runtime.Process(Precise(3, origin + 1_000_000));
-        Require(expired.Completion is null && expired.Status == GestureRuntimeStatus.Cancelled && expired.RemainingMilliseconds == 0,
-            "A completion was allowed at the exact precise expiration boundary.");
-        runtime.Configure([definition]); runtime.Process(Precise(1, origin));
-        Require(runtime.Expire100ns(origin + 999_999).RemainingMilliseconds == 1, "Display countdown did not round remaining partial milliseconds upward.");
-        Require(runtime.Expire100ns(origin + 1_000_000).Status == GestureRuntimeStatus.Cancelled, "Precise timer expiry required another frame.");
+        Require(runtime.Process(Precise(3, origin + 1_000_000)).Completion is not null,
+            "A hold as long as the time limit did not finish; holding must never use the time limit.");
+
+        // Only moving between signs uses the time. Check its exact boundary during a move.
+        static GestureFrame Moving(long sequence, long ticks) => Frame(sequence, ticks / 10_000, null, null) with { PreciseTimestamp100ns = ticks };
+        var move = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
+        move.Sequence.States[0].RightHoldMilliseconds = 1;
+        move.Sequence.TimeWindowSeconds = .1;
+        runtime.Configure([move]);
+        runtime.Process(Precise(1, origin));
+        Require(runtime.Process(Precise(2, origin + 10_000)).MatchCount == 1, "The 1 ms opening hold did not lock.");
+        runtime.Process(Moving(3, origin + 10_001));
+        Require(runtime.Expire100ns(origin + 1_009_999).RemainingMilliseconds == 1, "Display countdown did not round remaining partial milliseconds upward.");
+        var expired = runtime.Expire100ns(origin + 1_010_000);
+        Require(expired.Status == GestureRuntimeStatus.Cancelled && expired.RemainingMilliseconds == 0, "Precise timer expiry required another frame.");
         runtime.Configure([definition]);
         Require(runtime.Process(Frame(1, long.MaxValue)).Status == GestureRuntimeStatus.Cancelled, "Overflowing fallback timestamp was not rejected.");
         Require(runtime.Process(Frame(2, 1) with { PreciseTimestamp100ns = -1 }).Status == GestureRuntimeStatus.Cancelled,
@@ -700,12 +799,18 @@ internal static class GestureRuntimeChecks
     }
     private static void Deadline()
     {
+        // Holding never uses the time limit; a slow move between the signs does.
         var definition = Definition(("Open hand", "Closed fist"), ("Thumb up", "Closed fist"));
         definition.Sequence.TimeWindowSeconds = .3;
         var run = new Replay(definition);
         run.Hold("Open hand", "Closed fist");
-        Require(run.Hold("Thumb up", "Closed fist").Completion is null, "A late finish fired.");
-        Require(run.Runtime.LastResult.Status == GestureRuntimeStatus.Cancelled, "Timeout was not explained.");
+        Require(run.Hold("Thumb up", "Closed fist").Completion is not null, "Holding the stages used up the time limit.");
+        var slow = new Replay(definition);
+        slow.Hold("Open hand", "Closed fist");
+        bool timedOut = false;
+        for (int i = 0; i < 4; i++) timedOut |= slow.Push(null, "Closed fist", 100).Status == GestureRuntimeStatus.Cancelled;
+        Require(timedOut, "A slow move between the signs did not run out of time, or the timeout was not explained.");
+        Require(slow.Hold("Thumb up", "Closed fist").Completion is null, "A late finish fired after the time ran out.");
     }
     private static void Rearm()
     {
@@ -748,8 +853,8 @@ internal static class GestureRuntimeChecks
         {
             var opening = HoldRightAt20Fps(run, "Open hand");
             Require(opening.MatchCount == 1 && opening.CurrentStateId == definition.Sequence.States[0].Id &&
-                opening.RemainingMilliseconds == 800 && opening.StartedGestureIds?.Contains(definition.Id) == true,
-                "Reopening needed a hidden release delay before the configured 200 ms hold.");
+                opening.RemainingMilliseconds == 1000 && opening.StartedGestureIds?.Contains(definition.Id) == true,
+                "Reopening needed a hidden release delay before the configured 200 ms hold, or the hold used the time limit.");
             var finish = HoldRightAt20Fps(run, "Closed fist").Completion;
             Require(finish is not null && finish.GestureId == definition.Id && tokens.Add(finish.Token),
                 "A repeated 1-second Close failed or reused its execution token.");
@@ -787,7 +892,7 @@ internal static class GestureRuntimeChecks
         for (int elapsed = 50; elapsed <= 500; elapsed += 50)
         {
             var result = run.Push(null, "Open hand", 50, rightConfidence: .60f);
-            Require(result.RemainingMilliseconds == 1000 - elapsed, "Rearming restarted the first-pair deadline.");
+            Require(result.RemainingMilliseconds == 1000, "Holding the long opening sign while rearming used the time limit.");
             Require(result.MatchCount == (elapsed == 500 ? 1 : 0), "Neutral release shortened or erased the configured 500 ms hold.");
         }
         Require(HoldRightAt20Fps(run, "Closed fist").Completion is not null, "Long-hold repeat did not complete within its original deadline.");
@@ -906,7 +1011,8 @@ internal static class GestureRuntimeChecks
 
     internal static GestureDefinition Definition(params (string Left, string Right)[] stages)
     {
-        var sequence = new GestureStateMachine();
+        // Most checks measure holds to the millisecond; lock-time behavior has its own checks.
+        var sequence = new GestureStateMachine { LockMilliseconds = 0 };
         GestureState? prior = null;
         foreach (var (left, right) in stages)
         {
@@ -926,12 +1032,12 @@ internal static class GestureRuntimeChecks
         internal long Sequence { get; private set; }
         internal long Time { get; private set; }
         internal GestureRuntimeResult Push(string? left, string? right, int elapsed = 1, float confidence = .95f, bool visible = true, long leftId = 1,
-            float rightConfidence = .95f, bool rightVisible = true)
+            float rightConfidence = .95f, bool rightVisible = true, bool uncertain = false)
         {
             Time += elapsed;
             var frame = Frame(++Sequence, Time, left, right);
             return Runtime.Process(frame with { Left = frame.Left with { Confidence = confidence, Visible = visible, TrackId = leftId },
-                Right = frame.Right with { Confidence = rightConfidence, Visible = rightVisible } });
+                Right = frame.Right with { Confidence = rightConfidence, Visible = rightVisible }, HandPresenceUncertain = uncertain });
         }
         internal GestureRuntimeResult Hold(string? left, string? right) { Push(left, right); return Push(left, right, 200); }
         private static GestureRuntime Create(GestureDefinition[] definitions) { var runtime = new GestureRuntime(); runtime.Configure(definitions); return runtime; }

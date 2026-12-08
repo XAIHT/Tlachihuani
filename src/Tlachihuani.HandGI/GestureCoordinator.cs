@@ -435,7 +435,11 @@ internal sealed partial class AppController
     }
 
     private static GestureHandSample Sample(GestureObservedHand hand) => new(hand.Visible, hand.TrackId,
-        hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY) { LandmarkCorroborated = hand.LandmarkCorroborated };
+        hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY)
+    {
+        LandmarkCorroborated = hand.LandmarkCorroborated, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
+        NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+    };
 
     internal void BeginGesturePractice(Guid id)
     {

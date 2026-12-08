@@ -22,7 +22,7 @@ internal static class GestureVideoReplayChecks
         if (repeat ? args.Length < 8 : args.Length < 6 || args.Skip(6).Any(option =>
             option is not ("mirror-input" or "crop-probe") && !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
         {
-            Console.Error.WriteLine("--gesture-video-replay <packed BGRA file> <one PTS in seconds per line> <width> <height> <output folder> [mirror-input] [crop-probe] [gesture-file=<absolute export path>]");
+            Console.Error.WriteLine("--gesture-video-replay <packed BGRA file> <one PTS in seconds per line> <width> <height> <output folder> [mirror-input] [crop-probe] [gesture-file=<absolute export path> ...]");
             Console.Error.WriteLine("--gesture-video-repeat <same five arguments> <positive run count> <start/end seconds TSV> [mirror-input] [fail-fast] [gesture-file=<absolute export path> OR left-hand/hold-ms=N/palm-ms=N/fist-ms=N/confidence=0.51/window-seconds=1]");
             return 2;
         }
@@ -35,7 +35,8 @@ internal static class GestureVideoReplayChecks
             int palmHold = 200, fistHold = 200;
             float minimum = .51f;
             double window = 1;
-            string? exported = null;
+            // Several exported gestures replay together, exactly as one installed library runs them.
+            var exportedFiles = new List<string>();
             var options = args.Skip(repeat ? 8 : 6).ToArray();
             foreach (string option in options)
             {
@@ -44,8 +45,8 @@ internal static class GestureVideoReplayChecks
                 {
                     case "mirror-input" when pair.Length == 1: flipPixels = true; break;
                     case "crop-probe" when !repeat && pair.Length == 1: probeCrops = true; break;
-                    case "gesture-file" when pair.Length == 2 && exported is null && Path.IsPathFullyQualified(pair[1]):
-                        exported = Path.GetFullPath(pair[1]); break;
+                    case "gesture-file" when pair.Length == 2 && Path.IsPathFullyQualified(pair[1]):
+                        exportedFiles.Add(Path.GetFullPath(pair[1])); break;
                     case "left-hand" when pair.Length == 1: leftHand = true; break;
                     case "fail-fast" when pair.Length == 1: failFast = true; break;
                     case "hold-ms" when pair.Length == 2: palmHold = fistHold = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
@@ -56,6 +57,7 @@ internal static class GestureVideoReplayChecks
                     default: throw new ArgumentException("Unknown video replay option: " + option);
                 }
             }
+            string? exported = exportedFiles.FirstOrDefault();
             if (exported is not null && options.Any(option => option is not ("mirror-input" or "crop-probe" or "fail-fast") &&
                 !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
                 throw new ArgumentException("An exported gesture defines its own hands, confidence and timing. Remove the preset overrides.");
@@ -71,17 +73,23 @@ internal static class GestureVideoReplayChecks
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
                 throw new IOException("Choose a fresh output folder for this replay.");
             Directory.CreateDirectory(output);
-            GestureDefinition definition;
-            if (exported is not null)
+            var definitions = new List<GestureDefinition>();
+            if (exportedFiles.Count != 0)
             {
-                // Use the production importer's format and size checks. It persists a disabled
-                // record only in this evidence folder. Get returns a clone, enabled only in RAM.
+                // Use the production importer's format and size checks. It persists disabled
+                // records only in this evidence folder. Get returns clones, enabled only in RAM.
                 var isolated = new GestureLibrary(Path.Combine(output, "imported-gesture.library.json"));
-                definition = isolated.Get(isolated.Import(exported)) ?? throw new InvalidDataException("The imported gesture could not be read.");
-                definition.Enabled = true;
+                foreach (string file in exportedFiles)
+                {
+                    var imported = isolated.Get(isolated.Import(file)) ?? throw new InvalidDataException("The imported gesture could not be read.");
+                    imported.Enabled = true;
+                    definitions.Add(imported);
+                }
             }
-            else definition = DefaultClose(leftHand, palmHold, fistHold, minimum, window);
-            if (GestureLibrary.ValidateDefinition(definition) is string problem) throw new InvalidDataException(problem);
+            else definitions.Add(DefaultClose(leftHand, palmHold, fistHold, minimum, window));
+            foreach (var item in definitions)
+                if (GestureLibrary.ValidateDefinition(item) is string problem) throw new InvalidDataException(problem);
+            var definition = definitions[0];
             using var pixels = File.OpenRead(args[1]);
             if (pixels.Length == 0 || pixels.Length % layout.ByteLength != 0)
                 throw new InvalidDataException("The BGRA file does not contain complete frames at the supplied dimensions.");
@@ -134,7 +142,7 @@ internal static class GestureVideoReplayChecks
                 var actions = new List<ObservedAction>();
                 var tokens = new HashSet<Guid>();
                 var runtime = new GestureRuntime();
-                runtime.Configure([definition]);
+                runtime.Configure(definitions);
                 using var timestamps = File.OpenText(args[2]);
                 long? origin = null;
                 long lastTime = -1;
@@ -166,13 +174,14 @@ internal static class GestureVideoReplayChecks
                     bool stageLocked = result.MatchCount == 1 && previous.MatchCount == 0;
                     if (stageLocked) locks++;
                     if (result.Completion is { } completion)
-                        actions.Add(new(i, seconds, completion.Action.ToString(), completion.GestureId == definition.Id &&
+                        actions.Add(new(i, seconds, completion.Action.ToString(), definitions.Any(item => item.Id == completion.GestureId) &&
                             tokens.Add(completion.Token) && GestureMotion.MatchesCompletion(completion, input)));
                     if (result.Status == GestureRuntimeStatus.Cancelled && result.RemainingMilliseconds == 0) timeouts++;
                     // Only tracing is sampled. Every pass performs actual inference, on every frame.
                     if (pass != 1) continue;
                     var recognition = new { Status = result.Status.ToString(), result.MatchCount, result.CurrentStateId, result.ExpectedLeft, result.ExpectedRight,
-                        result.RemainingMilliseconds, result.Message, StageLocked = stageLocked, Completed = result.Completion is not null };
+                        result.RemainingMilliseconds, result.Message, StageLocked = stageLocked, Completed = result.Completion is not null,
+                        CompletedAction = result.Completion?.Action.ToString(), CompletedGesture = result.Completion?.Name };
                     frames.WriteLine(JsonSerializer.Serialize(new { Frame = i, SourceSeconds = seconds, Elapsed100ns = elapsed,
                         Left = Hand(left, leftFrame), Right = Hand(right, rightFrame), tracker.HasUnassignedHand,
                         PrimarySeen = primary.HasHand, PrimaryRawHandedness = primary.Handedness, PrimaryScores = primary.Ready,
@@ -212,13 +221,17 @@ internal static class GestureVideoReplayChecks
                         definition.Sequence.Transitions },
                     ProbabilityOrder = MediaPipeGestureModel.Labels,
                     RawHandednessMeaning = "Classifier probability of anatomical right on the processed pixels",
-                    StageOneLocks = locks, Completions = actions.Count, Timeouts = timeouts
+                    StageOneLocks = locks, Completions = actions.Count, Timeouts = timeouts,
+                    CompletionsByAction = actions.GroupBy(action => action.Action).ToDictionary(group => group.Key, group => group.Count()),
+                    AllGestures = definitions.Select(item => new { item.Name, Action = item.Action.ToString(), item.MinimumConfidence,
+                        item.Sequence.TimeWindowSeconds, item.Sequence.WaitWhileOpeningPoseHeld }).ToArray()
                 };
                 string report = Path.Combine(output, "summary.json");
                 File.WriteAllText(report + ".next", JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
                 File.Move(report + ".next", report, overwrite: true);
                 Console.WriteLine($"Replay {pass}/{repeats}: {frameCount} frames, {watch.Elapsed.TotalSeconds:0.00} s on {device}, " +
-                    $"{locks} starting-stage locks, {actions.Count} {definition.Action} completions, {timeouts} timeouts" +
+                    $"{locks} starting-stage locks, {(definitions.Count == 1 ? $"{actions.Count} {definition.Action} completions" : "completions " +
+                        string.Join(", ", definitions.Select(item => $"{item.Action}={actions.Count(action => action.Action == item.Action.ToString())}")))}, {timeouts} timeouts" +
                     (repeat ? $", labeled actions {(passOk ? "PASS" : "FAIL")}." : "."));
                 if (finished) break;
             }
@@ -270,13 +283,17 @@ internal static class GestureVideoReplayChecks
 
     private static GestureHandSample Sample(HandFrame hand) =>
         new(hand.HasHand, hand.TrackId, hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY)
-        { LandmarkCorroborated = hand.OpenPalmGeometrySupport > 0 };
+        {
+            LandmarkCorroborated = hand.OpenPalmGeometrySupport > 0, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
+            NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+        };
 
     private static object Hand(HandObservation observation, HandFrame hand) => new
     {
         Seen = hand.HasHand, hand.TrackId, Sign = hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY,
         RawHandedness = observation.Handedness, observation.Presence, Scores = hand.Ready,
         hand.OpenPalmGeometrySupport, ScoreSource = hand.OpenPalmGeometrySupport > 0 ? "Open palm geometry + model" : "Model",
+        hand.OpenShape, hand.FistShape, hand.NamedSign, hand.NamedScore,
         // Diagnostic offline output only. Flat MediaPipe XYZ triplets in input-pixel units.
         LandmarksXYZ = hand.HasHand ? hand.Landmarks : Array.Empty<float>()
     };

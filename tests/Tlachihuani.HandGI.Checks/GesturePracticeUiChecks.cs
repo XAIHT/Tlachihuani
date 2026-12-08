@@ -122,7 +122,8 @@ internal static class GesturePracticeUiChecks
                             // production renderer. This is not evidence of recognition of a person's hands.
                             seen.Size = usualPractice; Application.DoEvents();
                             var replay = new GestureRuntime();
-                            var fixture = item.Clone(); fixture.Enabled = true; replay.Configure([fixture]);
+                            // These frames measure holds exactly, so the fixture uses no lock time.
+                            var fixture = item.Clone(); fixture.Enabled = true; fixture.Sequence.LockMilliseconds = 0; replay.Configure([fixture]);
                             seen.Text = "HandGI — test fixture replay · camera off";
                             All(seen).OfType<Label>().Single(label => label.Text == "HANDGI / PRACTICE").Text = "HANDGI / TEST FIXTURE · CAMERA OFF";
                             var wrongFrame = Frame(1, 1000, "Thumb down", "Closed fist");
@@ -155,12 +156,17 @@ internal static class GesturePracticeUiChecks
                             var locked = replay.Process(lockedFrame);
                             Check(locked.Status == GestureRuntimeStatus.Progress && locked.MatchCount == 1 && locked.RemainingMilliseconds is not null,
                                 "The completed first stage is locked and exposes time remaining from the gesture's original start");
+                            seen.RenderRecognition(locked, lockedFrame, true, last.LeftSign, last.RightSign);
+                            Check(locked.TimerPaused && explanation.Text == "Stage locked. Hold it as long as you like, then show the next stage." &&
+                                All(seen).OfType<Label>().Single(label => label.AccessibleName == "Gesture stage progress and remaining time").Text is var paused &&
+                                paused.StartsWith("1 stage locked", StringComparison.Ordinal) && paused.Contains("Timer paused · ", StringComparison.Ordinal),
+                                "A held completed stage pauses the timer and invites holding it as long as wanted");
                             var noiseFrame = Frame(4, 1450, "Thumb down", "Closed fist");
                             noiseFrame = noiseFrame with { Left = noiseFrame.Left with { Confidence = .10f } };
                             var noise = replay.Process(noiseFrame);
                             Check(noise.Status == GestureRuntimeStatus.Progress && noise.MatchCount == 1 &&
                                 noise.RemainingMilliseconds == locked.RemainingMilliseconds - 150,
-                                "Intermediate low-confidence signs preserve the locked stage while the original deadline continues");
+                                "Intermediate low-confidence signs preserve the locked stage while the timer runs again");
                             seen.RenderRecognition(noise, noiseFrame, true, last.LeftSign, last.RightSign);
                             Check(banner.Text == "STAGE 1 LOCKED" && banner.ForeColor.ToArgb() == Studio.AccentHover.ToArgb(),
                                 "Intermediate noise displays a locked-stage banner instead of an error");
@@ -194,6 +200,13 @@ internal static class GesturePracticeUiChecks
                             Check(Fingerprint(sample) != beforeMove, "Held-finish fixture visibly moves the sample window");
                             Check(app.Engine is null && host.StartCalls == 0, "Fixture rendering never starts the camera or dispatches a desktop action");
                             CaptureImmediate(seen, "fixture-ready-camera-off.png");
+                            Check(sample.ShowsResult, "A recognized gesture shows its result in the sample window");
+                            // Angela, 8 Dec: the next success said "correct" with no window left to act on.
+                            var nextAttempt = Frame(8, 1800, "Open hand", "Closed fist");
+                            var started = replay.Process(nextAttempt);
+                            seen.RenderRecognition(started, nextAttempt, true, first.LeftSign, first.RightSign);
+                            Check(started.Status == GestureRuntimeStatus.Holding && !sample.ShowsResult,
+                                "Starting the next attempt brings the sample window back without Try again");
 
                             Button(seen, "Try again").PerformClick();
                             var timeoutDefinition = fixture.Clone(); timeoutDefinition.Sequence.TimeWindowSeconds = 1;
@@ -202,7 +215,9 @@ internal static class GesturePracticeUiChecks
                             timeoutReplay.Process(Frame(2, 10200, "Open hand", "Closed fist"));
                             timeoutReplay.Process(Frame(3, 10500, "Thumb down", "Closed fist"));
                             timeoutReplay.Process(Frame(4, 10800, "Thumb down", "Closed fist"));
-                            var timeoutFrame = Frame(5, 11100, "Thumb down", "Closed fist");
+                            // Holding the first stage (10000-10200 ms) never uses the timer, so its 1 s runs out at 11200 ms.
+                            timeoutReplay.Process(Frame(5, 11100, "Thumb down", "Closed fist"));
+                            var timeoutFrame = Frame(6, 11200, "Thumb down", "Closed fist");
                             var expired = timeoutReplay.Process(timeoutFrame);
                             seen.RenderRecognition(expired, timeoutFrame, true, first.LeftSign, first.RightSign);
                             Check(expired.Status == GestureRuntimeStatus.Cancelled && banner.Text == "START AGAIN" &&

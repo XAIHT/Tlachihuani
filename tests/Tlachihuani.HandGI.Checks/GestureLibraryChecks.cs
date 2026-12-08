@@ -197,73 +197,37 @@ internal static class GestureLibraryChecks
         Throws<InvalidOperationException>(() => library.Upsert(missingSequence));
         library.SetAction(valid.Id, GestureDesktopAction.None);
         Throws<InvalidOperationException>(() => library.SetEnabled(valid.Id, true));
-        var tooFast = Definition("Too fast"); tooFast.Sequence.TimeWindowSeconds = .1;
-        library.Upsert(tooFast);
-        Throws<InvalidOperationException>(() => library.SetEnabled(tooFast.Id, true));
-        tooFast.Sequence.States.ForEach(state => { state.LeftHoldMilliseconds = 25; state.RightHoldMilliseconds = 25; });
-        library.Upsert(tooFast); library.SetEnabled(tooFast.Id, true);
-        Require(library.Get(tooFast.Id)!.Enabled, "A short sequence still used the old fixed 200 ms hold.");
-        tooFast.Sequence.States.ForEach(state => { state.LeftHoldMilliseconds = 50; state.RightHoldMilliseconds = 50; });
-        Require(GestureLibrary.TimingProblem(tooFast.Sequence) is not null,
-            "The sequence deadline omitted the newer-frame allowance at its lower bound.");
-        tooFast.Sequence.States.ForEach(state => { state.LeftHoldMilliseconds = 200; state.RightHoldMilliseconds = 200; });
-        tooFast.Sequence.TimeWindowSeconds = .5; library.Upsert(tooFast); library.SetEnabled(tooFast.Id, true);
-        Require(library.Get(tooFast.Id)!.Enabled, "A sufficient time limit was not accepted.");
-        library.Remove(tooFast.Id);
+        // Holding never uses the time limit, so long holds with a short limit are a valid design.
+        var brief = Definition("Brief moves"); brief.Sequence.TimeWindowSeconds = .1;
+        brief.Sequence.States.ForEach(state => { state.LeftHoldMilliseconds = 2_000; state.RightHoldMilliseconds = 2_000; });
+        library.Upsert(brief); library.SetEnabled(brief.Id, true);
+        Require(library.Get(brief.Id)!.Enabled, "Long holds were refused against a short time limit.");
+        brief.Sequence.LockMilliseconds = GestureStateMachine.MaximumLockMilliseconds + 1;
+        Throws<InvalidOperationException>(() => library.Upsert(brief));
+        library.Remove(brief.Id);
         Require(library.Items.Count == 2 && !library.Get(invalid.Id)!.Enabled && Library(directory).Items.Count == 2, "Rejected changes modified the library.");
     }
 
     private static void TimingBounds(string _)
     {
+        // Holds never use the time limit; only the lock time itself has bounds to check.
         var brief = new GestureStateMachine { TimeWindowSeconds = .1 };
         var first = brief.AddState(GestureHandCondition.Indifferent, "Open hand", 0, 0);
         var last = brief.AddState(GestureHandCondition.Indifferent, "Closed fist", 0, 100);
         first.IsFinish = false; last.IsFinish = true;
-        first.RightHoldMilliseconds = 49; last.RightHoldMilliseconds = 50;
+        first.RightHoldMilliseconds = 10_000; last.RightHoldMilliseconds = 10_000;
         brief.Connect(first.Id, last.Id);
-        Require(GestureLibrary.TimingProblem(brief) is null,
-            "A feasible 99 ms sequence was rejected by adding whole milliseconds between stages.");
-        last.RightHoldMilliseconds = 51;
-        Require(GestureLibrary.TimingProblem(brief) is not null,
-            "A sequence that can finish only at or after its exact deadline was accepted.");
-
-        var paired = new GestureStateMachine { TimeWindowSeconds = .3 };
-        var state = paired.AddState("Thumb up", GestureHandCondition.NotPresent, 0, 0);
-        state.LeftHoldMilliseconds = 50; state.RightHoldMilliseconds = 300;
-        Require(GestureLibrary.TimingProblem(paired) is not null, "The absent hand's required 300 ms hold was ignored.");
-        paired.TimeWindowSeconds = .4;
-        Require(GestureLibrary.TimingProblem(paired) is null, "Paired holds were summed instead of using concurrent elapsed time.");
-        state.RightSign = GestureHandCondition.Indifferent; state.RightHoldMilliseconds = 10_000;
-        paired.TimeWindowSeconds = .1;
-        Require(GestureLibrary.TimingProblem(paired) is null, "An indifferent hand imposed a hold requirement.");
-
-        var passive = new GestureStateMachine { TimeWindowSeconds = .1 };
-        var waiting = passive.AddState(GestureHandCondition.NotPresent, GestureHandCondition.NotPresent, 0, 0);
-        waiting.LeftHoldMilliseconds = waiting.RightHoldMilliseconds = 10_000; waiting.IsFinish = false;
-        var active = passive.AddState("Thumb up", GestureHandCondition.Indifferent, 0, 100);
-        active.LeftHoldMilliseconds = 50; active.RightHoldMilliseconds = 10_000; active.IsFinish = true;
-        passive.Connect(waiting.Id, active.Id);
-        Require(GestureLibrary.TimingProblem(passive) is null, "Passive preparation consumed the gesture's time window.");
-
-        var graph = new GestureStateMachine { TimeWindowSeconds = .1 };
-        GestureState Add(string sign)
-        {
-            var added = graph.AddState(sign, GestureHandCondition.Indifferent, 0, graph.States.Count * 100);
-            added.LeftHoldMilliseconds = 20; added.RightHoldMilliseconds = 10_000; added.IsFinish = false;
-            return added;
-        }
-        var start = Add("Closed fist");
-        var slow = Add("Thumb up"); slow.LeftHoldMilliseconds = 500;
-        var fast = Add("Thumb down");
-        var later = Add("Peace and love");
-        var finish = Add("Open hand"); finish.IsFinish = true;
-        graph.Connect(start.Id, slow.Id); graph.Connect(slow.Id, finish.Id);
-        graph.Connect(start.Id, fast.Id); graph.Connect(fast.Id, later.Id); graph.Connect(later.Id, finish.Id);
-        graph.Connect(later.Id, start.Id);
-        Require(graph.Validate() is null && GestureLibrary.TimingProblem(graph) is null,
-            "Timing used the shorter but slower branch instead of the cheapest complete path, or could not handle a loop.");
-        later.LeftHoldMilliseconds = 80;
-        Require(GestureLibrary.TimingProblem(graph) is not null, "An impossible deadline was accepted after all paths became too slow.");
+        Require(brief.Validate() is null && brief.LockMilliseconds == GestureStateMachine.DefaultLockMilliseconds,
+            "Long holds were refused against a short time limit, or a new design lacked the default lock time.");
+        brief.LockMilliseconds = -1;
+        Require(brief.Validate() is not null, "A negative lock time was accepted.");
+        brief.LockMilliseconds = GestureStateMachine.MaximumLockMilliseconds + 1;
+        Require(brief.Validate() is not null, "A lock time above five seconds was accepted.");
+        brief.LockMilliseconds = 0;
+        Require(brief.Validate() is null && brief.Clone().LockMilliseconds == 0, "A zero lock time was refused or lost when copied.");
+        brief.LockMilliseconds = GestureStateMachine.MaximumLockMilliseconds;
+        Require(brief.Validate() is null && brief.Clone().LockMilliseconds == GestureStateMachine.MaximumLockMilliseconds,
+            "The longest lock time was refused or lost when copied.");
     }
 
     private static void DuplicateAndImport(string directory)

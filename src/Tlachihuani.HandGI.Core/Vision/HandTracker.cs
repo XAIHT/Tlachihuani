@@ -235,18 +235,20 @@ public sealed class HandTracker : IDisposable
         bool detected = false;
         float palmScore = 0;
 
-        foreach (var previous in new[] { _previousLeft, _previousRight })
+        // A failed tracked crop is not evidence that the hand changed: its lane keeps a short
+        // memory, and a palm detection near the same place reacquires it with its identity.
+        for (int side = 0; side < 2; side++)
         {
+            var previous = side == 0 ? _previousLeft : _previousRight;
             if (!previous.HasHand) continue;
             var roi = HandGeometry.FromLandmarks(previous.Landmarks);
             if (!HandGeometry.IsUsable(roi, _layout.Width, _layout.Height))
             {
                 CandidateProbe?.Invoke("unusable-prior-roi", previous.TrackId, roi, previous, previous.PalmScore);
-                _identities.Lost(previous.TrackId);
                 continue;
             }
             var candidate = _candidates[count];
-            bool valid = RunHand(frame, roi, candidate, previous);
+            bool valid = RunHand(frame, roi, candidate, previous, side);
             CandidateProbe?.Invoke(valid ? "tracked-crop-valid" : "tracked-crop-rejected", previous.TrackId, roi, candidate, previous.PalmScore);
             handMs += candidate.HandMs;
             runs += candidate.GpuRuns;
@@ -256,11 +258,7 @@ public sealed class HandTracker : IDisposable
                 candidate.PalmScore = previous.PalmScore;
                 count++;
             }
-            else
-            {
-                FlagUncertainPresence(candidate.Presence);
-                _identities.Lost(previous.TrackId);
-            }
+            else FlagUncertainPresence(candidate.Presence);
         }
 
         // Reacquire a missing hand immediately. Detection continues while there is only one
@@ -376,7 +374,7 @@ public sealed class HandTracker : IDisposable
         _palmBinding!.BindInput(HandGraphs.PalmAffine, _palmAffine.V);
     }
 
-    private bool RunHand(OrtValue frame, RotatedRect roi, HandObservation observation, HandObservation? previous = null)
+    private bool RunHand(OrtValue frame, RotatedRect roi, HandObservation observation, HandObservation? previous = null, int laneSide = -1)
     {
         bool valid = RunHandCrop(frame, roi, observation);
         float best = observation.Ready.Max();
@@ -384,9 +382,11 @@ public sealed class HandTracker : IDisposable
         double elapsed = observation.HandMs;
         int runs = observation.GpuRuns;
         int originalSide = TwoHandIdentityTracker.AnatomicalSide(observation.Handedness);
-        int trackedSide = originalSide < 0 && previous is not null &&
+        // The lane a tracked crop was cut from is its side; a previous frame's own label may
+        // have been unclear while the lane kept the hand.
+        int trackedSide = originalSide < 0 && previous is not null && laneSide is 0 or 1 &&
             TwoHandIdentityTracker.SamePhysicalHand(previous, observation)
-            ? TwoHandIdentityTracker.AnatomicalSide(previous.Handedness) : -1;
+            ? laneSide : -1;
         if (best >= .75f && trackedSide < 0) return true;
         float sideSupport = observation.Handedness;
         bool contradictsTrack = false;

@@ -111,10 +111,13 @@ internal static class GestureStateMachineUiChecks
                             "Accept enables for the screenshot's Close gesture with a passive start and actual sign sequence");
                         var time = All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Total gesture time limit in seconds");
                         time.Value = .4m;
-                        Require(Button(form, "Accept").Enabled && All(form).OfType<Label>().Any(label => label.Text.Contains("Allow at least 0.5 seconds", StringComparison.Ordinal)),
-                            "An off draft may be saved while its too-short time limit is clearly explained");
+                        // Holding a sign never uses the timer, so a short time limit needs no warning.
+                        Require(Button(form, "Accept").Enabled &&
+                            !All(form).OfType<Label>().Any(label => label.Text.Contains("Allow at least", StringComparison.Ordinal)) &&
+                            All(form).OfType<Label>().Any(label => label.Text.Contains("seconds on the timer · lock ", StringComparison.Ordinal)),
+                            "A short time limit is valid because holds never use the timer, and the lock time is shown");
                         time.Value = .5m;
-                        Require(Button(form, "Accept").Enabled, "Accept excludes untimed preparation from the minimum gesture duration");
+                        Require(Button(form, "Accept").Enabled, "Accept stays enabled at any valid time limit");
                         time.Value = 1;
                         Require(app.Engine is null, "Absent-start editor check keeps the camera engine absent");
                         SystemCommand(form, 0xF030);
@@ -231,14 +234,16 @@ internal static class GestureStateMachineUiChecks
                         form.Size = form.MinimumSize;
                         form.Canvas.Fit(); Application.DoEvents();
                         CheckEditorBounds(form);
-                        var opening = All(form).OfType<CheckBox>().Single(box => box.AccessibleName == "Pause timer while holding the opening pose");
-                        Require(!opening.Checked && opening.Visible && opening.Width >= opening.PreferredSize.Width,
-                            "The opening-pose timer option is fully visible at minimum size and starts off");
-                        opening.Checked = true;
+                        var lockTime = All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Lock time in milliseconds");
+                        Require(lockTime.Value == GestureStateMachine.DefaultLockMilliseconds && lockTime.Visible &&
+                            lockTime.Maximum == GestureStateMachine.MaximumLockMilliseconds && lockTime.Minimum == 0,
+                            "The lock time is visible at minimum size, starts at its default and covers 0 to 5,000 ms");
+                        lockTime.Value = 10;
                         Button(form, "Undo").PerformClick();
-                        Require(!opening.Checked && !form.Document.WaitWhileOpeningPoseHeld, "Undo restores the previous timing mode");
+                        Require(lockTime.Value == GestureStateMachine.DefaultLockMilliseconds &&
+                            form.Document.LockMilliseconds == GestureStateMachine.DefaultLockMilliseconds, "Undo restores the previous lock time");
                         Button(form, "Redo").PerformClick();
-                        Require(opening.Checked && form.Document.WaitWhileOpeningPoseHeld, "Redo restores the chosen timing mode");
+                        Require(lockTime.Value == 10 && form.Document.LockMilliseconds == 10, "Redo restores the chosen lock time");
                         Capture(form, "minimum-editor.png");
                         form.Size = size; form.Canvas.Fit();
                         Button(form, "Accept").PerformClick();
@@ -254,7 +259,7 @@ internal static class GestureStateMachineUiChecks
                     Require(Math.Abs(savedDefinition.MinimumConfidence - .25f) < .0001f && Math.Abs(reloadedDefinition.MinimumConfidence - .25f) < .0001f,
                         "The 25 percent confidence selection survives Accept and library reload");
                     name = Button(window, "Edit");
-                    Require(saved.States.Count == 3 && saved.TimeWindowSeconds == 8 && saved.WaitWhileOpeningPoseHeld &&
+                    Require(saved.States.Count == 3 && saved.TimeWindowSeconds == 8 && saved.LockMilliseconds == 10 &&
                         saved.States[0].LeftSign == "Open hand" && saved.States[0].RightSign == "Closed fist" &&
                         saved.States[1].LeftSign == "Open hand" && saved.States[1].RightSign == "Thumb up" &&
                         saved.States[2].LeftSign == "Peace and love" && saved.States[2].RightSign == "Open hand",
@@ -264,8 +269,8 @@ internal static class GestureStateMachineUiChecks
                     Open(name, form =>
                     {
                         Require(form.Document.States.Count == 3, "Reopen restores the accepted paired stages");
-                        Require(All(form).OfType<CheckBox>().Single(box => box.AccessibleName == "Pause timer while holding the opening pose").Checked,
-                            "Reopen restores the saved opening-pose timer option");
+                        Require(All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Lock time in milliseconds").Value == 10,
+                            "Reopen restores the saved lock time");
                         var confidence = All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Minimum sign confidence percent");
                         Require(confidence.Value == 25, "Reopening the editor restores the saved 25 percent confidence without clamping");
                         confidence.Value = 99;

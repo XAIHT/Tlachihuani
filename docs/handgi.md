@@ -52,11 +52,12 @@ HandGI; **End everything and exit** ends it and its resident threads.
 ## Set up a Close gesture
 
 From XT, open **Show panel → Services… → Runtime → HandGI → Signs…**. In **Gestures → Dynamics**, choose **⋯ → Add preset · Close with right hand**. The new preset starts Off. Select it and choose **Practice** to test it. Show your open right hand, then make a fist. You can hold the
-open palm while you get ready. The timer pauses when the opening stage locks and
-resumes as soon as the tracked pose changes. The preset gives you 1.5 seconds on the
-timer and requires 200 ms of evidence for each sign at 51% confidence. Your left hand
-can rest anywhere. If you already use a Close gesture with these stages, enable
-**Pause timer while holding the opening pose** in its editor and set the time to 1.5 seconds.
+open palm as long as you like while you get ready: a confirmed sign stays parked and
+the timer waits until you move to the next sign. The preset gives you 1.5 seconds on the
+timer for that move. Each sign must stay steady for the 150 ms lock time plus its 200 ms
+hold, so at least 350 ms, at 51% confidence. Your left hand can rest anywhere. A Close
+gesture you made earlier keeps working: it gets the 150 ms lock time, and holding a sign
+no longer uses up its timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
 The [recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
@@ -84,26 +85,30 @@ The diagram keeps both lanes: dotted nodes mean **Not present**, dashed nodes me
 **Indifferent**, and the node text always names the chosen condition. An unselected
 dropdown remains an incomplete stage; it does not silently mean absent or ignored.
 
-Connect stages, choose Start and Finish, and set the total time window in **0.1-second
+Connect stages, choose Start and Finish, and set the time on the timer in **0.1-second
 steps**, starting at **0.1 seconds**. Each stage has independent **Left hold (ms)** and
 **Right hold (ms)** values (1–10,000 ms, default 200 ms) beside its hand selectors.
 The same sign can have a different hold time in another stage. Each gesture also
-saves its **Sign confidence** (25%–99%, default 55%). Each hand's hold is timed
-independently; both current conditions must qualify together before the stage locks.
-**Indifferent** has no hold requirement; **Not present** uses its own absence hold.
-The editor explains when the total time is too short for the required holds.
+saves its **Sign confidence** (25%–99%, default 55%) and its **Lock time**
+(0–5,000 ms, default 150 ms). Each hand's hold is timed independently; both current
+conditions must qualify together before the stage locks. Every hold is a minimum:
+a stage needs at least the lock time plus its hold of steady sign, and holding longer
+is fine. For example, with a 10 ms lock time, a 300 ms open-hand hold needs at least
+310 ms and a 190 ms fist hold at least 200 ms. **Indifferent** has no hold
+requirement; **Not present** uses its own absence hold with the same lock time.
+Holding a sign never uses up the timer: it counts only the time you spend moving
+from one sign to the next.
 Branches and
 cycles are supported. Consecutive stages and outgoing alternatives must require
 distinguishable hand conditions; an Indifferent branch cannot overlap another branch
 and silently win. A start stage may require **Not present** for both hands, followed
 by signs such as **Indifferent / Open hand → Indifferent / Closed fist**. This
 preparation stage waits without using up the time limit. Timing begins when the first
-actual sign first meets the configured confidence and both hand conditions match,
-including the time spent confirming its stable hold. With **Pause timer while holding the opening pose**
-selected, the timer pauses only while the same tracked hands confidently maintain a
-confirmed opening sign. On the first change or loss of that pose it resumes. Returning
-to the opening pose later in the sequence uses the remaining time. The timer does not restart when
-the sign changes or tracking briefly drops. Every path to a finish must contain an actual sign,
+actual sign first meets the configured confidence and both hand conditions match.
+While a sign stays locked (the stage you just confirmed, parked while you hold it, or
+the next stage while it confirms) the timer pauses. It runs while you move between
+signs and does not restart when the sign changes or tracking briefly drops.
+Every path to a finish must contain an actual sign,
 so absence or Indifferent alone cannot trigger an action. Use Fit,
 zoom, scrolling, Undo/Redo, and the maximizable editor for larger designs.
 
@@ -147,29 +152,57 @@ their process-identity, session and window eligibility checks.
 
 HandGI checks both hands in the same fresh camera frame. Each required sign must
 reach the gesture's configured confidence (**25%–99%, default 55%**) to start
-its hold and again to lock the stage. Two required hands need distinct tracks.
-Each hand keeps its own hold time.
+its hold; a held sign can then be kept on weaker evidence, as described below. Two
+required hands need distinct tracks.
+Each hand keeps its own hold time. Each hand also keeps its left or right identity
+through a few unclear or mislabelled frames, for example a hand very close to the
+camera, and a hand lost for up to about 0.4 seconds is picked up again with the same
+identity. A hand that keeps contradicting its side is set aside first; it is never
+moved to the other hand's lane with its old identity.
 
 When the model is uncertain between an open palm and an unclassified hand, HandGI
 can use the visible finger joints to confirm that all five fingers are extended.
+This also works when only your wrist is just outside the picture, as happens with a
+hand close to the camera; every finger joint must still be visible.
 Practice and the on-screen indicator mark those readings **shape + model**.
 
 A confirmed stage stays locked while HandGI waits for its outgoing stages. Other
 signs, unclear poses and temporary tracking loss between stages do not erase it.
-Only an expected next pair can advance the sequence. During an unfinished hold,
-if the same tracked hand still shows the same sign within two percentage points
-below the threshold, that observation contributes partial hold time. A brief
-unclear reading can pause the hold. The intervals on either side of that reading
-contribute zero. For each hand's hold, HandGI budgets these gaps using the
-measured time between camera frames. It allows 40 ms of classification noise
-plus one frame interval on each side, bounded between 60 and 165 ms. Before two usable frame
-intervals are available, it uses 120 ms. Borderline same-sign readings have a
-separate 200 ms allowance. Each allowance is also capped at that sign's hold duration.
-A confident different sign, loss of the required track, or exceeding either
-allowance restarts that hand's pending hold. **Not present** still requires a
-continuous observed absence. The original gesture deadline always applies.
-An **Indifferent** hand remains ignored throughout. Practice shows the locked stage,
-the next expected hand conditions and the remaining time.
+A hand that the next stage needs and that has left the camera for half a second
+ends the attempt instead, so a later, unrelated movement cannot finish it. A hand
+HandGI sees but cannot yet assign to a side does not count as gone.
+Only an expected next pair can advance the sequence. A hand's sign locks on two
+consecutive qualifying readings, and the lock counts from the first of them: one stray
+reading can never start or shorten a stage, while a real sign loses no time. While it
+is locked, any interruption shorter than the gesture's **Lock time** is ignored and the
+hold keeps counting: a missed or unclear reading, a confidence dip, a different sign or
+a briefly lost hand. The gap is measured from the first missing reading to the moment
+the sign is seen again. A gap as long as the lock time unlocks the sign, and its hold
+starts again on the next qualifying readings. A different tracked hand unlocks it at
+once. **Not present** follows the same rule for absence, and locks on its first reading.
+An **Indifferent** hand remains ignored throughout. Practice shows the locked stage, the
+next expected hand conditions, whether the timer is paused and the remaining time.
+
+Two more rules keep camera noise from deciding a gesture. Neither changes the sign the
+model reports; they only decide whether a stage is held.
+
+- **Weaker evidence keeps a lock, but never starts one.** A locked sign still counts as
+  seen while the hand's own finger joints show it (all fingers straight for
+  **Open hand**, the four fingers folded for **Closed fist**), or while the model still
+  ranks it first among the named signs with at least half the gesture's confidence.
+  This never applies while the hand clearly shows a different sign.
+- **The finger joints can overrule the model.** A reading of **Open hand** while the four
+  fingers are folded, or of **Closed fist**, **Thumb up** or **Thumb down** while every
+  finger is straight, is ignored.
+
+Choose the lock time from how noisy your camera is. In the recorded tests of
+8 December 2026 the model lost a held open hand for 32–128 ms, while every sign was
+held for 560 ms or more; 150 ms bridges those gaps. With the rules above, all seven
+actions in those six recordings were recognized at 150 ms, with no false action
+(each about 0.1 s later than before, one more camera frame). A longer lock time forgives more
+noise, but every stage then needs that much longer. A shorter one allows quicker
+gestures: a quick attempt logged on 6 December showed its open hand for only 280 ms,
+so with a 200 ms hold it confirms only with a lock time of about 50 to 80 ms.
 
 If a timed live attempt expires, the HandGI log gives the last stage reached,
 the expected left and right signs, and up to 24 recent observations with track

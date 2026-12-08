@@ -152,7 +152,10 @@ internal sealed class GesturePracticeForm : StudioForm
             demo.Complete(definition.Action, frame, completion);
         }
         if (result.Status is GestureRuntimeStatus.Holding or GestureRuntimeStatus.Progress or GestureRuntimeStatus.Cancelled)
-            successUntil = 0; // A new attempt or timeout must replace the previous success banner immediately.
+        {
+            successUntil = 0; // A new attempt or timeout must replace the previous success banner immediately,
+            demo.Restore();   // and bring the sample window back, so the next success has a window to act on.
+        }
         bool success = Environment.TickCount64 < successUntil || result.Status == GestureRuntimeStatus.Correct;
         bool mismatch = !success && fresh && result.Status == GestureRuntimeStatus.Idle && frame is not null &&
             !GestureHandCondition.Matches(frame, nextLeft, nextRight, definition.MinimumConfidence);
@@ -168,7 +171,7 @@ internal sealed class GesturePracticeForm : StudioForm
         };
         banner.ForeColor = success ? Color.LightGreen : result.Status is GestureRuntimeStatus.Holding or GestureRuntimeStatus.Progress ? Studio.AccentHover : Color.Khaki;
         explanation.Text = success ? "Gesture recognized. Practice only — no real window action." :
-            result.OpeningPoseHeld ? "Opening pose locked. Show the next stage when you are ready." :
+            result.TimerPaused && result.Status == GestureRuntimeStatus.Progress ? "Stage locked. Hold it as long as you like, then show the next stage." :
             waitingForNext ? "Completed stages stay locked. Show the next stage." :
             mismatch ? $"{HandInstruction("Left", nextLeft, frame!.Left)} {HandInstruction("Right", nextRight, frame.Right)}" :
             result.Message;
@@ -180,7 +183,7 @@ internal sealed class GesturePracticeForm : StudioForm
         string timing = result.RemainingMilliseconds is long remaining
             ? $"{Math.Max(0, remaining) / 1000d:0.0} s left"
             : $"{definition.Sequence.TimeWindowSeconds:0.#} s limit";
-        if (result.OpeningPoseHeld) timing = "Timer paused · " + timing;
+        if (result.TimerPaused) timing = "Timer paused · " + timing;
         progress.Text = $"{result.MatchCount} {(result.MatchCount == 1 ? "stage" : "stages")} locked · {definition.Sequence.States.Count} in this design · {timing}";
     }
 
@@ -251,6 +254,10 @@ internal sealed class GestureActionPreview : Control
         AccessibleName = "Practice sample window";
     }
     internal void Reset() { action = GestureDesktopAction.None; origin = null; heldCompletion = null; offsetX = offsetY = 0; Invalidate(); }
+    /// <summary>The sample window shows a completed action (closed, maximized, minimized, moved…).</summary>
+    internal bool ShowsResult => action != GestureDesktopAction.None;
+    /// <summary>Shows the sample window again for the next attempt; repaints only when it changes.</summary>
+    internal void Restore() { if (ShowsResult) Reset(); }
     internal void Complete(GestureDesktopAction value, GestureFrame? frame, GestureCompletion? completion = null)
     {
         action = value; origin = frame;

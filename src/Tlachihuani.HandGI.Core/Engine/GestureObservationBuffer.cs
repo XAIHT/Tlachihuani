@@ -6,8 +6,17 @@ namespace HandGI.Core.Engine;
 public readonly record struct GestureObservedHand(bool Visible, long TrackId, string? Sign, float Confidence,
     float CenterX, float CenterY, bool LandmarkCorroborated)
 {
+    /// <summary>Landmark shapes and the strongest named class, for the gesture lock only; never the reported sign.</summary>
+    public bool OpenShape { get; init; }
+    public bool FistShape { get; init; }
+    public string? NamedSign { get; init; }
+    public float NamedScore { get; init; }
+
     internal static GestureObservedHand From(HandFrame hand) => new(hand.HasHand, hand.TrackId, hand.SignName,
-        hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0);
+        hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0)
+    {
+        OpenShape = hand.OpenShape, FistShape = hand.FistShape, NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+    };
 }
 
 public readonly record struct GestureObservation(long Sequence, long Timestamp100ns, GestureObservedHand Left,

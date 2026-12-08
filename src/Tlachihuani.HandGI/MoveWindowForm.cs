@@ -24,10 +24,10 @@ internal sealed class MoveWindowForm : Form
     private readonly StudioButton addStage = new("Add stage", ButtonTone.Primary) { Width = 190 };
     private readonly NumericUpDown seconds = new() { Minimum = .1m, Maximum = 300, DecimalPlaces = 1, Increment = .1m,
         Width = 84, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Total gesture time limit in seconds" };
-    private readonly CheckBox waitOnOpening = new() { Text = "Pause timer while holding the opening pose", AutoSize = true,
-        Anchor = AnchorStyles.Left, Font = Studio.Small, ForeColor = Studio.Text,
-        AccessibleName = "Pause timer while holding the opening pose",
-        AccessibleDescription = "After the first stage locks, holding the same pose pauses its timer. Changing the pose resumes the countdown." };
+    private readonly NumericUpDown lockTime = new() { Minimum = 0, Maximum = GestureStateMachine.MaximumLockMilliseconds, DecimalPlaces = 0,
+        Increment = 10, Width = 74, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text,
+        AccessibleName = "Lock time in milliseconds",
+        AccessibleDescription = "A sign that disappears for less than this stays locked. Each stage needs this much steady sign plus its own hold." };
     private readonly NumericUpDown confidence = new() { Minimum = 25, Maximum = 99, DecimalPlaces = 0, Increment = 1,
         Width = 58, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Minimum sign confidence percent",
         AccessibleDescription = "Required sign confidence, from 25% to 99%. Not present and Indifferent do not require a sign confidence." };
@@ -114,19 +114,22 @@ internal sealed class MoveWindowForm : Form
             gestureName.TextChanged += (_, _) => RefreshEditor();
         }
         layout.Controls.Add(header, 0, 0);
-        var timing = Studio.Grid(library is null ? [178, 90, 58, -1] : [178, 90, 58, -1, 112, 62, 22], [-1]);
+        var timing = Studio.Grid(library is null ? [178, 90, 58, 74, 82, 30, -1] : [178, 90, 58, 74, 82, 30, -1, 112, 62, 22], [-1]);
         timing.Padding = new Padding(20, 8, 20, 6);
         timing.Controls.Add(Studio.Label("Complete the gesture within", Studio.Small, Studio.Text), 0, 0);
         seconds.Value = (decimal)document.TimeWindowSeconds;
         timing.Controls.Add(seconds, 1, 0);
         timing.Controls.Add(Studio.Label("seconds", Studio.Small, Studio.Muted), 2, 0);
-        timing.Controls.Add(waitOnOpening, 3, 0);
+        timing.Controls.Add(Studio.Label("Lock time", Studio.Small, Studio.Text), 3, 0);
+        lockTime.Value = Math.Clamp(document.LockMilliseconds, 0, GestureStateMachine.MaximumLockMilliseconds);
+        timing.Controls.Add(lockTime, 4, 0);
+        timing.Controls.Add(Studio.Label("ms", Studio.Small, Studio.Muted), 5, 0);
         if (definition is not null)
         {
             confidence.Value = (decimal)definition.MinimumConfidence * 100m;
-            timing.Controls.Add(Studio.Label("Sign confidence", Studio.Small, Studio.Text), 4, 0);
-            timing.Controls.Add(confidence, 5, 0);
-            timing.Controls.Add(Studio.Label("%", Studio.Small, Studio.Muted), 6, 0);
+            timing.Controls.Add(Studio.Label("Sign confidence", Studio.Small, Studio.Text), 7, 0);
+            timing.Controls.Add(confidence, 8, 0);
+            timing.Controls.Add(Studio.Label("%", Studio.Small, Studio.Muted), 9, 0);
         }
         layout.Controls.Add(timing, 0, 1);
         var body = Studio.Grid([210, 14, -1], [-1]);
@@ -183,10 +186,10 @@ internal sealed class MoveWindowForm : Form
             if (updating) return;
             Remember(); document.TimeWindowSeconds = (double)seconds.Value; RefreshEditor();
         };
-        waitOnOpening.CheckedChanged += (_, _) =>
+        lockTime.ValueChanged += (_, _) =>
         {
             if (updating) return;
-            Remember(); document.WaitWhileOpeningPoseHeld = waitOnOpening.Checked; RefreshEditor();
+            Remember(); document.LockMilliseconds = (int)lockTime.Value; RefreshEditor();
         };
         start.Click += (_, _) =>
         {
@@ -224,7 +227,7 @@ internal sealed class MoveWindowForm : Form
         Minimum = 1, Maximum = 10000, Value = 200, Increment = 1, DecimalPlaces = 0,
         Dock = DockStyle.Fill, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text,
         Margin = Padding.Empty, AccessibleName = name,
-        AccessibleDescription = "How long this hand condition must stay true continuously in this stage. Indifferent ignores the hold time."
+        AccessibleDescription = "Minimum time this hand condition must hold in this stage, after the lock time. Holding longer is fine. Indifferent ignores the hold time."
     };
 
     private void SetHandSign(bool right)
@@ -408,22 +411,20 @@ internal sealed class MoveWindowForm : Form
         }
         states.EndUpdate();
         seconds.Value = (decimal)document.TimeWindowSeconds;
-        waitOnOpening.Checked = document.WaitWhileOpeningPoseHeld;
+        lockTime.Value = Math.Clamp(document.LockMilliseconds, 0, GestureStateMachine.MaximumLockMilliseconds);
         updating = false;
         count.Text = $"STAGES · {document.States.Count} / 100";
         UpdateAddStage();
         undoButton.Enabled = undo.Count > 0; redoButton.Enabled = redo.Count > 0;
         var issue = document.Validate();
         issue ??= GestureLibrary.ActionProblem(document, library is null ? GestureDesktopAction.MoveWindow : (GestureDesktopAction)gestureAction.SelectedIndex);
-        var timingIssue = library is null ? null : GestureLibrary.TimingProblem(document);
-        if (definition?.Enabled == true && gestureAction.SelectedIndex != (int)GestureDesktopAction.None) issue ??= timingIssue;
         if (library is not null && (string.IsNullOrWhiteSpace(gestureName.Text) || gestureName.Text.Any(char.IsControl)))
             issue = "Give your gesture a name.";
         if (library is not null && library.ContainsName(gestureName.Text, definition!.Id))
             issue = "Another gesture already has that name. Choose a different name.";
         accept.Enabled = issue is null;
-        feedback.ForeColor = issue is null && timingIssue is null ? Studio.AccentHover : Studio.Body;
-        feedback.Text = loadProblem ?? issue ?? timingIssue ?? $"Ready to save · {document.States.Count} paired stages · {document.Transitions.Count} transitions · {document.TimeWindowSeconds:0.#} seconds on the timer";
+        feedback.ForeColor = issue is null ? Studio.AccentHover : Studio.Body;
+        feedback.Text = loadProblem ?? issue ?? $"Ready to save · {document.States.Count} paired stages · {document.Transitions.Count} transitions · {document.TimeWindowSeconds:0.#} seconds on the timer · lock {document.LockMilliseconds} ms";
         canvas.Invalidate(); UpdateSelection();
     }
 

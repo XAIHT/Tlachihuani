@@ -21,6 +21,7 @@ internal static class GestureEngineChecks
         CheckInvalidInference();
         CheckSequenceClassifierConfidence();
         OpenPalmEvidenceChecks.Run();
+        HandIdentityChecks.Run();
         await CheckSequenceSignReservations();
         await CheckLowConfidenceSequenceReservations();
         CheckAudioShutdown();
@@ -165,7 +166,9 @@ internal static class GestureEngineChecks
             var absent = new GestureHandSample(false, 0, null, 0, 0, 0);
             Require(runtime.Process(new GestureFrame(1, 1000, sample, absent)).Completion is null,
                 "A classifier frame bypassed the gesture hold.");
-            return runtime.Process(new GestureFrame(2, 1000 + GestureRuntime.DwellMilliseconds, sample, absent)).Completion is not null;
+            // A stage needs at least the lock time plus its hold.
+            return runtime.Process(new GestureFrame(2, 1000 + sequence.LockMilliseconds + GestureRuntime.DwellMilliseconds,
+                sample, absent)).Completion is not null;
         }
     }
 

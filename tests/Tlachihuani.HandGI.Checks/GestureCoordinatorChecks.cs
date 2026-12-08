@@ -166,7 +166,8 @@ internal static class GestureCoordinatorChecks
                 deferred.Sequence.TimeWindowSeconds = 1;
                 app.GestureLibrary.Upsert(deferred);
                 app.SetGestureArmed(true);
-                foreach (int elapsed in new[] { 0, 150, 200, 400, 600, 800, 1000, 1050 })
+                // Holding the first stage (0-200 ms) never uses the timer, so its 1 s runs out at 1200 ms.
+                foreach (int elapsed in new[] { 0, 150, 200, 400, 600, 800, 1000, 1200, 1250 })
                 {
                     var observed = GestureRuntimeChecks.Frame(200 + elapsed, 20_000 + elapsed,
                         elapsed <= 200 ? "Open hand" : "Closed fist", "Closed fist");

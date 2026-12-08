@@ -33,10 +33,13 @@ internal static class GestureExampleChecks
         {
             var start = definition.Sequence.States.Single(state => state.Id == definition.Sequence.StartStateId);
             var end = definition.Sequence.States.Single(state => state.IsFinish);
-            Frame(start.LeftSign, start.RightSign); Frame(start.LeftSign, start.RightSign); Frame(start.LeftSign, start.RightSign);
-            Frame(end.LeftSign, end.RightSign); Frame(end.LeftSign, end.RightSign);
-            var result = Frame(end.LeftSign, end.RightSign);
-            if (result.Completion?.GestureId != definition.Id || result.Completion.Action != definition.Action)
+            // Each stage needs at least the lock time plus its hold; frames arrive every 100 ms.
+            int Frames(GestureState state) =>
+                (definition.Sequence.LockMilliseconds + Math.Max(state.LeftHoldMilliseconds, state.RightHoldMilliseconds) + 99) / 100 + 1;
+            for (int i = 0; i < Frames(start); i++) Frame(start.LeftSign, start.RightSign);
+            GestureRuntimeResult? result = null;
+            for (int i = 0; i < Frames(end) && result?.Completion is null; i++) result = Frame(end.LeftSign, end.RightSign);
+            if (result?.Completion?.GestureId != definition.Id || result.Completion.Action != definition.Action)
                 throw new InvalidOperationException(definition.Name + " did not uniquely complete when all examples were enabled.");
             Frame(null, null); Frame(null, null); Frame(null, null); Frame(null, null);
             Console.WriteLine("PASS imported example recognizes uniquely: " + definition.Name);
@@ -69,7 +72,9 @@ internal static class GestureExampleChecks
             var result = matcher.Process(new GestureFrame(ms / 50 + 1, ms, absent, right));
             if (result.Completion?.GestureId == id) completionTimes.Add(ms);
         }
-        if (completionTimes.Count != 1 || completionTimes[0] != 2400)
+        // The fist starts at 2.2 s and needs at least the preset's lock time plus its 200 ms hold.
+        int expected = 2200 + (preset.Sequence.LockMilliseconds + 200 + 49) / 50 * 50;
+        if (completionTimes.Count != 1 || completionTimes[0] != expected)
             throw new InvalidOperationException("Right-hand Close must accept a held opening pose and close only once.");
         Console.WriteLine("PASS installed-path right-hand preset imports Off and closes once after a 2.2 s opening pose.");
     }

@@ -212,7 +212,7 @@ internal sealed class GestureLibrary
         if (problem is not null) return problem;
         if (!item.Enabled) return null;
         if (item.Action == GestureDesktopAction.None) return "Choose an action before switching the gesture on.";
-        return item.Sequence.Validate() ?? ActionProblem(item.Sequence, item.Action) ?? TimingProblem(item.Sequence);
+        return item.Sequence.Validate() ?? ActionProblem(item.Sequence, item.Action);
     }
 
     internal static string? ActionProblem(GestureStateMachine sequence, GestureDesktopAction action)
@@ -220,44 +220,6 @@ internal sealed class GestureLibrary
             !GestureHandCondition.IsSign(state.LeftSign) && !GestureHandCondition.IsSign(state.RightSign))
             ? "Move window needs a recognized hand sign in every finish stage. That hand controls the movement."
             : null;
-
-    // A shortest-path bound accommodates branches and loops without pretending that every
-    // diagram must visit all its states. Changing stages needs at least one newer frame.
-    internal static string? TimingProblem(GestureStateMachine sequence)
-    {
-        if (sequence.StartStateId is not Guid start || sequence.Validate() is not null) return null;
-        var states = sequence.States.ToDictionary(state => state.Id);
-        // A passive start waits outside the timed gesture. Consecutive passive stages
-        // always overlap, so Validate() guarantees the next stage contains an actual sign.
-        var first = states[start];
-        // Match the recognizer's 100 ns timestamp unit. A newer frame and strict expiry
-        // need one tick per stage; adding a whole millisecond would reject valid short holds.
-        long initialCost = GestureHandCondition.IsSign(first.LeftSign) || GestureHandCondition.IsSign(first.RightSign)
-            ? first.RequiredHoldMilliseconds * 10_000L + 1 : 0;
-        var best = new Dictionary<Guid, long> { [start] = initialCost };
-        var queue = new PriorityQueue<Guid, long>(); queue.Enqueue(start, initialCost);
-        while (queue.TryDequeue(out var id, out long cost))
-        {
-            if (best[id] != cost) continue;
-            if (states[id].IsFinish)
-            {
-                // The finish must arrive before the deadline, not exactly at expiry.
-                // Each stage weighs the longer required hand hold, not the number of nodes.
-                if (sequence.TimeWindowSeconds * 10_000_000d >= cost) return null;
-                double minimum = cost / 10_000_000d;
-                double editableMinimum = Math.Ceiling(minimum * 10) / 10;
-                return $"Allow at least {editableMinimum:0.#} seconds for this sequence. Each stage needs a brief stable hold.";
-            }
-            foreach (var edge in sequence.Transitions.Where(edge => edge.From == id))
-            {
-                long next = cost + states[edge.To].RequiredHoldMilliseconds * 10_000L + 1;
-                if (best.TryGetValue(edge.To, out long previous) && previous <= next) continue;
-                best[edge.To] = next;
-                queue.Enqueue(edge.To, next);
-            }
-        }
-        return null;
-    }
 
     private static string? ValidateLibrary(IReadOnlyList<GestureDefinition> definitions)
     {

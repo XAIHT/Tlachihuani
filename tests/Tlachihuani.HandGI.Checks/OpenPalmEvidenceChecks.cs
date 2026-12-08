@@ -35,6 +35,14 @@ internal static class OpenPalmEvidenceChecks
         Reject(hand => Point(hand, 5).CopyTo(hand.Landmarks, 4 * 3), "Tucked thumb");
         Reject(hand => hand.Presence = .89f, "Uncertain presence");
         Reject(hand => hand.Landmarks[12] = -1, "Clipped thumb");
+        // A hand close to the camera may lose only its wrist past the frame edge; the visible
+        // straight digits still corroborate. A wrist far outside the frame is extrapolated.
+        var nearCamera = OpenHand();
+        for (int i = 0; i < nearCamera.Landmarks.Length / 3; i++) nearCamera.Landmarks[i * 3 + 1] -= 225;
+        var near = Read(nearCamera);
+        Check(nearCamera.Landmarks[1] < 0 && near.SignName == "Open hand" && near.OpenPalmGeometrySupport > .90f,
+            "A clear open hand with only its wrist outside the frame was not corroborated.");
+        Reject(hand => hand.Landmarks[1] = -200, "Wrist far outside the frame");
         Reject(hand => hand.Landmarks[62] = float.NaN, "Invalid landmark");
         Reject(hand => { hand.Ready[0] = .8f; hand.Ready[4] = .2f; }, "Strong None");
         Reject(hand => { hand.Ready[0] = .49f; hand.Ready[1] = .11f; hand.Ready[4] = .4f; }, "Substantial named competitor");
@@ -43,7 +51,39 @@ internal static class OpenPalmEvidenceChecks
         var strong = OpenHand();
         strong.Ready[0] = .04f; strong.Ready[4] = .96f;
         Check(Read(strong) is { Confidence: .96f, OpenPalmGeometrySupport: 0 }, "Strong neural Open evidence must keep its full original confidence.");
+        ShapeFacts();
         Console.WriteLine("PASS Open palm landmark corroboration: 3D angle/scale/mirror invariance, raw-score preservation, curled digits, thumb, clipping, invalid samples and competing classes.");
+    }
+
+    // The landmark shapes and strongest named class the gesture runtime uses to keep a lock and to
+    // veto a contradicted sign. They must never change the reported sign.
+    private static void ShapeFacts()
+    {
+        var open = Read(OpenHand());
+        Check(open.OpenShape && !open.FistShape && open.SignName == "Open hand" && open.NamedSign == "Open hand" && open.NamedScore == .45f,
+            "An open hand must report its shape and strongest named sign without changing the reported sign.");
+        var fistHand = OpenHand();
+        for (int finger = 0; finger < 4; finger++)
+        {
+            int mcp = 5 + finger * 4;
+            Point(fistHand, mcp).CopyTo(fistHand.Landmarks, (mcp + 3) * 3);
+            Point(fistHand, mcp + 1).CopyTo(fistHand.Landmarks, (mcp + 2) * 3);
+        }
+        var fist = Read(fistHand);
+        Check(fist.FistShape && !fist.OpenShape && fist.SignName is null, "Four folded fingers must report the fist shape and never change the sign.");
+        var copy = new HandFrame();
+        fist.CopyTo(copy);
+        Check(copy.FistShape && copy.NamedSign == fist.NamedSign && copy.NamedScore == fist.NamedScore, "Frame copying lost the shape facts.");
+        copy.Set(new HandObservation(), 640, 480);
+        Check(!copy.FistShape && !copy.OpenShape && copy.NamedSign is null, "A lost hand kept its shape facts.");
+        fistHand.Landmarks[20 * 3] = -1;
+        Check(!Read(fistHand).FistShape, "A clipped finger must not report a fist shape.");
+        var tie = OpenHand();
+        tie.Ready[0] = .2f; tie.Ready[3] = .4f; tie.Ready[4] = .4f;
+        Check(Read(tie).NamedSign is null, "A tie between named signs must not name one.");
+        var uncertain = OpenHand();
+        uncertain.Presence = .89f;
+        Check(!Read(uncertain).OpenShape, "An uncertain hand must not report a shape.");
     }
 
     private static void Reject(Action<HandObservation> change, string description, string? expected = null)

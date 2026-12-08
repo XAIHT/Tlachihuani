@@ -32,7 +32,7 @@ internal static class OptionalHandChecks
             ("an absent start still enforces the actual-sign confidence and time window", AbsentStartConfidenceAndTimeout),
             ("minimum gesture duration excludes the untimed absent preparation stage", () => AbsentStartTiming(output)),
             ("uncertain, duplicate and interrupted frames cannot establish an absent start", AbsentStartFreshness),
-            ("interrupted initial dwell preserves preparation and the original deadline", AbsentStartPendingTracking),
+            ("interrupted initial dwell preserves preparation and times only unheld moments", AbsentStartPendingTracking),
             ("overlapping enabled gestures remain ambiguous", AmbiguousCompletions),
             ("an optional-hand short sequence cannot execute inside a longer one", OptionalPrefix),
             ("ignored-hand identity changes do not cancel a different one-hand candidate", IndependentCandidates),
@@ -279,14 +279,19 @@ internal static class OptionalHandChecks
             "A fist completed without the required qualified open-hand stage.");
         Require(replay.Hold(Missing, Hand("Open hand", 2, .80f)).MatchCount == 2,
             "A sign at the saved confidence threshold was not accepted.");
-        GestureRuntimeResult? timedOut = null;
+        // Holding the confirmed open hand never uses the 1-second limit...
         for (int i = 0; i < 5; i++)
+            Require(replay.Push(Missing, Hand("Open hand", 2), 200).Status != GestureRuntimeStatus.Cancelled,
+                "Holding the confirmed open hand used up the 1-second time limit.");
+        // ...but moving on to the fist does: an unclear hand for a second ends the attempt.
+        GestureRuntimeResult? timedOut = null;
+        for (int i = 0; i < 6 && timedOut is null; i++)
         {
-            var result = replay.Push(Missing, Hand("Open hand", 2), 200);
+            var result = replay.Push(Missing, Hand(null, 2, 0), 200);
             if (result.Status == GestureRuntimeStatus.Cancelled) timedOut = result;
         }
         Require(timedOut is not null && timedOut.Completion is null,
-            "The 1-second deadline did not begin when the actual-sign phase began.");
+            "The 1-second time limit did not apply to the move from the open hand to the fist.");
         Require(replay.Hold(Missing, Hand("Closed fist", 2)).Completion is null,
             "The expired screenshot gesture completed from stale progress.");
     }
@@ -296,12 +301,8 @@ internal static class OptionalHandChecks
         var library = new GestureLibrary(Path.Combine(directory, "gestures.library.json"));
         var quick = Definition((Absent, Absent), (Any, "Thumb up"));
         quick.Name = "Quick prepared thumb";
+        // Holding a sign never uses the time limit, so even 0.2 s is enough for a held sign.
         quick.Sequence.TimeWindowSeconds = .2;
-        Require(GestureLibrary.TimingProblem(quick.Sequence) is not null,
-            "A sign whose minimum hold ends exactly at expiry was allowed to be enabled.");
-        quick.Sequence.TimeWindowSeconds = .3;
-        Require(GestureLibrary.TimingProblem(quick.Sequence) is null,
-            "The passive baseline incorrectly counted toward the single sign's 0.3-second budget.");
         library.Upsert(quick);
         Require(new GestureLibrary(library.BasePath).Get(quick.Id)!.Enabled,
             "The 0.3-second prepared single-sign gesture could not be enabled and reloaded.");
@@ -312,12 +313,6 @@ internal static class OptionalHandChecks
 
         var screenshot = ScreenshotDefinition();
         screenshot.Sequence.TimeWindowSeconds = .4;
-        Require(GestureLibrary.TimingProblem(screenshot.Sequence) is not null,
-            "Two actual sign holds were allowed in only 0.4 seconds without time for a transition.");
-        Throws<InvalidOperationException>(() => library.Upsert(screenshot));
-        screenshot.Sequence.TimeWindowSeconds = .5;
-        Require(GestureLibrary.TimingProblem(screenshot.Sequence) is null,
-            "The screenshot sequence incorrectly counted its passive baseline against a 0.5-second budget.");
         library.Upsert(screenshot);
         var replay = new Replay(screenshot);
         replay.Hold(Missing, Missing);
@@ -353,7 +348,11 @@ internal static class OptionalHandChecks
     }
     private static void AbsentStartPendingTracking()
     {
-        foreach (var changed in new[] { Missing, Hand("Thumb up", 77), Hand("Open hand", 77) })
+        // Only time with no locked condition uses the timer. A hand that disappears returns to the
+        // absent preparation, which is held again; a new track showing the same sign restarts the
+        // hold but keeps a sign locked. A different sign on a new track is the only real interruption.
+        foreach (var (changed, afterChange, afterOpen) in new[]
+            { (Missing, 1000, 1000), (Hand("Thumb up", 77), 900, 899), (Hand("Open hand", 77), 1000, 1000) })
         {
             var replay = new Replay(ScreenshotDefinition());
             Require(replay.Hold(Missing, Missing).MatchCount == 1, "Absent preparation was not accepted.");
@@ -364,13 +363,13 @@ internal static class OptionalHandChecks
             Require(changedResult.Status != GestureRuntimeStatus.Cancelled && changedResult.MatchCount == 1 &&
                 changedResult.Completion is null && NoStarts(changedResult),
                 "Intermediate tracking noise discarded the passive preparation or accepted an unstable sign.");
-            Require(changedResult.RemainingMilliseconds == 900,
-                "Interrupted first-sign dwell restarted the original one-second timer.");
+            Require(changedResult.RemainingMilliseconds == afterChange,
+                "The interrupted first-sign hold restarted the timer, or the interruption was timed wrongly.");
             var open = replay.Hold(Missing, Hand("Open hand", 2));
-            Require(open.MatchCount == 2 && open.StartedGestureIds?.Count == 1 && open.RemainingMilliseconds == 699,
-                "The first sign did not recover after a new full hold inside the original deadline.");
+            Require(open.MatchCount == 2 && open.StartedGestureIds?.Count == 1 && open.RemainingMilliseconds == afterOpen,
+                "The first sign did not recover after a new full hold, or holding it used the timer.");
             Require(replay.Hold(Missing, Hand("Closed fist", 2)).Completion is not null,
-                "The gesture did not complete after a fresh stable expected sign within its original deadline.");
+                "The gesture did not complete after a fresh stable expected sign within its time limit.");
         }
     }
     private static void AmbiguousCompletions()

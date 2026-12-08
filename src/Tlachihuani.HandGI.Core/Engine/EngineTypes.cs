@@ -65,6 +65,13 @@ public sealed class HandFrame
     public string? SignName;
     public float Confidence;
     public float OpenPalmGeometrySupport;
+    /// <summary>The landmarks alone show an open hand (every digit straight). Never changes SignName.</summary>
+    public bool OpenShape;
+    /// <summary>The landmarks alone show the four fingers folded (a fist or a thumb sign). Never changes SignName.</summary>
+    public bool FistShape;
+    /// <summary>The classifier's strongest named sign, ignoring "None", and its raw score.</summary>
+    public string? NamedSign;
+    public float NamedScore;
     public float HandednessConfidence;
     public float Presence;
     public float CenterX;
@@ -78,6 +85,9 @@ public sealed class HandFrame
         TrackId = 0;
         SignName = null;
         Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
+        OpenShape = FistShape = false;
+        NamedSign = null;
+        NamedScore = 0;
         Array.Clear(Landmarks);
         Array.Clear(Ready);
     }
@@ -89,6 +99,10 @@ public sealed class HandFrame
         destination.SignName = SignName;
         destination.Confidence = Confidence;
         destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
+        destination.OpenShape = OpenShape;
+        destination.FistShape = FistShape;
+        destination.NamedSign = NamedSign;
+        destination.NamedScore = NamedScore;
         destination.HandednessConfidence = HandednessConfidence;
         destination.Presence = Presence;
         destination.CenterX = CenterX;
@@ -128,6 +142,12 @@ public sealed class HandFrame
                 Confidence = combined;
             }
         }
+        // Landmark shapes and the strongest named class, for the gesture runtime's lock only
+        // (keeping a lock, vetoing a contradicted sign). They never change SignName or Confidence.
+        bool present = observation.Presence is >= .90f and <= 1f;
+        OpenShape = present && OpenPalmEvidence.Shape(observation, width, height) > 0;
+        FistShape = present && !OpenShape && FistEvidence.Shape(observation, width, height);
+        NamedSign = NamedWinner(Ready, out NamedScore);
     }
 
     internal static string? SequenceSign(float[]? ready, out float confidence)
@@ -164,6 +184,26 @@ public sealed class HandFrame
         };
         confidence = sign is null ? 0 : ready[best];
         margin = sign is null ? 0 : ready[best] - runnerUp;
+        return sign;
+    }
+
+    /// <summary>The strongest named sign ignoring "None" (a unique maximum), with its raw score.</summary>
+    internal static string? NamedWinner(float[]? ready, out float score)
+    {
+        score = 0;
+        if (ready is null || ready.Length != HandGraphs.ReadyCount) return null;
+        foreach (float value in ready)
+            if (!float.IsFinite(value) || value is < 0 or > 1) return null;
+        int best = 1;
+        for (int i = 2; i < ready.Length; i++) if (ready[i] > ready[best]) best = i;
+        for (int i = 1; i < ready.Length; i++) if (i != best && ready[i] >= ready[best]) return null;
+        string? sign = best switch
+        {
+            1 => "Thumb down", 2 => "Thumb up", 3 => "Closed fist",
+            4 => "Open hand", 5 => "Peace and love", _ => null,
+        };
+        if (sign is null || ready[best] <= 0) return null;
+        score = ready[best];
         return sign;
     }
 }

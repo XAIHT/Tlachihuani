@@ -14,6 +14,14 @@ internal sealed class GestureStateMachine
     internal const double MinimumSeconds = 0.1;
     internal const double MaximumSeconds = 300;
     internal const float CoordinateLimit = 100_000;
+    /// <summary>
+    /// How long a sign may disappear without unlocking. Every stage also needs this much
+    /// steady sign before its own hold starts counting. One missed camera frame already
+    /// lasts about 33 ms; in Angela's 8 December videos the classifier lost a held sign for
+    /// 32–128 ms, while her holds lasted 560 ms or more. 150 ms bridges all of those gaps.
+    /// </summary>
+    internal const int DefaultLockMilliseconds = 150;
+    internal const int MaximumLockMilliseconds = 5_000;
     internal static IReadOnlyList<string> Signs { get; } = Array.AsReadOnly(new[]
     {
         "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand"
@@ -22,7 +30,10 @@ internal sealed class GestureStateMachine
         Signs.Concat([GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
 
     public int FormatVersion { get; set; } = 2;
+    /// <summary>Time allowed for moving between signs. Holding a sign never uses it up.</summary>
     public double TimeWindowSeconds { get; set; } = 5;
+    public int LockMilliseconds { get; set; } = DefaultLockMilliseconds;
+    /// <summary>Kept so older files load unchanged. Every stage now pauses the timer while held.</summary>
     public bool WaitWhileOpeningPoseHeld { get; set; }
     public Guid? StartStateId { get; set; }
     public List<GestureState> States { get; set; } = [];
@@ -34,6 +45,7 @@ internal sealed class GestureStateMachine
     {
         FormatVersion = FormatVersion,
         TimeWindowSeconds = TimeWindowSeconds,
+        LockMilliseconds = LockMilliseconds,
         WaitWhileOpeningPoseHeld = WaitWhileOpeningPoseHeld,
         StartStateId = StartStateId,
         MigrationNotice = MigrationNotice,
@@ -118,6 +130,8 @@ internal sealed class GestureStateMachine
         if (FormatVersion != 2) return "This gesture was saved by an unsupported editor version.";
         if (!double.IsFinite(TimeWindowSeconds) || TimeWindowSeconds is < MinimumSeconds or > MaximumSeconds)
             return "Set a time limit between 0.1 and 300 seconds.";
+        if (LockMilliseconds is < 0 or > MaximumLockMilliseconds)
+            return "Set the lock time between 0 and 5,000 milliseconds.";
         if (States is null || Transitions is null) return "The saved gesture is missing its states or transitions.";
         if (States.Count > MaxStates) return "A gesture can contain up to 100 states.";
         if (Transitions.Count > MaxStates * (HandConditions.Count * HandConditions.Count - 1)) return "The gesture contains too many transitions.";
