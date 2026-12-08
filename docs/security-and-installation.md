@@ -1,6 +1,6 @@
 # Privileges, installation and ownership
 
-Tlachihuani **[1.2.1](releases/v1.2.1.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
+Tlachihuani **[1.3.0](releases/v1.3.0.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
 
 ## Hosted prompt integration · 23 November review
 

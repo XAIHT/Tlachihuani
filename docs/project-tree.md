@@ -1,6 +1,6 @@
-# Project files · 1.2.1
+# Project files · 1.3.0
 
-[**Tlachihuani 1.2.1**](releases/v1.2.1.md) was released on 6 December 2026. This inventory covers the source checkout on 7 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.3.0**](releases/v1.3.0.md) was released on 8 December 2026. This inventory covers the source checkout on 8 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -63,6 +63,7 @@ docs/releases/v1.0.1.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
+docs/releases/v1.3.0.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -223,6 +224,7 @@ src/Tlachihuani.HandGI.Core/Util/AppPaths.cs
 src/Tlachihuani.HandGI.Core/Util/Log.cs
 src/Tlachihuani.HandGI.Core/Util/Native.cs
 src/Tlachihuani.HandGI.Core/Util/QpcClock.cs
+src/Tlachihuani.HandGI.Core/Vision/FistEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameLayout.cs
 src/Tlachihuani.HandGI.Core/Vision/GestureGraphs.cs
 src/Tlachihuani.HandGI.Core/Vision/HandGeometry.cs
@@ -434,6 +436,7 @@ tests/Tlachihuani.HandGI.Checks/GestureEngineChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureExampleChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureHostChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureLibraryChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureNoiseChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureNotificationChecks.cs
 tests/Tlachihuani.HandGI.Checks/GesturePracticeUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureRecordingSessionChecks.cs
@@ -446,6 +449,7 @@ tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoCadenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoReplayChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
+tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
 tests/Tlachihuani.HandGI.Checks/OpenPalmEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/OptionalHandChecks.cs
 tests/Tlachihuani.HandGI.Checks/PreviewLifecycleChecks.cs

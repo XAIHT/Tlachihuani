@@ -1,6 +1,6 @@
 # Operating Torrenter
 
-Latest version: **[1.2.1](releases/v1.2.1.md)**. See the
+Latest version: **[1.3.0](releases/v1.3.0.md)**. See the
 [dated recovery verification](verification/2026-11-10-torrenter-recovery.md) for
 source results and installed-audit limits.
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="972" viewBox="0 0 1280 972" fill="none" role="img" aria-labelledby="arch-title arch-desc">
-  <title id="arch-title">Tlachihuani 1.2.1 — System Architecture and Security Boundaries</title>
-  <desc id="arch-desc">Layered architecture of Tlachihuani 1.2.1: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera-based thumb controls for audio and configurable one- or two-hand sequences for desktop actions, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state.</desc>
+  <title id="arch-title">Tlachihuani 1.3.0 — System Architecture and Security Boundaries</title>
+  <desc id="arch-desc">Layered architecture of Tlachihuani 1.3.0: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera-based thumb controls for audio and configurable one- or two-hand sequences for desktop actions, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state.</desc>
 
   <defs>
     <!-- Canvas & subtle ambient depth matching readme-hero.svg -->
@@ -94,7 +94,7 @@
 
   <!-- ==================== HEADER ==================== -->
   <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
-    <text x="36" y="40" fill="#E1BE82" font-size="11.5" font-weight="700" letter-spacing="3.2">XAIHT  /  TLACHIHUANI  ·  v1.2.1</text>
+    <text x="36" y="40" fill="#E1BE82" font-size="11.5" font-weight="700" letter-spacing="3.2">XAIHT  /  TLACHIHUANI  ·  v1.3.0</text>
     <text x="36" y="65" fill="url(#title-grad)" font-size="22" font-weight="700" letter-spacing="0.3">System Architecture &amp; Security Boundaries</text>
 
     <!-- Status Chips (top-right) -->
@@ -522,7 +522,7 @@
     <circle cx="780" cy="816" r="4" fill="#FDA4AF"/>
     <text x="791" y="820" fill="#99B3BE">HandGI</text>
 
-    <text x="1244" y="820" text-anchor="end" fill="#79929E" font-size="11.5" letter-spacing="0.3">Tlachihuani 1.2.1  ·  Created by Angela López Mendoza  ·  XAIHT</text>
+    <text x="1244" y="820" text-anchor="end" fill="#79929E" font-size="11.5" letter-spacing="0.3">Tlachihuani 1.3.0  ·  Created by Angela López Mendoza  ·  XAIHT</text>
   </g>
   </g>
 </svg>

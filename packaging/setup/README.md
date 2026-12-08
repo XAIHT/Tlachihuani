@@ -1,6 +1,6 @@
 # Windows setup
 
-Latest version: **[1.2.1](../../docs/releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release after several pre-releases.
+Latest version: **[1.3.0](../../docs/releases/v1.3.0.md)**, released 8 December 2026; 1.0.0 was the first official release after several pre-releases.
 
 The two x64 Windows wizards use Tlamatini's dark setup palette, Segoe UI and the original XT icon. Their title and version label use the compiled assembly version sourced from the project's `Directory.Build.props`. Installer.exe contains a compressed Windows Installer package. Uninstaller.exe targets the corresponding registered product. Neither needs the source tree at runtime.
 
@@ -23,7 +23,7 @@ existing version identifiers and installed services remain unchanged.
 
 ## Install and operate
 
-Use Windows 11 x64. Extract the matching `Tlachihuani-1.2.1-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.2.1**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
+Use Windows 11 x64. Extract the matching `Tlachihuani-1.3.0-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.3.0**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
 
 Before Review, choose **Show XT at Windows sign-in (all users of this PC)** or leave it unchecked. Review displays that choice. After **Installation complete**, the original unelevated wizard opens the gray tray icon once; all installed services remain stopped. **Start menu and Desktop shortcuts** always reopen XT. If the entire wizard was launched as administrator, use either shortcut from your normal Desktop session. Choose **Start Services** in XT when needed.
 
@@ -43,9 +43,9 @@ Interactive Uninstaller.exe launched from the installed directory first starts a
 
 Windows Installer removes registered services, its own shortcuts and packaged files. Downloads, application-generated exports, job state and account manifests are retained. Reinstall as the original operator. Windows Installed apps also provides removal if the standalone uninstaller is lost. A different-version installation or a script-managed deployment must be maintained using the tools for that installation. An in-place upgrade is not offered by these wizards.
 
-### Moving from an earlier wizard installation to 1.2.1
+### Moving from an earlier wizard installation to 1.3.0
 
-This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.2.1 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.2.1-windows-x64.zip` when its selected numeric tag is 1.2.1. Existing historical packages and tags remain unchanged.
+This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.3.0 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.3.0-windows-x64.zip` when its selected numeric tag is 1.3.0. Existing historical packages and tags remain unchanged.
 
 For a legacy PowerShell installation, use its [unregister scripts](../windows/README.md) first. Disable its per-user XT startup entry. Preserve the legacy program directory and both ProgramData directories under separate backup names before a fresh wizard install. A journal in a renamed legacy folder is a backup, not an imported queue. Leave it intact.
 

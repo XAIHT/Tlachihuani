@@ -2,7 +2,7 @@
 
 Read [CLAUDE.md](CLAUDE.md) and [NEXT_SESSION.md](NEXT_SESSION.md) before implementation.
 
-The latest release is **[Tlachihuani 1.2.1](docs/releases/v1.2.1.md)**, released 6 December 2026. [1.0.0](docs/releases/v1.0.0.md) was the first official release. Use the [HandGI guide](docs/handgi.md) for static volume gestures and user-defined desktop sequences. The [recorded Close checks](docs/verification/2026-12-06-handgi-recorded-close.md) document the specific recordings and Explorer windows tested. The [5 December standalone preview](docs/verification/2026-12-05-handgi-sequences.md) is a separate historical verification.
+The latest release is **[Tlachihuani 1.3.0](docs/releases/v1.3.0.md)**, released 8 December 2026. [1.0.0](docs/releases/v1.0.0.md) was the first official release. Use the [HandGI guide](docs/handgi.md) for static volume gestures and user-defined desktop sequences. The [recorded Close checks](docs/verification/2026-12-06-handgi-recorded-close.md) document the specific recordings and Explorer windows tested. The [5 December standalone preview](docs/verification/2026-12-05-handgi-sequences.md) is a separate historical verification.
 
 - The authoritative source checkout is `C:\Development\XAIHT\repo\Tlachihuani` (Angela's correction, 11 November 2026). Use this root for all new work; do not use the former checkout as the active codebase. The separate reference checkout is `C:\Development\XAIHT\Tlamatini`, upstream [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini).
 - A .NET 10 lifecycle foundation is implemented. Read [implementation status](docs/implementation-status.md) for evidence and remaining gates. Console-host verification does not certify an installed SCM service.

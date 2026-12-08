@@ -1,6 +1,6 @@
 # HandGI engine
 
-The capture and inference engine behind [HandGI in 1.2.1](../../docs/handgi.md). The [signed-in-user application](../Tlachihuani.HandGI/README.md) consumes the engine’s per-frame hand observations, evaluates the user’s gesture sequences and sends desktop actions.
+The capture and inference engine behind [HandGI in 1.3.0](../../docs/handgi.md). The [signed-in-user application](../Tlachihuani.HandGI/README.md) consumes the engine’s per-frame hand observations, evaluates the user’s gesture sequences and sends desktop actions.
 
 - **Capture**: the camera ([CameraCapture.cs](Capture/CameraCapture.cs)).
 - **Vision**: palm detection and 21 hand landmarks, with [two-hand track identity](Vision/TwoHandIdentityTracker.cs). [OpenPalmEvidence](Vision/OpenPalmEvidence.cs) tests finger extension when the open-palm and unclassified model scores compete.

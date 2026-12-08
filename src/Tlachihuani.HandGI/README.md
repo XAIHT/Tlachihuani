@@ -1,6 +1,6 @@
 # HandGI
 
-In [Tlachihuani 1.2.1](../../docs/releases/v1.2.1.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and timed, one- or two-hand sequences to actions on the active window or Windows Start. **Ctrl+Alt+H** toggles live hand control. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
+In [Tlachihuani 1.3.0](../../docs/releases/v1.3.0.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and timed, one- or two-hand sequences to actions on the active window or Windows Start. **Ctrl+Alt+H** toggles live hand control. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
 
 - [Program.cs](Program.cs) reads the command line (`--service`, `--camera-off`,
   `--show signs|camera|try|expert`); a second launch hands over to the running HandGI

@@ -1,6 +1,12 @@
-# Tlachihuani handoff · 7 December 2026
+# Tlachihuani handoff · 8 December 2026
 
-**[Tlachihuani 1.2.1](docs/releases/v1.2.1.md)** was released on 6 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges still set to the December preview in 12 lockfiles.
+**[Tlachihuani 1.3.0](docs/releases/v1.3.0.md)** was released on 8 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges still set to the December preview in 12 lockfiles.
+
+## HandGI gesture denoise · 8 December
+
+Angela reported HandGI as unstable and supplied six recordings of her own gestures (four Close, two Maximize). The sign model was right on about 93% of frames; the losses came from the rules around it. HandGI now locks a stage only when two readings in a row agree (the hold counts from the first), keeps a held sign on weaker evidence than it needs to start one (a Schmitt-trigger hold), lets the finger joints overrule a contradicting sign, keeps each hand's identity through unclear left/right labels, accepts an open hand with its wrist just outside the picture and cancels an attempt after 500 ms without a needed hand. Practice brings the sample window back when the next attempt starts.
+
+Replaying the six recordings, all seven actions completed at lock times of 100, 125 and 150 ms, with none missed and no false action. On the final source with the camera off: gesture rules 51/51, Practice 55/55 at 144 and at 96 DPI; the Practice check failed with its fix switched off. The HandGI UI regression check, which needs an unlocked screen, was not rerun. See the [1.3.0 notes](docs/releases/v1.3.0.md) and the [HandGI guide](docs/handgi.md).
 
 ## HandGI recorded Close and Explorer checks · 6–7 December
 
@@ -842,11 +848,11 @@ The earlier handoff below is historical context.
 Work in `C:\Development\XAIHT\repo\Tlachihuani`. The separate Tlamatini reference checkout is `C:\Development\XAIHT\Tlamatini`. Read AGENTS.md, CLAUDE.md, [the Torrenter operating guide](docs/torrenter.md) and [implementation status](docs/implementation-status.md). The design baseline is Revision 05 of `TlachihuaniKickoffDesign.html` on Angela’s Desktop.
 
 The checkout path above supersedes the original location. Product metadata and
-the stamped release package use **1.2.1**. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
+the stamped release package use **1.3.0**. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
 
 ## Current version and installation evidence
 
-**Latest version: [1.2.1](docs/releases/v1.2.1.md), released 6 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe an earlier pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.2.1 installation.
+**Latest version: [1.3.0](docs/releases/v1.3.0.md), released 8 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe an earlier pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.3.0 installation.
 
 The [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
 records 64 automated checks and 48 headed-browser checks across both development
@@ -877,7 +883,7 @@ The root release command is now `Build-Release.cmd`; read [release building](doc
 XT controls the local Tlachihuani services. Tlamatini exposes **Torrenter Workspace**, **Torrenter Sources** and **Tlachihuani · Remote-Controller** in its Panels menu. The [integration guide](docs/tlamatini-integration.md) distinguishes the separate service-lifecycle panel proposal.
 
 1. Complete the release acceptance gates with a sign-out/Explorer restart, reboot, power interruption, multi-day transfer, a second real Windows login and packaged signing/rollback qualification. Keep the original service’s force-stop consent helper on its own backlog.
-2. When authorized, qualify a fresh 1.2.1 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
+2. When authorized, qualify a fresh 1.3.0 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
 3. Keep the existing Tlamatini wrapped Torrenter client compatible with the scoped REST contract. Tlamatini’s panel templates and agent catalog belong to that checkout. Preserve its protected database mechanics.
 
 Tlachihuani upstream is [angelahack1/Tlachihuani](https://github.com/angelahack1/Tlachihuani). Tlamatini upstream is [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini). Keep the implementation uncommitted until Angela requests otherwise. Snyk remains disabled.

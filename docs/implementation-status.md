@@ -1,6 +1,14 @@
-# Implementation status · 1.2.1
+# Implementation status · 1.3.0
 
-Latest version: **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.3.0](releases/v1.3.0.md)**, released 8 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.3.0 · HandGI gesture denoise · 8 December 2026
+
+**HandGI.** A gesture stage locks only when two camera readings in a row agree; the hold counts from the first of them, and **Not present** locks on its first reading. A held sign continues on weaker evidence than it needs to start (a Schmitt-trigger hold), and the finger joints can overrule a contradicting sign. Each hand keeps its identity through unclear left/right labels, an open hand counts with its wrist just outside the picture, and an attempt is cancelled after 500 ms without a needed hand. Practice restores the sample window when the next attempt starts. [Using HandGI](handgi.md)
+
+**Recognition evidence.** Six recordings of Angela's own gestures (four Close, two Maximize) were replayed through the recognizer: all seven actions completed at lock times of 100, 125 and 150 ms, with none missed and no false action. On the final source with the camera off, the gesture rules passed 51/51 checks and the Practice window passed 55/55 checks at 144 and at 96 DPI; the new Practice check failed when its fix was switched off. Live-camera use of an installed 1.3.0 package requires separate evidence.
+
+The [1.3.0 release notes](releases/v1.3.0.md) collect the release changes.
 
 ## 1.2.1 · installer, XT and HandGI · 6–7 December 2026
 
@@ -198,7 +206,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.2.1](releases/v1.2.1.md)**. The 0.3.3 documentation was
+Latest version: **[1.3.0](releases/v1.3.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -212,7 +220,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.2.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.3.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -289,7 +297,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.2.1 feature inventory.
+historical list as the current 1.3.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

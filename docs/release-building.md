@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.2.1](releases/v1.2.1.md)**, released 6 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.3.0](releases/v1.3.0.md)**, released 8 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -84,10 +84,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.2.1**. The existing builder selects the
-`v1.2.1` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.3.0**. The existing builder selects the
+`v1.3.0` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.2.1-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.3.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -102,7 +102,7 @@ in lockfiles to that version. Its stamping expression does not match prerelease
 ranges such as `[1.3.0-preview.1, )`. The 7 December documentation audit found
 56 such internal entries across 12 lockfiles, including six in
 [the tray lock file](../src/Tlachihuani.Tray/packages.lock.json). Resolve the
-prerelease ranges and verify the locked restore before relying on a fresh 1.2.1 build. External package pins and hashes stay unchanged.
+prerelease ranges and verify the locked restore before relying on a fresh 1.3.0 build. External package pins and hashes stay unchanged.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present.
 
 ## What the command does

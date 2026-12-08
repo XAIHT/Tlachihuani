@@ -1,6 +1,6 @@
 # Verification plan
 
-Use this matrix with the **[1.2.1 release](releases/v1.2.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.3.0 release](releases/v1.3.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [HandGI stage locking](verification/2026-12-06-handgi-stage-locking.md) covers sequence timing, hand conditions and confidence. [Recorded Close](verification/2026-12-06-handgi-recorded-close.md) covers 100 camera-off runs of each of five filmed performances and separate disposable Explorer window checks.
 - [Installer folder release](verification/2026-12-06-installer-folder-release.md) covers verified process shutdown and removal/reinstall cycles with an isolated MSI product.
