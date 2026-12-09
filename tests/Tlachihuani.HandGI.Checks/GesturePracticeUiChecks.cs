@@ -269,6 +269,24 @@ internal static class GesturePracticeUiChecks
                             Check(Fingerprint(sample) != optionalBefore, "The single required hand moves the sample window");
                             Check(app.Engine is null && host.StartCalls == 0, "Optional-hand indicators and movement never start a camera");
                             CaptureImmediate(seen, "fixture-optional-hand-ready-camera-off.png");
+
+                            // Present: a hand in view satisfies it with any sign or none; out of view it does not.
+                            var present = GestureRuntimeChecks.Definition(("Indifferent", "Present"), ("Indifferent", "Open hand"));
+                            var presentReplay = new GestureRuntime(); presentReplay.Configure([present]);
+                            var noHand = new GestureHandSample(false, 0, null, 0, 0, 0);
+                            var inView = new GestureFrame(40, 5000, noHand, new GestureHandSample(true, 2, null, 0, .7f, .5f));
+                            seen.RenderRecognition(presentReplay.Process(inView), inView, true, "Indifferent", "Present");
+                            Check(All(seen).OfType<Label>().Any(label => label.Text.StartsWith("RIGHT HAND", StringComparison.Ordinal) &&
+                                label.Text.Contains("Present", StringComparison.Ordinal) && label.ForeColor.ToArgb() == Color.LightGreen.ToArgb()),
+                                "A hand in view with no clear sign satisfies Present with a positive indicator");
+                            var outOfView = inView with { Sequence = 41, TimestampMilliseconds = 5033, Right = noHand };
+                            seen.RenderRecognition(presentReplay.Process(outOfView), outOfView, true, "Indifferent", "Present");
+                            Check(banner.Text == "CHECK THE HAND CONDITIONS" && All(seen).OfType<Label>().Any(label =>
+                                label.Text.StartsWith("RIGHT HAND", StringComparison.Ordinal) && label.Text.Contains("Not in view", StringComparison.Ordinal) &&
+                                label.ForeColor.ToArgb() == Color.Khaki.ToArgb()),
+                                "A hand out of view fails Present with the corrective banner and color");
+                            Check(app.Engine is null && host.StartCalls == 0, "Present indicators never start a camera");
+                            CaptureImmediate(seen, "fixture-present-camera-off.png");
                             Button(seen, "Done").PerformClick();
                         }
                         catch (Exception error) { practiceError = error; Capture(seen, "practice-failure.png"); seen.Close(); }

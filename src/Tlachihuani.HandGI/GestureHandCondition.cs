@@ -2,17 +2,24 @@
 // tlachihuani:trace-off (per-frame hand-condition matching)
 namespace HandGI.App;
 
-/// <summary>A lane can require a recognized sign, explicit absence, or ignore that hand.</summary>
+/// <summary>
+/// A lane can require a recognized sign, a hand in view with any sign (Present), explicit absence,
+/// or ignore that hand.
+/// </summary>
 internal static class GestureHandCondition
 {
+    internal const string Present = "Present";
     internal const string NotPresent = "Not present";
     internal const string Indifferent = "Indifferent";
 
     internal static bool IsSign(string? condition) => condition is not null && GestureStateMachine.Signs.Contains(condition);
-    internal static bool IsCondition(string? condition) => IsSign(condition) || condition is NotPresent or Indifferent;
+    /// <summary>The lane needs a tracked hand in view: a sign, or Present.</summary>
+    internal static bool NeedsHand(string? condition) => IsSign(condition) || condition == Present;
+    internal static bool IsCondition(string? condition) => IsSign(condition) || condition is Present or NotPresent or Indifferent;
 
     internal static string Hint(string? condition) => condition switch
     {
+        Present => "Keep this hand in the camera view. Any sign counts.",
         NotPresent => "Keep this hand out of the camera view.",
         Indifferent => "This hand is ignored, whether visible or absent.",
         null => "Choose a sign or hand condition.",
@@ -29,6 +36,8 @@ internal static class GestureHandCondition
         if (hand is null) return false;
         if (condition == Indifferent) return true;
         if (condition == NotPresent) return !hand.Visible;
+        // Present asks only for a tracked hand in view: any sign, an unclear one, or none.
+        if (condition == Present) return GestureRuntime.ValidTrack(hand);
         return IsSign(condition) && GestureRuntime.ValidTrack(hand) && hand.Sign == condition &&
             float.IsFinite(hand.Confidence) && hand.Confidence >= minimumConfidence && hand.Confidence <= 1 &&
             !Contradicted(hand, condition);
@@ -49,9 +58,11 @@ internal static class GestureHandCondition
     /// Weaker evidence that keeps an existing lock and never starts one (hysteresis): the hand's own
     /// shape still shows the sign, or the sign is still the strongest named sign at half the gesture's
     /// confidence. Never while another sign is clearly shown or the shape contradicts this one.
+    /// A held Present is kept while the same hand is still reported in view.
     /// </summary>
     internal static bool Sustains(GestureHandSample hand, string? condition, float minimumConfidence)
     {
+        if (condition == Present) return hand.Visible && hand.TrackId > 0;
         if (!IsSign(condition) || !GestureRuntime.ValidTrack(hand) || Contradicted(hand, condition)) return false;
         if (IsSign(hand.Sign) && hand.Sign != condition && hand.Confidence >= minimumConfidence) return false;
         return (condition == "Open hand" && hand.OpenShape) || (condition == "Closed fist" && hand.FistShape) ||
@@ -65,14 +76,27 @@ internal static class GestureHandCondition
         // anatomical hand is absent. Indifferent deliberately ignores that uncertainty.
         (!frame.HandPresenceUncertain || (left != NotPresent && right != NotPresent)) &&
         Matches(frame.Left, left, minimumConfidence) && Matches(frame.Right, right, minimumConfidence) &&
-        // Only constrained sign lanes participate in identity checks. An ignored hand
-        // cannot cancel a one-hand gesture because its track or sign is uncertain.
-        (!IsSign(left) || !IsSign(right) || frame.Left.TrackId != frame.Right.TrackId);
+        // Only lanes that need a hand participate in identity checks: one physical hand cannot be
+        // both hands. An ignored hand cannot cancel a one-hand gesture because its track or sign is uncertain.
+        (!NeedsHand(left) || !NeedsHand(right) || frame.Left.TrackId != frame.Right.TrackId);
 
+    /// <summary>One camera frame can satisfy both conditions. Present is satisfied by every sign.</summary>
     internal static bool Overlaps(string? first, string? second) =>
         IsCondition(first) && IsCondition(second) &&
-        (first == Indifferent || second == Indifferent || first == second);
+        (first == Indifferent || second == Indifferent || first == second ||
+         (first == Present && IsSign(second)) || (second == Present && IsSign(first)));
 
     internal static bool Overlaps(GestureState first, GestureState second) =>
         Overlaps(first.LeftSign, second.LeftSign) && Overlaps(first.RightSign, second.RightSign);
+
+    /// <summary>
+    /// The next stage asks this hand for nothing new. Present followed by a sign does ask for
+    /// something new: the hand first stays in view, then shows that sign.
+    /// </summary>
+    internal static bool Repeats(string? from, string? to) =>
+        Overlaps(from, to) && !(from == Present && IsSign(to));
+
+    /// <summary>Consecutive stages need a change in at least one hand.</summary>
+    internal static bool Repeats(GestureState from, GestureState to) =>
+        Repeats(from.LeftSign, to.LeftSign) && Repeats(from.RightSign, to.RightSign);
 }

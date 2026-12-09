@@ -38,7 +38,7 @@ internal sealed class GestureGraphCanvas : Control
         BackColor = Studio.Pane;
         TabStop = true;
         AccessibleName = "Synchronized left and right hand diagram";
-        AccessibleDescription = "Both hand conditions on one row form a stage. Not present requires the hand out of view. Indifferent ignores it whether visible or absent. Follow the arrows between stages. Drag a stage to move both nodes together. Use the stage list and two hand selectors to edit.";
+        AccessibleDescription = "Both hand conditions on one row form a stage. Present requires the hand in view with any sign. Not present requires the hand out of view. Indifferent ignores it whether visible or absent. Follow the arrows between stages. Drag a stage to move both nodes together. Use the stage list and two hand selectors to edit.";
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
     }

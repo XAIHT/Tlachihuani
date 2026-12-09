@@ -189,6 +189,7 @@ internal sealed class GesturePracticeForm : StudioForm
 
     private static string ExpectedText(string? condition) => condition switch
     {
+        GestureHandCondition.Present => "Present · in view, any sign",
         GestureHandCondition.NotPresent => "Not present · out of view",
         GestureHandCondition.Indifferent => "Indifferent · ignored",
         _ => condition ?? "Choose a condition"
@@ -196,6 +197,7 @@ internal sealed class GesturePracticeForm : StudioForm
 
     private string HandInstruction(string side, string? condition, GestureHandSample hand) => condition switch
     {
+        GestureHandCondition.Present => $"{side} hand: keep it in view; any sign counts.",
         GestureHandCondition.NotPresent => $"{side} hand: keep it out of view.",
         GestureHandCondition.Indifferent => $"{side} hand: ignored, whether visible or absent.",
         null => $"Choose a condition for the {side.ToLowerInvariant()} hand.",
@@ -207,7 +209,7 @@ internal sealed class GesturePracticeForm : StudioForm
 
     private void RenderHand(Label label, string name, GestureHandSample? hand, string? condition, bool waitingForNext, bool uncertain)
     {
-        if (uncertain && condition == GestureHandCondition.NotPresent)
+        if (uncertain && condition is GestureHandCondition.NotPresent or GestureHandCondition.Present)
         {
             label.Text = name + "\nHand side uncertain";
             label.ForeColor = waitingForNext ? Studio.Muted : Color.Khaki;
@@ -222,6 +224,8 @@ internal sealed class GesturePracticeForm : StudioForm
         if (hand is null) return name + "\nNo fresh frame";
         if (condition == GestureHandCondition.Indifferent) return name + (hand.Visible ? "\nIgnored · visible" : "\nIgnored · absent");
         if (condition == GestureHandCondition.NotPresent) return name + (hand.Visible ? "\nPresent\nKeep out of view" : "\nNot present ✓");
+        if (condition == GestureHandCondition.Present)
+            return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (hand.Sign is null ? "" : " · " + hand.Sign) : "\nNot in view\nShow this hand");
         if (!hand.Visible) return name + "\nNot seen";
         if (hand.Sign is null) return name + "\nSign unclear";
         string text = $"{name}\n{hand.Sign}";

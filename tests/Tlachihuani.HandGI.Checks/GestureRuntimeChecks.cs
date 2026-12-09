@@ -54,7 +54,7 @@ internal static class GestureRuntimeChecks
             ("invalid configuration cannot replace a working library", AtomicConfigure),
             ("1,000 definitions and a 100-stage sequence stay bounded", Capacity)
         };
-        tests = [.. tests, .. GestureNoiseChecks.Tests];
+        tests = [.. tests, .. GestureNoiseChecks.Tests, .. PresentConditionChecks.Tests];
         int failures = 0;
         foreach (var test in tests)
         {

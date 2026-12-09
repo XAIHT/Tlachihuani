@@ -27,7 +27,7 @@ internal sealed class GestureStateMachine
         "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand"
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
-        Signs.Concat([GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
+        Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
 
     public int FormatVersion { get; set; } = 2;
     /// <summary>Time allowed for moving between signs. Holding a sign never uses it up.</summary>
@@ -79,7 +79,7 @@ internal sealed class GestureStateMachine
         var target = States.FirstOrDefault(state => state.Id == to);
         if (source is null || target is null) throw new ArgumentException("Both states must exist.");
         if (from == to) throw new InvalidOperationException("Connect two different states.");
-        if (GestureHandCondition.Overlaps(source, target))
+        if (GestureHandCondition.Repeats(source, target))
             throw new InvalidOperationException("These stages can match the same hands. Require a different sign or presence in at least one hand between stages.");
         if (Transitions.Any(edge => edge.From == from && edge.To == to)) return false;
         if (Transitions.Any(edge => edge.From == from && States.Any(state => state.Id == edge.To && GestureHandCondition.Overlaps(state, target))))
@@ -108,7 +108,7 @@ internal sealed class GestureStateMachine
         var finishing = Walk(States.Where(state => state.IsFinish).Select(state => state.Id), reverse: true);
         if (finishing.Count != States.Count) return "Every state needs a path to a finish state.";
 
-        // Absence may prepare a gesture, but no completion path may skip all actual signs.
+        // Absence or presence may prepare a gesture, but no completion path may skip all actual signs.
         var nodes = States.ToDictionary(state => state.Id);
         var passive = new Queue<Guid>(); passive.Enqueue(start);
         var visited = new HashSet<Guid>();
@@ -117,7 +117,7 @@ internal sealed class GestureStateMachine
             if (!visited.Add(id)) continue;
             var state = nodes[id];
             if (GestureHandCondition.IsSign(state.LeftSign) || GestureHandCondition.IsSign(state.RightSign)) continue;
-            if (state.IsFinish) return "Every path to a finish stage must include a recognized sign in at least one hand. Not present and Indifferent alone cannot trigger an action.";
+            if (state.IsFinish) return "Every path to a finish stage must include a recognized sign in at least one hand. Present, Not present and Indifferent alone cannot trigger an action.";
             foreach (var edge in Transitions.Where(edge => edge.From == id)) passive.Enqueue(edge.To);
         }
         return null;
@@ -154,11 +154,11 @@ internal sealed class GestureStateMachine
             if (edge is null || !nodes.TryGetValue(edge.From, out var from) || !nodes.TryGetValue(edge.To, out var to))
                 return "Every transition must connect two existing states.";
             if (edge.From == edge.To) return "Connect two different states.";
-            if (GestureHandCondition.Overlaps(from, to)) return "Consecutive stages must require a different sign or presence in at least one hand; Indifferent cannot create a change by itself.";
+            if (GestureHandCondition.Repeats(from, to)) return "Consecutive stages must require a different sign or presence in at least one hand; Indifferent cannot create a change by itself, and a sign already shows that the hand is present.";
             if (!links.Add((edge.From, edge.To))) return "Remove the repeated transition between these states.";
             if (!choices.TryGetValue(edge.From, out var destinations)) choices[edge.From] = destinations = [];
             if (destinations.Any(other => GestureHandCondition.Overlaps(other, to)))
-                return "Each branch must have non-overlapping hand conditions. Indifferent also matches specific signs and Not present.";
+                return "Each branch must have non-overlapping hand conditions. Indifferent also matches specific signs and Not present; Present also matches every sign.";
             destinations.Add(to);
         }
         return null;

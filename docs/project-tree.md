@@ -452,6 +452,7 @@ tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
 tests/Tlachihuani.HandGI.Checks/OpenPalmEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/OptionalHandChecks.cs
+tests/Tlachihuani.HandGI.Checks/PresentConditionChecks.cs
 tests/Tlachihuani.HandGI.Checks/PreviewLifecycleChecks.cs
 tests/Tlachihuani.HandGI.Checks/Program.cs
 tests/Tlachihuani.HandGI.Checks/RealHandReplayChecks.cs

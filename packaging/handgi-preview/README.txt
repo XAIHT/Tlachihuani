@@ -7,8 +7,10 @@ GET STARTED
 2. Open Start-HandGI-Preview.cmd. No installation or .NET download is needed.
    The preview starts with its camera off. Your installed Tlachihuani stays separate.
 3. In Gestures > Dynamics, choose New gesture. Give it a name and an action.
-4. For each stage, choose a condition for each hand. Choose a sign, Not present
-   (that hand must be out of view), or Indifferent (ignore that hand).
+4. For each stage, choose a condition for each hand. Choose a sign, Present
+   (that hand must be in view, with any sign), Not present (that hand must be
+   out of view), or Indifferent (ignore that hand). Present makes a good first
+   stage: the hand settles in view before the first sign is read.
    Connect the stages and mark the start and at least one finish. Required
    conditions must overlap. Set the hold for each side in milliseconds.
 5. Set the time limit, the lock time and the confidence. Holding a sign

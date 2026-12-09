@@ -13,6 +13,15 @@ for source verification. `Directory.Build.props` declares 1.3.0. The release bui
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically, stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
 
+## HandGI Present condition · after 1.3.0 · 8 December 2026
+
+`GestureHandCondition.Present` asks for a tracked hand in view, with any sign or none. It needs a
+hand (`NeedsHand`), so it is confirmed on two readings like a sign, but it is passive like Not
+present: it never starts the timer, and before the first sign `ForgetDepartedPresence` clears it
+once that hand has been gone for `HandAbsenceMilliseconds`. `Repeats` lets Present lead into a sign
+but not follow one; `Overlaps` keeps it from sharing a branch with a sign. A start that asks for
+Present turns off the idle fast path. Checks: `PresentConditionChecks.cs`.
+
 ## HandGI gesture denoise · 1.3.0 · 8 December 2026
 
 `GestureRuntime.cs` locks a sign stage only after two consecutive qualifying readings

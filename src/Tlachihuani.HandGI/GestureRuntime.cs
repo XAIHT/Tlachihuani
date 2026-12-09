@@ -36,6 +36,8 @@ internal sealed record GestureRuntimeResult(GestureRuntimeStatus Status, string 
 /// Noise rejection (see LaneHold): a lock starts on two consecutive clear samples, it is kept by
 /// weaker evidence than it took to start it (hysteresis), and a sign that the hand's own shape
 /// contradicts is ignored (GestureHandCondition.Contradicted).
+/// Present (a hand in view, any sign) prepares a gesture untimed, like Not present; if that hand
+/// leaves for HandAbsenceMilliseconds before the first sign, it must settle in view again.
 /// </summary>
 internal sealed class GestureRuntime
 {
@@ -56,7 +58,8 @@ internal sealed class GestureRuntime
     internal const int HandAbsenceMilliseconds = 500;
     private Candidate[] _candidates = [];
     // A passive start can accumulate hand-absence evidence before the attempt clock begins.
-    // Such libraries use the full matcher even while idle.
+    // Such libraries use the full matcher even while idle. So do starts that ask for Present:
+    // a hand in view with any sign cannot be looked up by its sign.
     private HashSet<(string Left, string Right)>? _idleStartPairs;
     private long _lastSequence = -1, _lastTimestamp100ns = -1;
     private GestureFrame? _lastFrame;
@@ -90,7 +93,7 @@ internal sealed class GestureRuntime
             prepared.Add(new Candidate(definition.Clone()));
         }
         _candidates = prepared.ToArray();
-        _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState))
+        _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState) && !AsksPresence(candidate.StartState))
             ? _candidates.Select(candidate => (candidate.StartState.LeftSign!, candidate.StartState.RightSign!)).ToHashSet()
             : null;
         Reset();
@@ -146,13 +149,16 @@ internal sealed class GestureRuntime
         if (ExpireCandidates(timestamp)) return TimeOut();
         if (gap) return Cancel("Tracking paused. Start the gesture again.");
         TrackAbsence(frame, timestamp);
+        ForgetDepartedPresence(timestamp);
         if (_attemptStartedAt100ns.HasValue && AbandonDepartedCandidates(timestamp))
             return Cancel("Your hand left the camera. Start the gesture again.");
 
         if (_releasePairs.Count != 0)
         {
+            // An unassigned hand can neither prove absence nor deny presence, so it releases nothing.
             bool uncertainAbsence = frame.HandPresenceUncertain && _releasePairs.Any(pair =>
-                pair.Left == GestureHandCondition.NotPresent || pair.Right == GestureHandCondition.NotPresent);
+                pair.Left is GestureHandCondition.NotPresent or GestureHandCondition.Present ||
+                pair.Right is GestureHandCondition.NotPresent or GestureHandCondition.Present);
             if (!uncertainAbsence && !_releasePairs.Any(pair => GestureHandCondition.Matches(frame, pair.Left, pair.Right, pair.Confidence)))
             {
                 _releaseSince100ns ??= timestamp;
@@ -392,14 +398,31 @@ internal sealed class GestureRuntime
             var current = candidate.CurrentId is Guid id ? candidate.States[id] : null;
             bool left = leftGone && current?.LeftSign != GestureHandCondition.NotPresent;
             bool right = rightGone && current?.RightSign != GestureHandCondition.NotPresent;
-            if ((left || right) && candidate.Expected.All(state => (left && GestureHandCondition.IsSign(state.LeftSign)) ||
-                                                (right && GestureHandCondition.IsSign(state.RightSign))))
+            if ((left || right) && candidate.Expected.All(state => (left && GestureHandCondition.NeedsHand(state.LeftSign)) ||
+                                                (right && GestureHandCondition.NeedsHand(state.RightSign))))
             {
                 candidate.Eliminate();
                 abandoned = true;
             }
         }
         return abandoned && !_candidates.Any(candidate => !candidate.Eliminated && !candidate.Suppressed && candidate.StartedAt100ns.HasValue);
+    }
+
+    // A passive Present stage only shows that the hand stayed in view before the first sign. When that
+    // hand really leaves the camera, the candidate starts over, so the hand must settle in view again.
+    private void ForgetDepartedPresence(long now)
+    {
+        bool leftGone = Gone(_leftAbsentSince100ns, now), rightGone = Gone(_rightAbsentSince100ns, now);
+        if (!leftGone && !rightGone) return;
+        foreach (var candidate in _candidates)
+        {
+            if (candidate.Eliminated || candidate.SignStageAccepted || candidate.StartedAt100ns.HasValue ||
+                candidate.CurrentId is not Guid id) continue;
+            var current = candidate.States[id];
+            if ((leftGone && current.LeftSign == GestureHandCondition.Present) ||
+                (rightGone && current.RightSign == GestureHandCondition.Present))
+                candidate.Clear();
+        }
     }
     private static bool Gone(long? since, long now) => since is long start && now - start >= HandAbsenceMilliseconds * 10_000L;
 
@@ -457,12 +480,14 @@ internal sealed class GestureRuntime
     private sealed record ReleaseCondition(string Left, string Right, float Confidence);
     private static long Duration100ns(Candidate candidate) => (long)Math.Ceiling(candidate.Definition.Sequence.TimeWindowSeconds * 10_000_000d);
     private static bool HasSign(GestureState state) => GestureHandCondition.IsSign(state.LeftSign) || GestureHandCondition.IsSign(state.RightSign);
+    private static bool AsksPresence(GestureState state) =>
+        state.LeftSign == GestureHandCondition.Present || state.RightSign == GestureHandCondition.Present;
     private static bool Matches(GestureState state, GestureFrame frame, float confidence)
         => GestureHandCondition.Matches(frame, state.LeftSign, state.RightSign, confidence);
     private static bool RequiredTracksVisible(GestureState state, GestureFrame frame) =>
-        (!GestureHandCondition.IsSign(state.LeftSign) || ValidTrack(frame.Left)) &&
-        (!GestureHandCondition.IsSign(state.RightSign) || ValidTrack(frame.Right)) &&
-        (!GestureHandCondition.IsSign(state.LeftSign) || !GestureHandCondition.IsSign(state.RightSign) || frame.Left.TrackId != frame.Right.TrackId);
+        (!GestureHandCondition.NeedsHand(state.LeftSign) || ValidTrack(frame.Left)) &&
+        (!GestureHandCondition.NeedsHand(state.RightSign) || ValidTrack(frame.Right)) &&
+        (!GestureHandCondition.NeedsHand(state.LeftSign) || !GestureHandCondition.NeedsHand(state.RightSign) || frame.Left.TrackId != frame.Right.TrackId);
     private static GestureRuntimeResult Describe(Candidate candidate, GestureRuntimeStatus status, string message, IReadOnlyList<Guid> started, long now)
     {
         var current = candidate.CurrentId is Guid id ? candidate.States[id] : null;
@@ -554,7 +579,7 @@ internal sealed class GestureRuntime
         // `held`: every lane matches this frame, clearly or on the weaker evidence that keeps a lock.
         internal bool Update(GestureState state, GestureFrame frame, float confidence, long lock100ns, out bool held)
         {
-            bool distinct = !GestureHandCondition.IsSign(state.LeftSign) || !GestureHandCondition.IsSign(state.RightSign) ||
+            bool distinct = !GestureHandCondition.NeedsHand(state.LeftSign) || !GestureHandCondition.NeedsHand(state.RightSign) ||
                 frame.Left.TrackId != frame.Right.TrackId;
             bool leftReady = _left.Update(state.LeftSign, state.LeftHoldMilliseconds, frame.Left, confidence,
                 distinct && (!frame.HandPresenceUncertain || state.LeftSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns,
@@ -604,7 +629,7 @@ internal sealed class GestureRuntime
         {
             matched = eligible && GestureHandCondition.Matches(hand, condition, confidence);
             if (condition == GestureHandCondition.Indifferent) return matched;
-            long track = GestureHandCondition.IsSign(condition) ? hand.TrackId : 0;
+            long track = GestureHandCondition.NeedsHand(condition) ? hand.TrackId : 0;
             if (Locked && track != 0 && ValidTrack(hand) && track != _track) Locked = false;
             if (Locked && _missingSince100ns is long missing && now - missing >= lock100ns) Locked = false;
             if (!matched && Locked && eligible && track == _track)
@@ -627,8 +652,8 @@ internal sealed class GestureRuntime
                     _firstSeen100ns = now;
                     _firstSeenTrack = track;
                 }
-                // Only signs are confirmed; an explicit absence keeps its single-sample behaviour.
-                if (_seen < (GestureHandCondition.IsSign(condition) ? ConfirmFrames : 1)) return false;
+                // Signs and Present are confirmed; an explicit absence keeps its single-sample behaviour.
+                if (_seen < (GestureHandCondition.NeedsHand(condition) ? ConfirmFrames : 1)) return false;
                 Locked = true;
                 _seen = 0;
                 _since100ns = _firstSeen100ns;

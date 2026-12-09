@@ -37,6 +37,7 @@ internal static class OptionalHandChecks
             ("an optional-hand short sequence cannot execute inside a longer one", OptionalPrefix),
             ("ignored-hand identity changes do not cancel a different one-hand candidate", IndependentCandidates),
             ("optional choices survive snapshots, export and import without enabling imports", () => Persistence(output)),
+            ("a Present stage saves, reloads and imports unchanged", () => PresentPersistence(output)),
             ("existing five-sign diagrams keep their exact hand requirements", () => ExistingGraph(output)),
             ("Move window requires a tracked sign at every finish", () => MoveFinishValidation(output))
         };
@@ -63,8 +64,9 @@ internal static class OptionalHandChecks
     {
         Require(GestureStateMachine.Signs.Count == 5 && !GestureStateMachine.Signs.Contains(Absent) && !GestureStateMachine.Signs.Contains(Any),
             "Presence conditions became classifier sign labels.");
-        Require(GestureStateMachine.HandConditions.Count == 7 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any),
-            "The seven editor choices are incomplete.");
+        Require(GestureStateMachine.HandConditions.Count == 8 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any) &&
+            GestureStateMachine.HandConditions.Contains(GestureHandCondition.Present) && !GestureStateMachine.Signs.Contains(GestureHandCondition.Present),
+            "The eight editor choices are incomplete.");
         var incomplete = new GestureStateMachine(); incomplete.AddState(null, "Thumb up", 0, 0);
         Require(incomplete.Validate() is not null, "An unselected hand silently became absent or indifferent.");
     }
@@ -414,6 +416,24 @@ internal static class OptionalHandChecks
             "Import changed hand conditions or activated the imported gesture.");
         var store = new GestureStateMachineStore(Path.Combine(directory, "move-window.gesture.json")); store.Save(first.Sequence);
         Require(JsonSerializer.Serialize(store.Load()) == JsonSerializer.Serialize(first.Sequence), "Diagram snapshot lost the two new conditions.");
+    }
+    private static void PresentPersistence(string output)
+    {
+        string directory = Path.Combine(output, "present-library-" + Guid.NewGuid().ToString("N"));
+        var library = new GestureLibrary(Path.Combine(directory, "gestures.library.json"));
+        var close = Definition((Any, GestureHandCondition.Present), (Any, "Open hand"), (Any, "Closed fist"));
+        close.Name = "Close after settling"; close.Action = GestureDesktopAction.CloseWindow;
+        library.Upsert(close);
+        var reopened = new GestureLibrary(library.BasePath);
+        Require(reopened.Get(close.Id) is { Enabled: true } saved &&
+            JsonSerializer.Serialize(saved.Sequence) == JsonSerializer.Serialize(close.Sequence),
+            "Reload changed or rejected the Present stage.");
+        string export = Path.Combine(directory, "present.handgi.json"); reopened.Export(close.Id, export);
+        Guid imported = reopened.Import(export);
+        Require(!reopened.Get(imported)!.Enabled && JsonSerializer.Serialize(reopened.Get(imported)!.Sequence) == JsonSerializer.Serialize(close.Sequence),
+            "Import changed the Present stage or activated the imported gesture.");
+        var store = new GestureStateMachineStore(Path.Combine(directory, "close.gesture.json")); store.Save(close.Sequence);
+        Require(JsonSerializer.Serialize(store.Load()) == JsonSerializer.Serialize(close.Sequence), "The diagram snapshot lost the Present stage.");
     }
     private static void ExistingGraph(string output)
     {

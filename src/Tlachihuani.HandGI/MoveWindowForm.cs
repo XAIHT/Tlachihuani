@@ -30,7 +30,7 @@ internal sealed class MoveWindowForm : Form
         AccessibleDescription = "A sign that disappears for less than this stays locked. Each stage needs this much steady sign plus its own hold." };
     private readonly NumericUpDown confidence = new() { Minimum = 25, Maximum = 99, DecimalPlaces = 0, Increment = 1,
         Width = 58, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Minimum sign confidence percent",
-        AccessibleDescription = "Required sign confidence, from 25% to 99%. Not present and Indifferent do not require a sign confidence." };
+        AccessibleDescription = "Required sign confidence, from 25% to 99%. Present, Not present and Indifferent do not require a sign confidence." };
     private readonly CheckBox finish = new() { Text = "Finish stage", AutoSize = true, Font = Studio.Regular,
         ForeColor = Studio.Text, AccessibleName = "Selected stage completes the gesture" };
     private readonly Label selection = Studio.Label("Select a stage to edit", Studio.Strong, Studio.Text);
@@ -87,7 +87,7 @@ internal sealed class MoveWindowForm : Form
         buttons.FlowDirection = FlowDirection.RightToLeft;
         var footer = Studio.Grid([-1, 220], [-1]);
         footer.Padding = new Padding(20, 12, 12, 10); footer.BackColor = Studio.Chrome;
-        var conditionHelp = Studio.Label("Not present = hand out of view. Indifferent = ignored, visible or absent.\n" +
+        var conditionHelp = Studio.Label("Present = hand in view, any sign. Not present = hand out of view. Indifferent = ignored, visible or absent.\n" +
             (library is null ? "Accept saves this diagram." : "Accept saves your gesture · New gestures stay off until you switch them on."), Studio.Small, Studio.Muted);
         conditionHelp.AutoEllipsis = false;
         conditionHelp.AccessibleName = "Hand condition help";
@@ -210,7 +210,7 @@ internal sealed class MoveWindowForm : Form
         var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
             BackColor = Studio.Pane, ForeColor = Studio.Text, FlatStyle = FlatStyle.Flat, Font = Studio.Regular,
             DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = name, Margin = new Padding(0, 0, 8, 0),
-            AccessibleDescription = "Choose a sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent." };
+            AccessibleDescription = "Choose a sign, Present to require this hand in view with any sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent." };
         choice.DrawItem += (_, e) =>
         {
             using var fill = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Studio.Hover : Studio.Pane);

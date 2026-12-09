@@ -21,7 +21,7 @@ the camera on.
 
 Statics keeps exactly **Thumb up** and **Thumb down**, plus independently taught signs. Dynamics
 uses five signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**, **Open hand** and
-**Peace and love**, plus the hand conditions **Not present** and **Indifferent**. CPU and GPU classifiers expose these five signs plus None; the original model
+**Peace and love**, plus the hand conditions **Present**, **Not present** and **Indifferent**. CPU and GPU classifiers expose these five signs plus None; the original model
 bundle remains unchanged for provenance and hash verification. Two tracked hands suppress static
 volume actions, so a thumb used inside a two-hand sequence does not also change the volume.
 An enabled sequence that uses a thumb sign with an absent or indifferent other hand reserves
@@ -75,6 +75,7 @@ Both the new-stage selectors and the selected-stage selectors offer:
 | Choice | Requirement in that stage |
 |---|---|
 | A named sign | That hand must be visible, tracked and confidently showing that sign. |
+| **Present** | Keep that hand in the camera view, tracked, showing any sign or none. Use it to begin a gesture: it tells HandGI the hand is ready before the first sign. |
 | **Not present** | Keep that hand out of the camera view. A visible hand with an unrecognized sign does not count as absent. Uncertain left/right tracking cannot prove absence. |
 | **Indifferent** | Ignore that hand. It may be absent, visible, still, moving or showing any/unrecognized sign. |
 
@@ -95,13 +96,15 @@ conditions must qualify together before the stage locks. Every hold is a minimum
 a stage needs at least the lock time plus its hold of steady sign, and holding longer
 is fine. For example, with a 10 ms lock time, a 300 ms open-hand hold needs at least
 310 ms and a 190 ms fist hold at least 200 ms. **Indifferent** has no hold
-requirement; **Not present** uses its own absence hold with the same lock time.
+requirement; **Not present** uses its own absence hold with the same lock time, and
+**Present** holds like a sign, on any sign or none.
 Holding a sign never uses up the timer: it counts only the time you spend moving
 from one sign to the next.
 Branches and
 cycles are supported. Consecutive stages and outgoing alternatives must require
 distinguishable hand conditions; an Indifferent branch cannot overlap another branch
-and silently win. A start stage may require **Not present** for both hands, followed
+and silently win. A start stage may require **Not present** for both hands, or **Present**
+for the hand about to sign, followed
 by signs such as **Indifferent / Open hand → Indifferent / Closed fist**. This
 preparation stage waits without using up the time limit. Timing begins when the first
 actual sign first meets the configured confidence and both hand conditions match.
@@ -109,8 +112,19 @@ While a sign stays locked (the stage you just confirmed, parked while you hold i
 the next stage while it confirms) the timer pauses. It runs while you move between
 signs and does not restart when the sign changes or tracking briefly drops.
 Every path to a finish must contain an actual sign,
-so absence or Indifferent alone cannot trigger an action. Use Fit,
+so absence, presence or Indifferent alone cannot trigger an action. Use Fit,
 zoom, scrolling, Undo/Redo, and the maximizable editor for larger designs.
+
+**Present** is the natural first stage of a gesture. For example, a Close window gesture
+**Indifferent / Present → Indifferent / Open hand → Indifferent / Closed fist** first waits
+for the right hand to settle in the camera view for that stage's hold, with any sign or
+none, and only then looks for the open hand. A hand that arrives already open satisfies
+Present too; it then stays open for the open-hand stage's own hold, so it never has to
+change pose. Like **Not present**, this preparation waits without using up the time limit.
+Present can lead into a sign, but it cannot follow one, because the sign already shows
+that the hand is in view. Two alternative branches cannot differ only by Present in one
+and a sign in the other, because the same hand would satisfy both. If the hand leaves the
+camera for half a second before the first sign, Present must settle again.
 
 The library holds up to **1,000 gestures**, each with up to **100 paired stages**.
 Search and page through the list. Each row has its own **On** checkbox and action.
@@ -179,7 +193,8 @@ hold keeps counting: a missed or unclear reading, a confidence dip, a different 
 a briefly lost hand. The gap is measured from the first missing reading to the moment
 the sign is seen again. A gap as long as the lock time unlocks the sign, and its hold
 starts again on the next qualifying readings. A different tracked hand unlocks it at
-once. **Not present** follows the same rule for absence, and locks on its first reading.
+once. **Present** follows the same rule as a sign, for any sign or none. **Not present**
+follows the same rule for absence, and locks on its first reading.
 An **Indifferent** hand remains ignored throughout. Practice shows the locked stage, the
 next expected hand conditions, whether the timer is paused and the remaining time.
 
