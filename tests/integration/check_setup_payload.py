@@ -2,10 +2,16 @@
 from pathlib import Path
 import ctypes
 from ctypes import wintypes as w
+import shutil
 import subprocess
 import sys
 
+if len(sys.argv) not in (4, 5):
+    raise SystemExit("Usage: check_setup_payload.py <msi> <scratch> <publish> [HandGI checks DLL]")
 package, scratch, publish = map(Path, sys.argv[1:4])
+checks_dll = Path(sys.argv[4]).resolve() if len(sys.argv) == 5 else None
+settings_source = Path(__file__).resolve().parents[2] / "config" / "HandGI.ReleaseSettings.json"
+settings_path = "Setup/" + settings_source.name
 api = ctypes.WinDLL("msi")
 H = w.UINT
 api.MsiOpenDatabaseW.argtypes = [w.LPCWSTR, w.LPCWSTR, ctypes.POINTER(H)]
@@ -50,7 +56,7 @@ try:
     props = dict(rows("SELECT `Property`,`Value` FROM `Property`", 2))
     assert props["ARPNOMODIFY"] == props["ARPNOREPAIR"] == "1"
     assert props["Manufacturer"] == "XAIHT" and props["ARPPRODUCTICON"] == "XT.ico"
-    assert props["ARPHELPLINK"].startswith("https://github.com/angelahack1/Tlachihuani")
+    assert props["ARPHELPLINK"].startswith("https://github.com/XAIHT/Tlachihuani")
     assert "ARPNOREMOVE" not in props and "ARPSYSTEMCOMPONENT" not in props
     assert props["TLTRAYSTARTUP"] == "0", "Silent installs must not opt into login startup"
     assert "TLTRAYSTARTUP" in props["SecureCustomProperties"].split(";")
@@ -101,19 +107,56 @@ try:
         print("Checking cabinet", n + 1, "of", len(cabinets), flush=True)
         subprocess.run(["expand.exe", "-F:*", str(cab), str(extracted)], check=True, stdout=subprocess.DEVNULL)
     expected = {p.relative_to(publish) for part in ("Service", "Jobs", "Control", "Tray", "RCServer", "HandGI") for p in (publish/part).rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc", ".pdb")}
+    isolated = props["ProductName"] == "Tlachihuani.SetupAcceptance"
+    if isolated:
+        expected = {Path(folder, f"Tlachihuani.{name}.exe") for folder, name in (
+            ("Service", "Service"), ("Jobs", "Jobs"), ("Control", "Control"),
+            ("Tray", "Tray"), ("RCServer", "RC.Server"), ("HandGI", "HandGI"))}
     setup_sources = {Path("Setup/SetupIdentity.exe"): "SetupIdentity.exe", Path("Uninstaller.exe"): "Uninstaller.exe", Path("Setup/START-HERE.html"): "START-HERE.html"}
     actual, setup_actual = set(), set()
+    settings_count = 0
+    handgi_files = {}
     for fid, cid, filename in rows("SELECT `File`,`Component_`,`FileName` FROM `File`", 3):
         path = rel(folders[cid]) / filename.split("|")[-1]
         data = (extracted / fid).read_bytes()
-        if path in setup_sources:
+        if path.name.casefold() == settings_source.name.casefold():
+            if path.as_posix() != settings_path or data != settings_source.read_bytes():
+                raise ValueError(f"Expected the exact bytes of {settings_source} at {settings_path}, found {path}")
+            settings_count += 1
+        elif path in setup_sources:
             assert data == (package.parent / setup_sources[path]).read_bytes(), str(path)
             setup_actual.add(path)
         else:
-            assert data == (publish / path).read_bytes(), str(path)
+            source = package.parent / "Fixture.exe" if isolated else publish / path
+            assert data == source.read_bytes(), str(path)
             actual.add(path)
+        if checks_dll and (path.parts[0] == "HandGI" or path.as_posix() == settings_path):
+            handgi_files[path] = extracted / fid
+    if settings_count != 1:
+        raise ValueError(f"Expected exactly one copy of {settings_path}; found {settings_count}")
     assert actual == expected, sorted(actual ^ expected)
     assert setup_actual == set(setup_sources)
+    print("PASS: one copy of", settings_path, "matches the versioned source byte-for-byte.")
     print("PASS:", len(actual), "runtime files and all maintenance files verified byte-for-byte; MSI registration properties verified.")
+    if checks_dll:
+        if isolated:
+            raise ValueError("HandGI behavior checks require the production binaries; the isolated MSI contains fixture executables.")
+        # Exercise the exact cabinet files in their installed directory layout.
+        # No registration, installation, camera access or writes to an existing user profile.
+        layout = scratch / "installed-layout"
+        for relative, cabinet_file in handgi_files.items():
+            destination = layout / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                destination.hardlink_to(cabinet_file)
+            except OSError:
+                shutil.copyfile(cabinet_file, destination)
+        app = layout / "HandGI"
+        probe = app / checks_dll.name
+        shutil.copyfile(checks_dll, probe)
+        subprocess.run(["dotnet", "exec", "--runtimeconfig", str(app / "Tlachihuani.HandGI.runtimeconfig.json"),
+                        "--depsfile", str(app / "Tlachihuani.HandGI.deps.json"), str(probe),
+                        "--release-settings-package", str(layout / settings_path), str(scratch / "handgi-first-run")],
+                       check=True)
 finally:
     api.MsiCloseHandle(db)

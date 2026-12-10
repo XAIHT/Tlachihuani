@@ -42,13 +42,16 @@ public sealed class AppSettings
     /// <summary>Legacy stored preference, retained for compatibility. XT's explicit Start Services now attempts HandGI unconditionally.</summary>
     public bool StartWithServices { get; set; }
 
+    public static AppSettings FromJson(string json) => JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)
+        ?? throw new InvalidDataException("Empty HandGI settings.");
+
     public static AppSettings Load(ILog log)
     {
         try
         {
             string path = AppPaths.SettingsFile;
             if (!File.Exists(path)) return new AppSettings();
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions) ?? new AppSettings();
+            return FromJson(File.ReadAllText(path));
         }
         catch (Exception ex)
         {

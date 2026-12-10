@@ -52,7 +52,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             if (e.ExceptionObject is Exception ex) TraceLog.E("HandGI was stopped by an unexpected error", ex);
         };
         Native.DisableProcessPowerThrottling();
-        if (!previewMode) LegacyImport.Run();
+        if (previewMode || LegacyImport.Run()) HandGIReleaseDefaults.Initialize();
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         var log = new HandGiLog(null) { MinimumLevel = LogLevel.Debug };
         LogBridge.Attach(log);

@@ -237,18 +237,24 @@ internal sealed class GestureLibrary
         return null;
     }
 
-    private void Save(List<GestureDefinition> next)
+    internal static byte[] SnapshotBytes(List<GestureDefinition> next, long nextRevision)
     {
         var problem = ValidateLibrary(next);
         if (problem is not null) throw new InvalidOperationException(problem);
-        long nextRevision = checked(revision + 1);
-        int nextSlot = latestSlot == 0 ? 1 : 0;
         // Keep the payload compact: 1,000 full 100-stage sequences fit without paying for
         // indentation twice inside the checksum envelope's escaped JSON string.
         string payload = JsonSerializer.Serialize(new LibraryDocument { Gestures = next });
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new SnapshotFile(nextRevision, payload, hash), Json);
         if (bytes.Length > MaximumLibraryBytes) throw new InvalidDataException("The gesture library is too large to save.");
+        return bytes;
+    }
+
+    private void Save(List<GestureDefinition> next)
+    {
+        long nextRevision = checked(revision + 1);
+        int nextSlot = latestSlot == 0 ? 1 : 0;
+        byte[] bytes = SnapshotBytes(next, nextRevision);
         Directory.CreateDirectory(Path.GetDirectoryName(BasePath)!);
         using (var stream = new FileStream(SlotPath(nextSlot), FileMode.Create, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough))
         { stream.Write(bytes); stream.Flush(flushToDisk: true); }

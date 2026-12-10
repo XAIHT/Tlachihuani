@@ -7,6 +7,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 TAG = re.compile(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+JSON_DECODER = json.JSONDecoder()
+JSON_SEPARATOR = re.compile(r"[\s,:]*")
+PROJECT_RANGE = re.compile(r"(\[\s*)\d+\.\d+\.\d+(?:[-+][\w.+-]+)?(\s*,\s*\))")
 
 
 def latest_tag(tags):
@@ -19,24 +22,64 @@ def latest_tag(tags):
     return tag, ".".join(map(str, parts))
 
 
+def object_fields(text, start):
+    """Yield each member and its original value offsets in an already validated JSON object."""
+    cursor = JSON_SEPARATOR.match(text, start + 1).end()
+    while text[cursor] != "}":
+        key, key_end = JSON_DECODER.raw_decode(text, cursor)
+        value_start = JSON_SEPARATOR.match(text, key_end).end()
+        value, value_end = JSON_DECODER.raw_decode(text, value_start)
+        yield key, value, value_start, value_end
+        cursor = JSON_SEPARATOR.match(text, value_end).end()
+
+
+def stamp_lock(text, version):
+    json.loads(text)  # Reject malformed input before accepting any edits.
+    root_start = len(text) - len(text.lstrip())
+    edits = []
+    for key, frameworks, groups_start, _ in object_fields(text, root_start):
+        if key != "dependencies":
+            continue
+        for _, packages, group_start, _ in object_fields(text, groups_start):
+            projects = {name.casefold() for name, package in packages.items()
+                        if name.casefold().startswith("tlachihuani.") and package.get("type") == "Project"}
+            for owner, record, record_start, _ in object_fields(text, group_start):
+                if owner.casefold() not in projects or "dependencies" not in record:
+                    continue
+                for field, _, deps_start, _ in object_fields(text, record_start):
+                    if field != "dependencies":
+                        continue
+                    for name, value, start, end in object_fields(text, deps_start):
+                        if name.casefold() not in projects:
+                            continue
+                        match = PROJECT_RANGE.fullmatch(value)
+                        if match is None:
+                            raise ValueError(f"Unexpected internal project version range for {owner} → {name}: {value}")
+                        stamped = match[1] + version + match[2]
+                        if stamped != value:
+                            edits.append((start, end, json.dumps(stamped)))
+    for start, end, value in reversed(edits):
+        text = text[:start] + value + text[end:]
+    return text
+
+
 def stamp(root, version):
-    # Prepare every edit before writing. External package pins/hashes are untouched.
+    # Preserve the BOM, line endings and formatting. Prepare all edits before writing any file.
     props = root / "Directory.Build.props"
-    source = props.read_text(encoding="utf-8-sig")
+    original = props.read_bytes()
+    source = original.decode("utf-8-sig")
     if len(ET.fromstring(source).findall(".//Version")) != 1:
         raise ValueError("Expected exactly one product Version in Directory.Build.props")
-    edits = {props: re.sub(r"<Version>[^<]+</Version>", "<Version>" + version + "</Version>", source)}
-    for base in (root / "src", root / "tests"):
+    edits = [(props, original, re.sub(r"<Version>[^<]+</Version>", "<Version>" + version + "</Version>", source))]
+    for base in (root / "src", root / "tests", root / "tools"):
         for path in base.rglob("packages.lock.json"):
-            text = path.read_text(encoding="utf-8-sig")
-            json.loads(text)
-            text = re.sub(r'("Tlachihuani\.[^"]+"\s*:\s*")\[[0-9]+\.[0-9]+\.[0-9]+, \)(")',
-                          lambda m: m[1] + "[" + version + ", )" + m[2], text)
-            json.loads(text)
-            edits[path] = text
-    for path, text in edits.items():
-        if path.read_text(encoding="utf-8-sig") != text:
-            path.write_text(text, encoding="utf-8", newline="")
+            original = path.read_bytes()
+            edits.append((path, original, stamp_lock(original.decode("utf-8-sig"), version)))
+    for path, original, text in edits:
+        encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+        stamped = text.encode(encoding)
+        if stamped != original:
+            path.write_bytes(stamped)
 
 
 def git(root, *args):

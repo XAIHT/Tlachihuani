@@ -1,0 +1,301 @@
+{
+  "FormatVersion": 1,
+  "HandGI": {
+    "Settings": {
+      "CameraGroupId": "\\\\?\\USB#VID_0BDA&PID_557C&MI_00#6&38b352a&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\Global",
+      "CameraSourceId": "Source#0@\\\\?\\USB#VID_0BDA&PID_557C&MI_00#6&38b352a&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\Global",
+      "CameraFormatKey": "NV12:1280x720@30/1",
+      "SharedCamera": false,
+      "Adapter": -2,
+      "AdapterName": null,
+      "AllowCpuFallback": false,
+      "Mirror": true,
+      "Preview": true,
+      "PreviewWidth": 0,
+      "Range": "Limited",
+      "PalmThreshold": 0.5,
+      "PresenceThreshold": 0.5,
+      "Scheduling": "Auto",
+      "ShowOsd": true,
+      "ShowGestureBanner": false,
+      "LastProfile": "My gestures.handgi.json",
+      "StartArmed": false,
+      "StartWithServices": false
+    },
+    "Profiles": {
+      "My gestures.handgi.json": {
+        "Version": 2,
+        "Name": "My gestures",
+        "Classes": [
+          {
+            "Name": "Thumb up",
+            "Action": "VolumeUp",
+            "Hint": "Make a fist and point your thumb up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Thumb_Up",
+            "Enabled": true
+          },
+          {
+            "Name": "Thumb down",
+            "Action": "VolumeDown",
+            "Hint": "Make a fist and point your thumb down.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Thumb_Down",
+            "Enabled": true
+          },
+          {
+            "Name": "Closed fist",
+            "Action": "None",
+            "Hint": "Close all your fingers into a fist, facing the camera.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Closed_Fist",
+            "Enabled": false
+          },
+          {
+            "Name": "Open palm",
+            "Action": "MuteToggle",
+            "Hint": "Open all five fingers, palm facing the camera.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Open_Palm",
+            "Enabled": true
+          },
+          {
+            "Name": "Pointing up",
+            "Action": "None",
+            "Hint": "Only your index finger up, the others closed.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Pointing_Up",
+            "Enabled": true
+          },
+          {
+            "Name": "Victory",
+            "Action": "None",
+            "Hint": "Index and middle fingers up in a V.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Victory",
+            "Enabled": true
+          },
+          {
+            "Name": "I love you",
+            "Action": "None",
+            "Hint": "Thumb, index and little finger out; middle and ring fingers closed.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "ILoveYou",
+            "Enabled": true
+          }
+        ],
+        "Samples": {
+          "Labels": [],
+          "Data": "",
+          "Count": 0
+        },
+        "Weights": null,
+        "Training": {
+          "TrainedUtc": "2026-11-27T22:41:58.5623176Z",
+          "Device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+          "Samples": 360,
+          "Negatives": 1502,
+          "Steps": 600,
+          "TotalMs": 4054.2347,
+          "TrainAccuracy": 1,
+          "ValidationAccuracy": 1,
+          "Confusion": [
+            [
+              225,
+              0
+            ],
+            [
+              0,
+              54
+            ]
+          ]
+        },
+        "Decision": {
+          "Smoothing": 0.55,
+          "EnterThreshold": 0.65,
+          "ExitThreshold": 0.4,
+          "EnterFrames": 2,
+          "RepeatMs": 250,
+          "AccelerateAfterMs": 1000,
+          "Step": 0.04,
+          "AcceleratedStep": 0.06,
+          "CooldownMs": 150,
+          "LeverGain": 1.6,
+          "MaxVolume": 1
+        },
+        "ModifiedUtc": "2026-12-03T05:09:46.6101945Z"
+      }
+    },
+    "Gestures": [
+      {
+        "Id": "69181bd5-0311-4b38-85ae-ca1e8ca743e3",
+        "Name": "Close",
+        "Enabled": true,
+        "Action": 2,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.4,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "f8dbd53c-5d9c-444a-b7a4-d9966fdfd928",
+          "States": [
+            {
+              "Id": "f8dbd53c-5d9c-444a-b7a4-d9966fdfd928",
+              "LeftSign": "Indifferent",
+              "RightSign": "Present",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "c740d5c6-e2ec-4999-ab63-d5ea0256b87e",
+              "LeftSign": "Indifferent",
+              "RightSign": "Open hand",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": false
+            },
+            {
+              "Id": "7304d432-e30e-44a2-83a7-86fa2cc3bf8e",
+              "LeftSign": "Indifferent",
+              "RightSign": "Closed fist",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 224,
+              "IsFinish": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "f8dbd53c-5d9c-444a-b7a4-d9966fdfd928",
+              "To": "c740d5c6-e2ec-4999-ab63-d5ea0256b87e"
+            },
+            {
+              "From": "c740d5c6-e2ec-4999-ab63-d5ea0256b87e",
+              "To": "7304d432-e30e-44a2-83a7-86fa2cc3bf8e"
+            }
+          ]
+        }
+      },
+      {
+        "Id": "bd6df4cc-adda-4e8f-beb2-88f8d7877df1",
+        "Name": "Maximize-Window",
+        "Enabled": true,
+        "Action": 4,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.4,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "7192d58a-2f30-4180-af5a-70d4e71724c9",
+          "States": [
+            {
+              "Id": "7192d58a-2f30-4180-af5a-70d4e71724c9",
+              "LeftSign": "Indifferent",
+              "RightSign": "Present",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "7241463f-be70-4f2b-a606-f905876ab681",
+              "LeftSign": "Indifferent",
+              "RightSign": "Closed fist",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 116.666664,
+              "IsFinish": false
+            },
+            {
+              "Id": "bd86d694-10d5-40af-a200-e880bb0ce0cb",
+              "LeftSign": "Indifferent",
+              "RightSign": "Open hand",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 224,
+              "IsFinish": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "7192d58a-2f30-4180-af5a-70d4e71724c9",
+              "To": "7241463f-be70-4f2b-a606-f905876ab681"
+            },
+            {
+              "From": "7241463f-be70-4f2b-a606-f905876ab681",
+              "To": "bd86d694-10d5-40af-a200-e880bb0ce0cb"
+            }
+          ]
+        }
+      },
+      {
+        "Id": "f78c0c56-3185-4f3e-969c-ca7b371d799d",
+        "Name": "Open Start",
+        "Enabled": true,
+        "Action": 6,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.4,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "cb6fc003-4aee-4178-932c-b464782d9d51",
+          "States": [
+            {
+              "Id": "cb6fc003-4aee-4178-932c-b464782d9d51",
+              "LeftSign": "Present",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "689ab3d8-76ab-498b-be4f-161c267cd2b5",
+              "LeftSign": "Closed fist",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": false
+            },
+            {
+              "Id": "083d8ddc-cb36-4535-a764-3f92c1366b32",
+              "LeftSign": "Open hand",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 224,
+              "IsFinish": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "cb6fc003-4aee-4178-932c-b464782d9d51",
+              "To": "689ab3d8-76ab-498b-be4f-161c267cd2b5"
+            },
+            {
+              "From": "689ab3d8-76ab-498b-be4f-161c267cd2b5",
+              "To": "083d8ddc-cb36-4535-a764-3f92c1366b32"
+            }
+          ]
+        }
+      }
+    ],
+    "Models": {}
+  }
+}

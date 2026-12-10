@@ -398,7 +398,7 @@ public sealed class GestureProfile
         return profile;
     }
 
-    internal static GestureProfile FromJson(string json)
+    public static GestureProfile FromJson(string json)
     {
         var root = JsonNode.Parse(json) ?? throw new InvalidDataException("Empty profile file.");
         int version = root["Version"]?.GetValue<int>() ?? 1;

@@ -254,7 +254,7 @@ internal sealed partial class AppController
         {
             Log.Warn($"Stopping the engine: {ex.Message}");
         }
-        Settings.Save(Log);
+        if (LegacyImport.ShouldSaveOnShutdown(Settings, AppPaths.DataRoot)) Settings.Save(Log);
         Volume.Dispose();
         Log.Info("HandGI closed.");
         Log.Dispose();

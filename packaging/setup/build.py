@@ -21,6 +21,12 @@ except ImportError:
 if sys.argv[1:] not in ([], ["--isolated-acceptance"]):
     raise SystemExit("Expected no arguments or --isolated-acceptance")
 isolated = bool(sys.argv[1:])
+settings_source = ROOT / "config" / "HandGI.ReleaseSettings.json"
+settings = json.loads(settings_source.read_text(encoding="utf-8-sig"))
+if (not isinstance(settings, dict) or set(settings) != {"FormatVersion", "HandGI"}
+        or type(settings["FormatVersion"]) is not int
+        or settings["FormatVersion"] != 1 or not isinstance(settings.get("HandGI"), dict)):
+    raise ValueError(f"Invalid release settings in {settings_source}: expected FormatVersion 1 and a HandGI object")
 WORK = Path(os.environ.get("TL_SETUP_WORK", ROOT / ("artifacts/setup-build-qa" if isolated else "artifacts/setup-build")))
 OUT = Path(os.environ.get("TL_SETUP_OUTPUT", ROOT / ("artifacts/verification/setup-package-qa" if isolated else "artifacts/setup")))
 PUB = Path(os.environ.get("TL_PUBLISH_DIR", ROOT / "artifacts/publish"))
@@ -34,7 +40,7 @@ if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
 if not isolated:
     OUT = OUT / VERSION / "windows-x64"
 else:
-    generation = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(SRC.glob("*.cs"))) + Path(__file__).read_bytes()).hexdigest()[:12]
+    generation = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(SRC.glob("*.cs"))) + Path(__file__).read_bytes() + settings_source.read_bytes()).hexdigest()[:12]
     OUT = OUT / generation
 WORK.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -81,8 +87,8 @@ child(pkg,"Property",Id="ARPPRODUCTICON",Value="XT.ico")
 # Windows Installer owns ONE native ARP entry (ProductCode), including size,
 # version and /x removal. Do not create a duplicate handcrafted Uninstall key.
 for key,value in {
-    "ARPHELPLINK":"https://github.com/angelahack1/Tlachihuani#readme",
-    "ARPURLINFOABOUT":"https://github.com/angelahack1/Tlachihuani",
+    "ARPHELPLINK":"https://github.com/XAIHT/Tlachihuani#readme",
+    "ARPURLINFOABOUT":"https://github.com/XAIHT/Tlachihuani",
     "ARPCONTACT":"Angela López Mendoza · XAIHT",
     "ARPCOMMENTS":"Windows services, independent Torrenter and Remote-Controller, and the XT tray companion",
     "ARPNOMODIFY":"1", "ARPNOREPAIR":"1",
@@ -121,6 +127,9 @@ if not isolated:
 guide=WORK/"START-HERE.html"
 guide.write_text((SRC/"START-HERE.html").read_text(encoding="utf-8").replace("{{VERSION}}",VERSION),encoding="utf-8")
 payload=[(p.relative_to(PUB).as_posix(),p) for part in ["Service","Control","Tray","Jobs","RCServer","HandGI"] for p in sorted((PUB/part).rglob("*")) if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc",".pdb")]
+for relative, source in payload:
+    if source.name.casefold() == settings_source.name.casefold():
+        raise RuntimeError(f"Unexpected copy of release settings in {relative}; the MSI packages the versioned config under Setup.")
 if isolated:
     # These services cannot access the production pipe, manifests or downloads.
     # Keep the same directory layout, MSI actions, security and wizard code.
@@ -128,6 +137,7 @@ if isolated:
     payload=[(rel,fixture) for rel,_ in payload if rel in (
         "Service/Tlachihuani.Service.exe","Control/Tlachihuani.Control.exe",
         "Tray/Tlachihuani.Tray.exe","Jobs/Tlachihuani.Jobs.exe","RCServer/Tlachihuani.RC.Server.exe","HandGI/Tlachihuani.HandGI.exe")]
+payload.append(("Setup/" + settings_source.name, settings_source))
 for rel,p in payload+[("Setup/SetupIdentity.exe",guard),("Uninstaller.exe",remove),("Setup/START-HERE.html",guide)]:
     comp=component(directory(rel.rpartition("/")[0]),rel)
     fid=ident("F",rel)

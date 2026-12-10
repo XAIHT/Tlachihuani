@@ -1,3 +1,5 @@
+if (args is ["--release-settings", var defaultsOutput]) return HandGIReleaseDefaultsChecks.Run(defaultsOutput);
+if (args is ["--release-settings-package", var releaseFile, var packageSettingsOutput]) return HandGIReleaseDefaultsChecks.Run(packageSettingsOutput, releaseFile);
 if (args is ["--gesture-optional-hands", var optionalOutput]) return OptionalHandChecks.Run(optionalOutput);
 if (args is ["--gesture-examples", var exampleSource, var exampleOutput]) return GestureExampleChecks.Run(exampleSource, exampleOutput);
 if (args is ["--preview-lifecycle", var packagePreviewOutput, var packageExecutable]) return await PreviewLifecycleChecks.Run(packagePreviewOutput, packageExecutable);

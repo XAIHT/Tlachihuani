@@ -33,18 +33,30 @@ class ReleaseVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=scratch) as directory:
             root = Path(directory)
             (root / "src/Example").mkdir(parents=True)
-            (root / "Directory.Build.props").write_text("<Project><PropertyGroup><Version>0.1.0</Version></PropertyGroup></Project>")
+            props = root / "Directory.Build.props"
+            original_props = "<Project>\r\n<PropertyGroup><Version>1.3.0</Version></PropertyGroup>\r\n</Project>".encode("utf-8-sig")
+            props.write_bytes(original_props)
             lock = root / "src/Example/packages.lock.json"
-            lock.write_text(json.dumps({"dependencies": {"Tlachihuani.Core": "[0.1.0, )", "Microsoft.Extensions.Hosting": "[10.0.12, )", "contentHash": "unchanged"}}))
-            release.stamp(root, "0.2.1")
+            packages = {
+                "tlachihuani.core": {"type": "Project"},
+                "tlachihuani.contracts": {"type": "Project"},
+                "tlachihuani.client": {"type": "Project", "dependencies": {
+                    "Tlachihuani.Core": "[1.3.0-preview.1, )", "Tlachihuani.Contracts": "[1.3.0, )",
+                    "Tlachihuani.External": "[1.3.0-preview.1, )", "Microsoft.Extensions.Hosting": "[10.0.12, )"}},
+                "Tlachihuani.External": {"type": "Transitive", "resolved": "1.3.0-preview.1", "contentHash": "unchanged",
+                                         "dependencies": {"Tlachihuani.Core": "[1.3.0-preview.1, )"}},
+            }
+            document = {"version": 1, "dependencies": {"net10.0-windows7.0": packages, "net10.0-windows7.0/win-x64": {}}}
+            original = json.dumps(document, indent=3).replace("\n", "\r\n").encode("utf-8-sig")
+            lock.write_bytes(original)
+            release.stamp(root, "1.4.0")
             first = lock.read_bytes()
-            release.stamp(root, "0.2.1")
+            release.stamp(root, "1.4.0")
             self.assertEqual(first, lock.read_bytes())
-            deps = json.loads(first)["dependencies"]
-            self.assertEqual(deps["Tlachihuani.Core"], "[0.2.1, )")
-            self.assertEqual(deps["Microsoft.Extensions.Hosting"], "[10.0.12, )")
-            self.assertEqual(deps["contentHash"], "unchanged")
-            self.assertIn("<Version>0.2.1</Version>", (root / "Directory.Build.props").read_text())
+            expected = original.replace(b'"Tlachihuani.Core": "[1.3.0-preview.1, )"', b'"Tlachihuani.Core": "[1.4.0, )"', 1)
+            expected = expected.replace(b'"Tlachihuani.Contracts": "[1.3.0, )"', b'"Tlachihuani.Contracts": "[1.4.0, )"')
+            self.assertEqual(first, expected)
+            self.assertEqual(props.read_bytes(), original_props.replace(b"1.3.0", b"1.4.0"))
 
 
 if __name__ == "__main__":
