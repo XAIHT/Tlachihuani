@@ -1,6 +1,6 @@
 # Tlamatini integration
 
-In Tlachihuani **[1.3.0](releases/v1.3.0.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. XT's **Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
+In Tlachihuani **[1.4.0](releases/v1.4.0.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. XT's **Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
 
 The October design notes below describe a separate, proposed Windows service lifecycle dialog. Its proposed routes, filenames and UI controls are design references. The companion source checkout is `C:\Development\XAIHT\Tlamatini`.
 
@@ -62,7 +62,7 @@ Missing controller/service must not prevent Tlamatini startup or chat. Show **No
 
 Tlachihuani's installer will own a separate machine installation key, proposed `HKLM\Software\XAIHT\Tlachihuani`, with installation ID, binary paths, version and protocol major. Validate against SCM binary registration and administrator-owned files before execution. Read both registry views deliberately where required; no registry writes occur in this design.
 
-In 1.3.0, XT’s **Open in Tlamatini** opens the configured loopback HTTP(S) URL when it exists. Without a valid URL the tray shows **Tlamatini link not configured**. The proposed lifecycle panel would require additional discovery and navigation. [Tray menu](../src/Tlachihuani.Tray/TrayMenu.cs)
+In 1.4.0, XT’s **Open in Tlamatini** opens the configured loopback HTTP(S) URL when it exists. Without a valid URL the tray shows **Tlamatini link not configured**. The proposed lifecycle panel would require additional discovery and navigation. [Tray menu](../src/Tlachihuani.Tray/TrayMenu.cs)
 
 ## Deferred work boundary
 

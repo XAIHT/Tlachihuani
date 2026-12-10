@@ -1,4 +1,11 @@
 <Project>
+  <!-- Service only the .NET runtimes carried by the installer. The Windows SDK
+       projection uses its own version scheme and must keep its targeting pack. -->
+  <ItemGroup Condition="'$(SelfContained)' == 'true'">
+    <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.AspNetCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WindowsForms;Microsoft.WindowsDesktop.App.WPF">
+      <LatestRuntimeFrameworkVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == 'net10.0'">$(TlachihuaniRuntimeVersion)</LatestRuntimeFrameworkVersion>
+    </KnownFrameworkReference>
+  </ItemGroup>
   <!--
     Tlachihuani verbose tracing (Angela, 20 November 2026).
     Every product project under src\ is compiled from traced copies of its sources:

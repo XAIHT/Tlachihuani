@@ -1,6 +1,6 @@
 # Tlachihuani panel and tray experience
 
-In [Tlachihuani 1.3.0](releases/v1.3.0.md), open the Windows **XT** tray icon to start and stop services, open HandGI, or manage access. See [Tray](#tray) for the installed controls. Tlamatini also exposes **Panels → Tlachihuani · Remote-Controller**, **Torrenter Workspace** and **Torrenter Sources**. The proposed general-purpose browser lifecycle dialog has a [static concept](design/panel-concept.html) and a separate [integration design](tlamatini-integration.md).
+In [Tlachihuani 1.4.0](releases/v1.4.0.md), open the Windows **XT** tray icon to start and stop services, open HandGI, or manage access. See [Tray](#tray) for the installed controls. Tlamatini also exposes **Panels → Tlachihuani · Remote-Controller**, **Torrenter Workspace** and **Torrenter Sources**. The proposed general-purpose browser lifecycle dialog has a [static concept](design/panel-concept.html) and a separate [integration design](tlamatini-integration.md).
 
 ## Hosted prompt integration · 23 November review
 

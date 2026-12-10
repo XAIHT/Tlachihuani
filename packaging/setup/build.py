@@ -34,7 +34,9 @@ NAME = "Tlachihuani.SetupAcceptance" if isolated else "Tlachihuani"
 FAMILY = uuid.UUID("1b626a92-29ac-4c9b-bdad-a82914f47e04")
 if isolated:
     FAMILY = uuid.uuid5(FAMILY, "isolated-test-only")
-VERSION = ET.parse(ROOT / "Directory.Build.props").findtext(".//Version")
+props = ET.parse(ROOT / "Directory.Build.props")
+VERSION = props.findtext(".//Version")
+runtime_version = props.findtext(".//TlachihuaniRuntimeVersion")
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
     raise ValueError("Setup requires a three-part numeric product version")
 if not isolated:
@@ -122,6 +124,9 @@ if not isolated:
         rc=json.loads((PUB/part/("Tlachihuani."+executable+".runtimeconfig.json")).read_text())["runtimeOptions"]
         if "framework" in rc or "frameworks" in rc or not rc.get("includedFrameworks"):
             raise RuntimeError("Publish self-contained win-x64 before packaging: "+part)
+        for framework in rc["includedFrameworks"]:
+            if framework["version"] != runtime_version:
+                raise RuntimeError(f"{part} includes {framework['name']} {framework['version']}; expected {runtime_version}")
         for name in ("coreclr.dll","hostfxr.dll","hostpolicy.dll"):
             if not (PUB/part/name).is_file(): raise RuntimeError("Missing private runtime: "+part+"/"+name)
 guide=WORK/"START-HERE.html"

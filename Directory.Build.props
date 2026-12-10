@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest</AnalysisLevel>
     <Version>1.4.0</Version>
-    <RuntimeFrameworkVersion Condition="'$(SelfContained)' == 'true' and '$(RuntimeIdentifier)' != ''">10.0.16</RuntimeFrameworkVersion>
+    <TlachihuaniRuntimeVersion>10.0.16</TlachihuaniRuntimeVersion>
     <Authors>Angela López Mendoza; XAIHT</Authors>
     <Company>XAIHT</Company>
     <Copyright>Copyright © XAIHT</Copyright>

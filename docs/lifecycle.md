@@ -1,6 +1,6 @@
 # Service lifecycle
 
-In [Tlachihuani 1.3.0](releases/v1.3.0.md), XT controls three manually started Windows services and two signed-in-user applications. The fixed-service JSON controller supports status, events, start, stop and restart. XT also implements aggregate **Stop Services** and **End everything and exit**, described under [Tray lifecycle](#tray-lifecycle). The Service Control Manager (SCM) reports process state separately from worker health.
+In [Tlachihuani 1.4.0](releases/v1.4.0.md), XT controls three manually started Windows services and two signed-in-user applications. The fixed-service JSON controller supports status, events, start, stop and restart. XT also implements aggregate **Stop Services** and **End everything and exit**, described under [Tray lifecycle](#tray-lifecycle). The Service Control Manager (SCM) reports process state separately from worker health.
 
 ## Hosted prompt integration · 23 November review
 

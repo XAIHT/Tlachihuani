@@ -19,7 +19,7 @@ fixture credentials.
 No request URL, credential, ticket or content is routine telemetry.
 
 This is a runnable development foundation, not production Internet acceptance.
-Public deployment, independently trusted client distribution and the reviewed ML-KEM-1024 / ML-DSA-87 transport remain future gates for this cloud host. The installed [1.3.0 website link](../../docs/xaiht-link.md) uses XT’s separate outgoing HTTPS connection. OIDC code
+Public deployment, independently trusted client distribution and the reviewed ML-KEM-1024 / ML-DSA-87 transport remain future gates for this cloud host. The installed [1.4.0 website link](../../docs/xaiht-link.md) uses XT’s separate outgoing HTTPS connection. OIDC code
 flow and durable local link-denial records are implemented for the isolated lab. The host reports post_quantum:false and public_remote_enabled:false.
 Fixture-mode credentials are explicit test data, never copied Tlamatini
 passwords. OIDC users map by exact issuer and immutable subject. Sessions/routes

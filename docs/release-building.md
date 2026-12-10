@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.3.0](releases/v1.3.0.md)**, released 8 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.4.0](releases/v1.4.0.md)**, released 10 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -10,14 +10,46 @@ Build-Release.cmd
 
 Keep the console visible and in front until it reports **READY**. From PowerShell use
 `.\Build-Release.cmd`, or `& 'C:\Development\XAIHT\repo\Tlachihuani\Build-Release.cmd'`
-from any folder. Administrator permission is not needed to build. Do not double-click
-the file: its window closes as soon as it ends, taking the result with it.
+from any folder. Administrator permission is not needed to build. Use an existing
+console for `Build-Release.cmd` so its output stays visible.
 
 The builder checks that its own window is in front at several points (when it starts,
 before the checks, before publishing, before the Jobs runtime and before setup). If
 another window is in front it prints **Waiting for this PowerShell window to be in
 front. Click inside it to continue (up to 90 seconds)** and stops if nobody clicks
 inside it in time. A run takes about four minutes once its packages are cached.
+
+## Compilar con la configuración instalada de HandGI
+
+Abre `Build-Release-With-Installed-HandGI.cmd` con doble clic en el Explorador, o
+ejecuta este comando desde una consola de PowerShell visible en la raíz del repositorio.
+
+```powershell
+.\Build-Release-With-Installed-HandGI.cmd
+```
+
+Este acceso ejecuta `Build-Release.cmd -CaptureInstalledHandGI`. Al elegirlo,
+autorizas que la configuración efectiva de HandGI de tu instalación, incluidos
+sus perfiles y gestos, actualice [el archivo maestro](../config/HandGI.ReleaseSettings.json)
+antes de empaquetar. Para compilar con el maestro que ya está en el proyecto,
+ejecuta `.\Build-Release.cmd`.
+
+La etiqueta estable local de mayor versión numérica determina el número de la
+distribución. Se compila el árbol de trabajo actual, incluidos sus cambios locales.
+La etapa `restore` recupera las dependencias. Al iniciar, la consola enumera las
+nueve etapas. Marca cada una como **EN CURSO**, muestra el tiempo transcurrido
+cada 20 segundos y registra **TERMINADA** o **FALLIDA**. El registro queda en
+`artifacts\release-builds\<ejecución>\build.log`.
+
+Antes de entregar el ZIP, el compilador extrae del MSI el archivo de HandGI,
+comprueba su SHA-256 contra la captura inicial y compara cómo leen tus datos el
+HandGI instalado y el empaquetado. Si guardas parámetros distintos durante la
+compilación, la comparación indica el campo que cambió y conserva el ZIP anterior.
+
+Cuando veas **READY**, tendrás `dist\Tlachihuani-<versión>-windows-x64.zip` y
+su archivo `.zip.sha256`. Si abriste el lanzador con doble clic, pulsa una tecla
+después de leer el resultado. Desde PowerShell o CI, el lanzador devuelve el
+código de salida de la compilación, disponible en PowerShell como `$LASTEXITCODE`.
 
 ## Hosted prompt integration · 23 November review
 
@@ -84,10 +116,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.3.0**. The existing builder selects the
-`v1.3.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.4.0**. The existing builder selects the
+`v1.4.0` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.3.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.4.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -97,13 +129,27 @@ its commit must be an ancestor of HEAD, and its version must fit MSI's
 does not fetch, create or move them.
 
 The current working tree supplies the code, including local edits. The builder
-updates `Directory.Build.props` and **numeric** internal project dependency ranges
-in lockfiles to that version. Its stamping expression does not match prerelease
-ranges such as `[1.3.0-preview.1, )`. The 7 December documentation audit found
-56 such internal entries across 12 lockfiles, including six in
-[the tray lock file](../src/Tlachihuani.Tray/packages.lock.json). Resolve the
-prerelease ranges and verify the locked restore before relying on a fresh 1.3.0 build. External package pins and hashes stay unchanged.
+stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
+in lockfiles to the selected stable version, including internal ranges previously
+pinned to a prerelease. On 7 December the documentation audit found 56 internal
+preview entries across 12 lockfiles. The 1.4.0 stamp also covers those ranges.
+External package versions and hashes retain their locked values.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present.
+
+## HandGI release settings
+
+The release builder takes HandGI's initial configuration from [config/HandGI.ReleaseSettings.json](../config/HandGI.ReleaseSettings.json). The version 1 document contains the effective HandGI settings, named profiles, gesture definitions with their enabled states, and any captured copies of the three supported product models. `LastProfile` stores a filename so that HandGI can resolve the profile on another PC.
+
+When Ángela explicitly requests a new capture, run the first command from the repository root in a visible PowerShell window. It replaces the master using the installed HandGI reader and a private copy of the signed-in operator's data. The second command compares the current installation with the master, reports differing JSON paths and leaves the master intact.
+
+```powershell
+.\scripts\Capture-HandGIReleaseSettings.ps1
+.\scripts\Capture-HandGIReleaseSettings.ps1 -VerifyOnly
+```
+
+To check whether another build interprets the same settings, profiles and gestures identically, add `-CompareDirectory` to `-VerifyOnly` and supply the directory containing that build's `Tlachihuani.HandGI.dll` and `Tlachihuani.HandGI.Core.dll`.
+
+Ordinary builds read the versioned file directly. The MSI installs exactly one copy under `Setup/HandGI.ReleaseSettings.json`. Before copying the ZIP to `dist`, the builder verifies the installed path and cabinet bytes against the master, then tests first-run behavior with the HandGI binaries extracted from that MSI and the camera off. See [how HandGI handles existing profiles and gestures](handgi.md#gestures-on-first-use).
 
 ## What the command does
 

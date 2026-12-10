@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.3.0](releases/v1.3.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.4.0](releases/v1.4.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -49,9 +49,23 @@ On a fresh installed start, **Start Services** or HandGI’s **Start** opens the
 once, together with every other service. **Exit Tray… → Hide XT and keep running** preserves
 HandGI; **End everything and exit** ends it and its resident threads.
 
+## Gestures on first use
+
+Tlachihuani 1.4.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 10 December 2026 enables the following three gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+
+| Gesture in Dynamics | Hand | Sequence after Present |
+|---|---|---|
+| **Close** | Right | Open hand → Closed fist |
+| **Maximize-Window** | Right | Closed fist → Open hand |
+| **Open Start** | Left | Closed fist → Open hand |
+
+These three gestures use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+
+On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
+
 ## Set up a Close gesture
 
-From XT, open **Show panel → Services… → Runtime → HandGI → Signs…**. In **Gestures → Dynamics**, choose **⋯ → Add preset · Close with right hand**. The new preset starts Off. Select it and choose **Practice** to test it. Show your open right hand, then make a fist. You can hold the
+From XT, open **Show panel → Services… → Runtime → HandGI → Signs…**. In **Gestures → Dynamics**, select **Close** if it is already listed and choose **Practice**. To try the separate **Close with right hand** preset, choose **⋯ → Add preset · Close with right hand**. The new preset starts Off. Select it and choose **Practice** to test it. Show your open right hand, then make a fist. You can hold the
 open palm as long as you like while you get ready: a confirmed sign stays parked and
 the timer waits until you move to the next sign. The preset gives you 1.5 seconds on the
 timer for that move. Each sign must stay steady for the 150 ms lock time plus its 200 ms
@@ -63,7 +77,7 @@ together, in which case HandGI reports an ambiguous gesture and leaves the windo
 The [recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 lists the five measured performances, the frame-rate tests and the real Explorer checks.
 
-To use the preset on a real window, close Practice with **Done**, switch the preset **On**, turn on hand control and focus the window. Watch the small display at the bottom-left of the active screen. If the opening stage never locks, check the right-hand sign and confidence there. If the fist times out, check the expected sign, hold and remaining time in Practice. If the display reports that Alt+F4 was sent, check the application for a save or confirmation prompt.
+To use the preset on a real window, close Practice with **Done**, switch the preset **On**, turn on hand control and focus the window. If the gesture/FPS banner is enabled, watch the small display at the bottom-left of the active screen. If the opening stage never locks, check the right-hand sign and confidence there. If the fist times out, check the expected sign, hold and remaining time in Practice. If the display reports that Alt+F4 was sent, check the application for a save or confirmation prompt.
 
 ## Create and edit gestures
 
@@ -319,7 +333,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The installed 1.3.0 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.4.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

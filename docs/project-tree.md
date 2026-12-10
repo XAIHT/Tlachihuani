@@ -1,11 +1,13 @@
-# Project files · 1.3.0
+# Project files · 1.4.0
 
-[**Tlachihuani 1.3.0**](releases/v1.3.0.md) was released on 8 December 2026. This inventory covers the source checkout on 8 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.4.0**](releases/v1.4.0.md) was released on 10 December 2026. This inventory covers the source checkout on 10 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
+.gitattributes
 .gitignore
 AGENTS.md
+Build-Release-With-Installed-HandGI.cmd
 Build-Release.cmd
 CLAUDE.md
 Directory.Build.props
@@ -30,6 +32,7 @@ assets/handgi/README.md
 assets/handgi/models/gesture_recognizer.task
 assets/handgi/models/handpose_estimation_mediapipe_2023feb.onnx
 assets/handgi/models/palm_detection_mediapipe_2023feb.onnx
+config/HandGI.ReleaseSettings.json
 config/README.md
 docs/architecture.md
 docs/control-protocol.md
@@ -64,6 +67,7 @@ docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
 docs/releases/v1.3.0.md
+docs/releases/v1.4.0.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -106,6 +110,7 @@ docs/verification/2026-12-06-installer-folder-release.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
+output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf
 packaging/handgi-preview/Apache-2.0.txt
 packaging/handgi-preview/MODELS-NOTICE.txt
 packaging/handgi-preview/README.txt
@@ -143,6 +148,7 @@ scripts/Build-MainRcValidation.py
 scripts/Build-Release.ps1
 scripts/Build-Setup.ps1
 scripts/Build.ps1
+scripts/Capture-HandGIReleaseSettings.ps1
 scripts/Install-MainRcValidation.py
 scripts/Open-LogViewer.ps1
 scripts/Prepare-JobsRuntime.ps1
@@ -154,6 +160,7 @@ scripts/Test-LogViewer.ps1
 scripts/Test-ServiceReadiness.ps1
 scripts/Test-Setup.ps1
 scripts/Trace-Script.ps1
+scripts/capture_handgi_settings.py
 scripts/release_version.py
 scripts/script_trace.py
 src/README.md
@@ -260,13 +267,16 @@ src/Tlachihuani.HandGI/GesturePracticeForm.cs
 src/Tlachihuani.HandGI/GestureRuntime.cs
 src/Tlachihuani.HandGI/GestureStateMachine.cs
 src/Tlachihuani.HandGI/GlobalUsings.cs
+src/Tlachihuani.HandGI/HandGIReleaseDefaults.cs
 src/Tlachihuani.HandGI/HandGIService.cs
 src/Tlachihuani.HandGI/HotkeyWindow.cs
+src/Tlachihuani.HandGI/InitialDataFiles.cs
 src/Tlachihuani.HandGI/LegacyImport.cs
 src/Tlachihuani.HandGI/LogBridge.cs
 src/Tlachihuani.HandGI/MoveWindowForm.cs
 src/Tlachihuani.HandGI/Program.cs
 src/Tlachihuani.HandGI/README.md
+src/Tlachihuani.HandGI/ReleaseSettings.cs
 src/Tlachihuani.HandGI/SettingsForm.cs
 src/Tlachihuani.HandGI/SignLearning.cs
 src/Tlachihuani.HandGI/TeachForm.cs
@@ -449,6 +459,7 @@ tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoCadenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoReplayChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
+tests/Tlachihuani.HandGI.Checks/HandGIReleaseDefaultsChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
 tests/Tlachihuani.HandGI.Checks/OpenPalmEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/OptionalHandChecks.cs
@@ -530,6 +541,8 @@ tests/integration/rc_server.mjs
 tests/integration/rc_shoter_photo.py
 tests/integration/rc_source_checks.py
 tests/integration/test_delivery.py
+tests/integration/test_handgi_release_build.py
+tests/integration/test_handgi_settings_capture.py
 tests/integration/test_magnet_queue.py
 tests/integration/test_rc_contract_docs.py
 tests/integration/test_release_version.py
@@ -545,6 +558,9 @@ tests/tutorial/verify_video_player.mjs
 tests/tutorial/video_certificate.py
 tests/unit/README.md
 tests/unit/workspace_table.test.cjs
+tools/ReleaseSettingsReader/Program.cs
+tools/ReleaseSettingsReader/ReleaseSettingsReader.csproj
+tools/ReleaseSettingsReader/packages.lock.json
 tools/Tlachihuani.TraceWeaver/Program.cs
 tools/Tlachihuani.TraceWeaver/Tlachihuani.TraceWeaver.csproj
 tools/Tlachihuani.TraceWeaver/packages.lock.json

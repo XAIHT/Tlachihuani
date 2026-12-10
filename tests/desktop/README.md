@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.3.0](../../docs/releases/v1.3.0.md)** workspace, use
+For the **[1.4.0](../../docs/releases/v1.4.0.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
