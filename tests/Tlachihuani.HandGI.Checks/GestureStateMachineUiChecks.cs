@@ -53,7 +53,7 @@ internal static class GestureStateMachineUiChecks
                         Require(!Button(form, "Accept").Enabled, "Empty diagram cannot be accepted");
                         foreach (var field in new[] { "New stage left hand sign", "New stage right hand sign", "Left hand sign", "Right hand sign" })
                             Require(Choice(form, field).Items.Cast<string>().SequenceEqual(GestureStateMachine.HandConditions),
-                                field + " offers five signs plus Present, Not present and Indifferent");
+                                field + " offers seven signs plus Present, Not present and Indifferent");
                         Require(All(form).OfType<Label>().Any(label => label.Text.Equals("Left hand", StringComparison.OrdinalIgnoreCase)) &&
                             All(form).OfType<Label>().Any(label => label.Text.Equals("Right hand", StringComparison.OrdinalIgnoreCase)), "Both hand columns are labeled");
                         Capture(form, "blank-editor.png");
@@ -368,6 +368,123 @@ internal static class GestureStateMachineUiChecks
         }
         finally { app.Shutdown(); }
     }
+    /// <summary>
+    /// A visible look at the claw signs in the real editor: a Move window gesture
+    /// Indifferent / Claw open → Indifferent / Claw closed, Lock ticked on the right hand's finish sign,
+    /// and the right hand's sign list open on its pictures. It stays on screen until "close-preview"
+    /// appears in the output folder, or for two minutes.
+    /// </summary>
+    internal static int RunClawPreview(string destination)
+    {
+        output = Path.GetFullPath(destination);
+        string profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        if (output.Equals(profile, StringComparison.OrdinalIgnoreCase) || output.StartsWith(profile + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Keep verification evidence outside Windows user profiles.");
+        Directory.CreateDirectory(output);
+        foreach (var name in new[] { "ready.txt", "close-preview", "render-result.txt", "ui-checks.txt" })
+            File.Delete(Path.Combine(output, name));
+        Environment.SetEnvironmentVariable("TLACHIHUANI_USER_DIR", Path.Combine(output, "user-data"));
+        Exception? failure = null;
+        var thread = new Thread(() => { try { ClawPreview(); } catch (Exception error) { failure = error; } });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        if (failure is not null) { Console.Error.WriteLine(failure); return 1; }
+        string resultPath = Path.Combine(output, "render-result.txt");
+        string result = File.Exists(resultPath) ? File.ReadAllText(resultPath) : "FAIL: the editor preview wrote no result.";
+        Console.WriteLine(result);
+        return result.StartsWith("PASS:", StringComparison.Ordinal) ? 0 : 1;
+    }
+
+    private static void ClawPreview()
+    {
+        checks = 0;
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        LogPaths.UseUserLog("handgi-claw-editor-preview");
+        var app = new AppController(new HandGiLog(null));
+        try
+        {
+            using var window = new SettingsForm(new CameraOffHost(app));
+            using var begin = new System.Windows.Forms.Timer { Interval = 700 };
+            begin.Tick += (_, _) =>
+            {
+                begin.Stop();
+                MoveWindowForm? editor = null;
+                Exception? problem = null;
+                using var find = new System.Windows.Forms.Timer { Interval = 350 };
+                find.Tick += (_, _) =>
+                {
+                    editor = Application.OpenForms.OfType<MoveWindowForm>().SingleOrDefault();
+                    if (editor is null) return;
+                    find.Stop();
+                    try { ShowClawGesture(editor); }
+                    catch (Exception error) { problem = error; editor.Close(); }
+                };
+                find.Start();
+                try
+                {
+                    Button(window, "New gesture").PerformClick();
+                    find.Stop();
+                    if (problem is not null) throw problem;
+                    Require(editor is not null, "New gesture opens the editor");
+                }
+                catch (Exception error) { File.WriteAllText(Path.Combine(output, "render-result.txt"), "FAIL: " + error); }
+                window.Close();
+            };
+            window.Shown += (_, _) => begin.Start();
+            Application.Run(window);
+        }
+        finally { app.Shutdown(); }
+    }
+
+    private static void ShowClawGesture(MoveWindowForm form)
+    {
+        All(form).OfType<TextBox>().Single(box => box.AccessibleName == "Gesture name").Text = "Move with the claw";
+        Choice(form, "Gesture action").SelectedIndex = (int)GestureDesktopAction.MoveWindow;
+        foreach (var field in new[] { "New stage left hand sign", "New stage right hand sign", "Left hand sign", "Right hand sign" })
+        {
+            var choice = Choice(form, field);
+            Require(choice.Items.Contains(GestureHandCondition.ClawOpen) && choice.Items.Contains(GestureHandCondition.ClawClosed),
+                field + " offers Claw open and Claw closed");
+            Require(choice.DrawMode == DrawMode.OwnerDrawVariable, field + " draws a picture beside every sign");
+        }
+        AddPair(form, "Indifferent", GestureHandCondition.ClawOpen);
+        AddPair(form, "Indifferent", GestureHandCondition.ClawClosed);
+        var leftLock = All(form).OfType<CheckBox>().Single(box => box.AccessibleName == "Lock the left hand sign");
+        var rightLock = All(form).OfType<CheckBox>().Single(box => box.AccessibleName == "Lock the right hand sign");
+        form.Canvas.SelectState(form.Document.States[0].Id);
+        Application.DoEvents();
+        Require(!leftLock.Enabled && !rightLock.Enabled, "Lock is offered only in a finish stage");
+        form.Canvas.SelectState(form.Document.States[1].Id);
+        Application.DoEvents();
+        Require(rightLock.Enabled && !leftLock.Enabled, "The finish stage offers Lock for its sign, never for an Indifferent hand");
+        rightLock.Checked = true;
+        Application.DoEvents();
+        Require(form.Document.States[1].RightLock && !form.Document.States[1].LeftLock, "Ticking Lock locks the right hand's Claw closed");
+        Require(form.Document.Validate() is null && Button(form, "Accept").Enabled,
+            "A Claw open → Claw closed Move window gesture with Lock can be accepted");
+        SystemCommand(form, 0xF030);
+        form.Canvas.Fit();
+        Capture(form, "claw-editor.png");
+        var right = Choice(form, "Right hand sign");
+        right.Focus();
+        right.DroppedDown = true;
+        Pump(400);
+        File.WriteAllText(Path.Combine(output, "ready.txt"), "The editor shows the Claw gesture with Lock ticked and the right hand's sign list open.");
+        File.WriteAllText(Path.Combine(output, "render-result.txt"),
+            $"PASS: {checks} claw editor checks. Lock ticked on the right hand's Claw closed; {form.DeviceDpi} DPI; camera engine absent.");
+        var close = new System.Windows.Forms.Timer { Interval = 300 };
+        long started = Environment.TickCount64;
+        close.Tick += (_, _) =>
+        {
+            if (!File.Exists(Path.Combine(output, "close-preview")) && Environment.TickCount64 - started < 120_000) return;
+            close.Stop(); close.Dispose();
+            right.DroppedDown = false;
+            Button(form, "Cancel").PerformClick();
+        };
+        close.Start();
+    }
+
     private static void CheckWindowCommands(MoveWindowForm form)
     {
         var normalBounds = form.Bounds;

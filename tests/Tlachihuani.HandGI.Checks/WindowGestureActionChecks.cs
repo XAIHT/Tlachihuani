@@ -112,6 +112,10 @@ internal static class WindowGestureActionChecks
                     Require(!actions.IsMoving, "Changing the final pose did not release the window.");
                     Console.WriteLine("PASS native movement follows both-hand center and releases with pose");
 
+                    await VerifyGrab(actions, window);
+                    await VerifyCameraGrab(actions, window);
+                    DesktopChecks.TakeForeground(window);
+
                     Execute(actions, Completion(GestureDesktopAction.MoveWindow), frame);
                     var beforeFocusChange = window.Bounds;
                     var otherBeforeFocusChange = other.Bounds;
@@ -257,6 +261,245 @@ internal static class WindowGestureActionChecks
 
     private static GestureCompletion Completion(GestureDesktopAction action)
         => new(Guid.NewGuid(), Guid.NewGuid(), "Owned verification gesture", action, Guid.NewGuid(), "Open hand", "Closed fist", 1, 2);
+
+    internal static GestureCompletion GrabCompletion() => new(Guid.NewGuid(), Guid.NewGuid(), "Owned grab", GestureDesktopAction.MoveWindow,
+        Guid.NewGuid(), GestureHandCondition.Indifferent, GestureHandCondition.ClawClosed, 0, 2, RightLock: true);
+
+    // The right hand holding (or opening) the claw at a camera position; the left hand is out of view.
+    internal static GestureFrame ClawFrame(long sequence, long milliseconds, float x, float y, bool closed = true) =>
+        new(sequence, milliseconds, new GestureHandSample(false, 0, null, 0, 0, 0),
+            new GestureHandSample(true, 2, null, 0, x, y)
+            {
+                ClawClosed = closed, ClawClosedHeld = closed, ClawOpen = !closed, ClawOpenHeld = !closed, PinchRatio = closed ? .1f : .6f
+            });
+
+    // Move window with a locked Claw closed: the window is held at its visible top-left corner, follows
+    // the hand, freezes the moment the claw starts opening, and stays where it was last held.
+    private static async Task VerifyGrab(WindowGestureActions actions, Form window)
+    {
+        window.WindowState = FormWindowState.Normal;
+        DesktopChecks.TakeForeground(window);
+        await Task.Delay(120);
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var before, out int frameLeft, out _), "The window's visible frame could not be read.");
+        // Physical pixels, like the visible frame: this check process is not DPI aware, HandGI is.
+        var work = WindowGestureActions.PhysicalWorkingArea(window.Handle);
+        long time = 40_000, sequence = 500;
+        Execute(actions, GrabCompletion(), ClawFrame(sequence, time, .5f, .5f));
+        Require(actions.IsGrabbing && actions.IsMoving && actions.LastResult.Message.Contains("open the claw", StringComparison.Ordinal),
+            $"The locked Move window did not hold the window: {actions.LastResult.Message}");
+        var indicator = actions.Indicator ?? throw new InvalidOperationException("The lock shape was not shown.");
+        Require(indicator.Visible && indicator.Corner == before.Location,
+            $"The lock shape is not on the window's visible top-left corner: {indicator.Corner} vs {before.Location}.");
+
+        // The hand moves left in camera pixels (to the user's right in the mirrored view) and down.
+        for (int i = 1; i <= 10; i++)
+        {
+            actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f - i * .01f, .5f + i * .005f), true);
+            await Task.Delay(33);
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            actions.UpdateMove(ClawFrame(++sequence, time += 33, .4f, .55f), true);
+            await Task.Delay(33);
+        }
+        Require(actions.IsGrabbing, $"The grab ended while the claw was held: {actions.LastResult.Message}");
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var moved, out _, out _), "The moved window's frame could not be read.");
+        double right = (moved.Left - before.Left) / (double)work.Width, down = (moved.Top - before.Top) / (double)work.Height;
+        Require(Math.Abs(right - .10) < .02 && Math.Abs(down - .05) < .02,
+            $"The window did not follow the hand at the same speed and direction: {right:0.000} right, {down:0.000} down of the working area.");
+        Require(indicator.Corner == moved.Location && actions.GrabCorner == moved.Location,
+            $"The lock shape did not stay on the moved corner: {indicator.Corner} vs {moved.Location}.");
+        Require(frameLeft >= 0 && moved.Size == before.Size, "Holding changed the window's size.");
+
+        // Letting go: the first opening frame freezes the window; the opening fingers cannot drag it.
+        actions.UpdateMove(ClawFrame(++sequence, time += 33, .33f, .60f, closed: false), true);
+        await Task.Delay(60);
+        Require(actions.IsGrabbing && indicator.CurrentLook == GrabIndicator.Look.Slipping, "Opening the claw did not freeze the grab.");
+        actions.UpdateMove(ClawFrame(++sequence, time += 33, .30f, .62f, closed: false), true);
+        actions.UpdateMove(ClawFrame(++sequence, time += 33, .28f, .64f, closed: false), true);
+        await Task.Delay(80);
+        Require(!actions.IsGrabbing && !actions.IsMoving && actions.LastResult.Message.Contains("the claw opened", StringComparison.Ordinal),
+            $"Opening the claw did not release the window: {actions.LastResult.Message}");
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var placed, out _, out _) && placed.Location == moved.Location,
+            $"The window drifted while the claw opened: {placed.Location} vs {moved.Location}.");
+        Require(indicator.CurrentLook == GrabIndicator.Look.Releasing, "The lock shape did not show the release.");
+        await Task.Delay((int)GrabIndicator.ReleaseMilliseconds + 250);
+        Require(indicator.CurrentLook == GrabIndicator.Look.Hidden && !indicator.Visible, "The lock shape stayed on screen after the release.");
+        Console.WriteLine("PASS native grab: held at the visible top-left corner, followed the hand (no joint room measured: the plain gain 1), froze while letting go, placed where last held");
+
+        // Other gestures and failed attempts cannot drop a held window; a focus change still does.
+        Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, .5f, .5f));
+        Require(actions.IsGrabbing, "A second grab did not start.");
+        var other = new Form { Text = "HandGI grab check — focus thief", StartPosition = FormStartPosition.Manual, Location = new Point(work.Left + 20, work.Top + 20), Size = new Size(320, 200) };
+        other.Show();
+        DesktopChecks.TakeForeground(other);
+        actions.UpdateMove(ClawFrame(++sequence, time += 33, .45f, .5f), true);
+        Require(!actions.IsGrabbing && actions.LastResult.Message.Contains("active app changed", StringComparison.Ordinal),
+            $"A focus change did not end the grab: {actions.LastResult.Message}");
+        other.Close();
+        other.Dispose();
+        DesktopChecks.TakeForeground(window);
+        await Task.Delay(120);
+
+        // A maximized window is restored and peeled off where its corner was, then follows the hand.
+        string Where() => WindowGestureActions.TryVisibleFrame(window.Handle, out var frame, out _, out _)
+            ? $"{window.WindowState} visible {frame} (logical {window.Bounds})" : "unreadable";
+        Console.WriteLine($"INFO before maximize: {Where()}; physical work {work}");
+        window.WindowState = FormWindowState.Maximized;
+        await Task.Delay(250);
+        DesktopChecks.TakeForeground(window);
+        Console.WriteLine($"INFO maximized: {Where()}");
+        Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, .5f, .5f));
+        Require(actions.IsGrabbing, $"A maximized window was not grabbed: {actions.LastResult.Message}");
+        Console.WriteLine($"INFO grab of the maximized window: {actions.LastResult.Message} lock shape {actions.Indicator?.Corner}");
+        // Restoring is asynchronous: feed camera frames until the restored window has been peeled off.
+        for (int i = 0; i < 30 && actions.IsGrabbing && actions.GrabCorner is null; i++)
+        {
+            await Task.Delay(33);
+            actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f, .5f), true);
+        }
+        Console.WriteLine($"INFO restored: {Where()} grabbing {actions.IsGrabbing} corner {actions.GrabCorner} ({actions.LastResult.Message})");
+        Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The maximized window was not peeled off: {actions.LastResult.Message}");
+        // The peel-off itself is an asynchronous move: give Windows a moment to apply it.
+        System.Drawing.Rectangle peeled = default;
+        bool readPeeled = false;
+        for (int i = 0; i < 20; i++)
+        {
+            readPeeled = WindowGestureActions.TryVisibleFrame(window.Handle, out peeled, out _, out _);
+            if (readPeeled && Math.Abs(peeled.Left - work.Left) <= 2 && Math.Abs(peeled.Top - work.Top) <= 2) break;
+            await Task.Delay(25);
+        }
+        Console.WriteLine($"INFO peeled: {Where()}");
+        Require(window.WindowState == FormWindowState.Normal && readPeeled &&
+            Math.Abs(peeled.Left - work.Left) <= 2 && Math.Abs(peeled.Top - work.Top) <= 2,
+            $"The maximized window was not peeled off at the working area's corner: {window.WindowState} {peeled}.");
+        Require(actions.GrabCorner == peeled.Location,
+            $"The lock shape is not on the peeled-off window's corner: {actions.GrabCorner} against {peeled.Location}.");
+        for (int i = 1; i <= 6; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f - i * .01f, .5f), true); await Task.Delay(33); }
+        for (int i = 0; i < 10; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .44f, .5f), true); await Task.Delay(33); }
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var after, out _, out _) && after.Left > peeled.Left + work.Width / 50,
+            "The peeled-off window did not follow the hand.");
+        actions.Cancel("Grab check finished.");
+        Require(!actions.IsGrabbing, "Cancel did not end the grab.");
+        actions.CloseIndicator();
+        Console.WriteLine("PASS native grab of a maximized window: restored, peeled off at its corner and moved; a focus change ends a grab");
+    }
+
+    // The hand's joints reach this far from the palm centre (camera widths and heights): the claw stays
+    // measurable while the palm centre is at least this far inside the picture.
+    private const float ReachSide = .06f, ReachUp = .20f, ReachDown = .05f;
+
+    // A claw frame whose hand carries the room its joints leave. x and y are where the user sees the palm in
+    // the mirrored preview (camera x is 1 - x). The camera stops seeing the grip at x .06 and .94, y .20 and .95.
+    internal static GestureFrame RoomFrame(long sequence, long milliseconds, float x, float y, bool closed = true)
+    {
+        float camera = 1 - x;
+        var frame = ClawFrame(sequence, milliseconds, camera, y, closed);
+        var room = new HandGI.Core.Vision.FrameRoom(MathF.Max(0, camera - ReachSide), MathF.Max(0, y - ReachUp),
+            MathF.Max(0, 1 - camera - ReachSide), MathF.Max(0, 1 - y - ReachDown));
+        return frame with { Right = frame.Right with { ClawRoom = room } };
+    }
+
+    private static int Gap(Point a, Point b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+    // Angela's case on a real window: the claw closes near the camera's top-left while the window sits low on the
+    // right. The window must not jump; the hand at the camera's edge must keep the window gliding until it is
+    // flush with the screen's top-left; the camera's usable bottom-right must reach the screen's bottom-right; a
+    // hand that leaves through an edge is named and waited for, and comes back without a jump.
+    private static async Task VerifyCameraGrab(WindowGestureActions actions, Form window)
+    {
+        var home = window.Location;
+        window.WindowState = FormWindowState.Normal;
+        var logical = Screen.FromHandle(window.Handle).WorkingArea;
+        window.Location = new Point(logical.Right - window.Width - logical.Width / 12, logical.Bottom - window.Height - logical.Height / 12);
+        DesktopChecks.TakeForeground(window);
+        await Task.Delay(150);
+        var work = WindowGestureActions.PhysicalWorkingArea(window.Handle);
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var start, out _, out _), "The window's visible frame could not be read.");
+        long time = 70_000, sequence = 7_000;
+        Execute(actions, GrabCompletion(), RoomFrame(sequence, time, .20f, .36f));
+        Require(actions.IsGrabbing, $"The window low on the right was not held: {actions.LastResult.Message}");
+        for (int i = 0; i < 8; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .20f, .36f), true); await Task.Delay(33); }
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var held, out _, out _) && Gap(held.Location, start.Location) <= 1,
+            $"The window jumped when the claw closed: {held.Location} against {start.Location}.");
+        var indicator = actions.Indicator ?? throw new InvalidOperationException("The lock shape was not shown.");
+        Require(indicator.Camera is { Pushing: CameraEdge.None, Exited: CameraEdge.None } map &&
+            Math.Abs(map.X - (.20 - .08) / .84) < .02 && Math.Abs(map.Y - (.36 - .22) / .71) < .02,
+            $"The camera map does not show the hand near the camera's top-left: {indicator.Camera}.");
+
+        // Into the top-left band and held there: the window keeps gliding up and to the left until it is flush with
+        // the working area's top-left (on one screen), or has crossed onto a screen beyond it.
+        var seen = CameraEdge.None;
+        bool told = false;
+        for (int i = 0; i < 150; i++)
+        {
+            float t = Math.Min(1, (i + 1) / 10f);
+            actions.UpdateMove(RoomFrame(++sequence, time += 33, .20f - .11f * t, .36f - .12f * t), true);
+            seen |= indicator.Camera?.Pushing ?? CameraEdge.None;
+            told |= actions.LastResult.Message.Contains("so the window keeps moving", StringComparison.Ordinal);
+            await Task.Delay(33);
+            if (i > 12 && indicator.Camera is { Pushing: CameraEdge.None } &&
+                WindowGestureActions.TryVisibleFrame(window.Handle, out var now, out _, out _) && now.Left <= work.Left + 1 && now.Top <= work.Top + 1) break;
+        }
+        Require(actions.IsGrabbing, $"The grab ended while the hand pushed at the camera's edge: {actions.LastResult.Message}");
+        Require(seen == (CameraEdge.Left | CameraEdge.Top) && told, $"The glide was not shown and told as up and left: {seen}, \"{actions.LastResult.Message}\".");
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var corner, out _, out _) && corner.Left <= work.Left + 1 && corner.Top <= work.Top + 1,
+            $"The hand at the camera's top-left did not bring the window to the screen's top-left: {corner.Location}, working area {work}.");
+        if (Screen.AllScreens.Length == 1)
+            Require(Math.Abs(corner.Left - work.Left) <= 1 && Math.Abs(corner.Top - work.Top) <= 1 && indicator.Camera is { Pushing: CameraEdge.None },
+                $"On one screen the window did not stop flush with the top-left: {corner.Location}, camera map {indicator.Camera}.");
+
+        // Across to the camera's usable bottom-right corner: the window reaches the screen's bottom-right.
+        for (int i = 0; i < 62; i++)
+        {
+            float t = Math.Min(1, (i + 1) / 12f);
+            actions.UpdateMove(RoomFrame(++sequence, time += 33, .09f + (.85f - .09f) * t, .24f + (.86f - .24f) * t), true);
+            await Task.Delay(33);
+        }
+        var area = WindowGestureActions.PhysicalWorkingArea(window.Handle);
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var far, out _, out _) &&
+            Math.Abs(far.Right - area.Right) <= 2 && Math.Abs(far.Bottom - area.Bottom) <= 2,
+            $"The camera's usable bottom-right did not bring the window to the screen's bottom-right: {far}, working area {area}.");
+
+        // The hand leaves through the camera's left edge: the grab names it and waits longer than for a hand lost
+        // mid-picture; the window stays put; the hand comes back somewhere else and nothing jumps.
+        var none = new GestureHandSample(false, 0, null, 0, 0, 0);
+        for (int i = 1; i <= 3; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .85f - .26f * i, .5f), true); await Task.Delay(33); }
+        await Task.Delay(200); // the window finishes following the last held frame at display rate
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var left, out _, out _), "The window's frame could not be read.");
+        long lostAt = time + 33;
+        while (time < lostAt + 1000)
+        {
+            actions.UpdateMove(new GestureFrame(++sequence, time += 33, none, none), true);
+            await Task.Delay(33);
+        }
+        Require(actions.IsGrabbing && actions.LastResult.Message.Contains("left the camera on the left", StringComparison.Ordinal) &&
+            indicator.Camera is { Exited: CameraEdge.Left },
+            $"A hand that left through the left edge was not named and waited for: {actions.LastResult.Message}, camera map {indicator.Camera}.");
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var waited, out _, out _) && Gap(waited.Location, left.Location) <= 1,
+            $"The window moved while the hand was away: {waited.Location} against {left.Location}.");
+        for (int i = 0; i < 10; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .5f, .55f), true); await Task.Delay(33); }
+        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var returned, out _, out _) && actions.IsGrabbing &&
+            Gap(returned.Location, waited.Location) <= 1 && indicator.Camera is { Exited: CameraEdge.None },
+            $"The returning hand did not take the window back without a jump: {returned.Location} against {waited.Location}.");
+
+        // Away through the top edge for longer than the wait: the window is placed where it was last held.
+        actions.UpdateMove(RoomFrame(++sequence, time += 33, .5f, .21f), true);
+        lostAt = time + 33;
+        while (actions.IsGrabbing && time < lostAt + GrabTracker.OutOfViewMilliseconds + 200)
+        {
+            actions.UpdateMove(new GestureFrame(++sequence, time += 33, none, none), true);
+            await Task.Delay(33);
+        }
+        Require(!actions.IsGrabbing && actions.LastResult.Message.Contains("the hand left the camera", StringComparison.Ordinal) &&
+            time - lostAt >= GrabTracker.OutOfViewMilliseconds,
+            $"A hand gone through the top edge did not end the grab after the longer wait: {actions.LastResult.Message} after {time - lostAt} ms.");
+        actions.CloseIndicator();
+        window.Location = home;
+        await Task.Delay(120);
+        Console.WriteLine("PASS native camera-matched grab: no jump when the claw closes near the camera's top-left, the edge band glides the window " +
+            "flush to the screen's top-left, the camera's usable bottom-right reaches the screen's, and a hand that leaves through an edge is named, waited for 1.2 s and resumes without a jump");
+    }
 
     private static void VerifyCloseKeyPlans()
     {

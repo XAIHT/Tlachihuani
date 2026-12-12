@@ -25,6 +25,8 @@ internal sealed partial class AppController
     {
         WindowActions = windowActions ?? throw new ArgumentNullException(nameof(windowActions));
         Log = log;
+        WindowActions.GrabTick += OnGrabTick;
+        WindowActions.GrabEnded += message => Log.Info($"Window grab ended: {message}");
         Log.Info($"HandGI {Version} starting · {Environment.OSVersion} · {Environment.ProcessorCount} logical processors · .NET {Environment.Version}");
         Settings = AppSettings.Load(Log);
         Volume = new VolumeController(Log);

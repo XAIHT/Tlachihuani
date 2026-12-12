@@ -24,7 +24,8 @@ internal sealed class GestureStateMachine
     internal const int MaximumLockMilliseconds = 5_000;
     internal static IReadOnlyList<string> Signs { get; } = Array.AsReadOnly(new[]
     {
-        "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand"
+        "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
+        GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
         Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
@@ -102,6 +103,8 @@ internal sealed class GestureStateMachine
         if (!States.Any(state => state.IsFinish)) return "Choose at least one finish state.";
         if (States.Any(state => state.IsFinish && Transitions.Any(edge => edge.From == state.Id)))
             return "A finish state ends the gesture. Remove its outgoing transitions or turn off Finish state.";
+        if (States.Any(state => state.HasLock && !state.IsFinish))
+            return "Lock holds what the gesture grabbed after it finishes. Tick Lock only in a finish stage.";
 
         var reachable = Walk([start], reverse: false);
         if (reachable.Count != States.Count) return "Connect every state to the start, or remove the unused states.";
@@ -145,6 +148,8 @@ internal sealed class GestureStateMachine
                 state.RightSign is not null && !GestureHandCondition.IsCondition(state.RightSign)) return "Every hand must use a sign or condition from the list.";
             if (state.LeftHoldMilliseconds is < 1 or > 10_000 || state.RightHoldMilliseconds is < 1 or > 10_000)
                 return "Set each hand's stage hold between 1 and 10,000 milliseconds.";
+            if (state.LeftLock && !GestureHandCondition.IsSign(state.LeftSign) || state.RightLock && !GestureHandCondition.IsSign(state.RightSign))
+                return "Lock needs a hand sign to hold. Present, Not present and Indifferent cannot lock.";
             if (!ValidCoordinate(state.X) || !ValidCoordinate(state.Y)) return "A state has an invalid position.";
         }
         var links = new HashSet<(Guid From, Guid To)>();
@@ -154,11 +159,11 @@ internal sealed class GestureStateMachine
             if (edge is null || !nodes.TryGetValue(edge.From, out var from) || !nodes.TryGetValue(edge.To, out var to))
                 return "Every transition must connect two existing states.";
             if (edge.From == edge.To) return "Connect two different states.";
-            if (GestureHandCondition.Repeats(from, to)) return "Consecutive stages must require a different sign or presence in at least one hand; Indifferent cannot create a change by itself, and a sign already shows that the hand is present.";
+            if (GestureHandCondition.Repeats(from, to)) return "Consecutive stages must require a different sign or presence in at least one hand; Indifferent cannot create a change by itself, a sign already shows that the hand is present, and an open hand also shows Claw open.";
             if (!links.Add((edge.From, edge.To))) return "Remove the repeated transition between these states.";
             if (!choices.TryGetValue(edge.From, out var destinations)) choices[edge.From] = destinations = [];
             if (destinations.Any(other => GestureHandCondition.Overlaps(other, to)))
-                return "Each branch must have non-overlapping hand conditions. Indifferent also matches specific signs and Not present; Present also matches every sign.";
+                return "Each branch must have non-overlapping hand conditions. Indifferent also matches specific signs and Not present; Present also matches every sign; Claw open also matches Open hand.";
             destinations.Add(to);
         }
         return null;
@@ -194,9 +199,22 @@ internal sealed class GestureState
     public float X { get; set; }
     public float Y { get; set; }
     public bool IsFinish { get; set; }
+    /// <summary>
+    /// Lock, per hand sign: once the gesture finishes on this stage, this hand's sign holds what the
+    /// gesture grabbed (with Move window, the window) until the hand releases the sign. Files saved
+    /// before Lock existed load with both locks off. A lock is written only when it is on, so a
+    /// gesture without Lock saves exactly as it did before Lock existed: the release settings file
+    /// and its first-run check compare every gesture field by field.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LeftLock { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RightLock { get; set; }
 
     [JsonIgnore]
     public bool HasSigns => LeftSign is not null && RightSign is not null;
+    [JsonIgnore]
+    internal bool HasLock => LeftLock || RightLock;
     internal int RequiredHoldMilliseconds => Math.Max(
         LeftSign == GestureHandCondition.Indifferent ? 0 : LeftHoldMilliseconds,
         RightSign == GestureHandCondition.Indifferent ? 0 : RightHoldMilliseconds);
@@ -206,7 +224,7 @@ internal sealed class GestureState
     {
         Id = Id, LeftSign = LeftSign, RightSign = RightSign,
         LeftHoldMilliseconds = LeftHoldMilliseconds, RightHoldMilliseconds = RightHoldMilliseconds,
-        X = X, Y = Y, IsFinish = IsFinish
+        X = X, Y = Y, IsFinish = IsFinish, LeftLock = LeftLock, RightLock = RightLock
     };
 }
 

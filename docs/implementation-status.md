@@ -1,6 +1,10 @@
-# Implementation status · 1.4.0
+# Implementation status · 1.5.0
 
-Latest version: **[1.4.0](releases/v1.4.0.md)**, released 10 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.5.0](releases/v1.5.0.md)**, released 12 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.5.0 · HandGI claw grab and Try it list · 12 December 2026
+
+HandGI recognizes **Claw open** and **Claw closed** from the hand's joints. A **Move window** gesture whose finish stage has **Lock** holds the active window while the claw stays closed and leaves it where it was last held. The camera's usable edges map to the screen's edges, the window glides at an edge, and a camera map made of shapes shows the hand; the camera's picture is never drawn on the screen. **Try it → Last signs** lists every sign, Present and Not present for each hand, one line per settled change. A new user also receives the enabled **Move Window** gesture. The camera-off checks pass; live use with the camera has not been tested. [1.5.0 notes](releases/v1.5.0.md) · [Checks](verification/2026-12-11-handgi-claw-grab.md) · [Using HandGI](handgi.md#grab-a-window-with-the-claw)
 
 ## 1.4.0 · HandGI first-use configuration · 10 December 2026
 
@@ -210,7 +214,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.4.0](releases/v1.4.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.5.0](releases/v1.5.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -224,7 +228,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.4.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.5.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -301,7 +305,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.4.0 feature inventory.
+historical list as the current 1.5.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

@@ -48,10 +48,12 @@ internal sealed class SettingsForm : StudioForm
     private readonly CheckBox showVolume = Option("Show the volume on the screen when a sign changes it");
     private readonly CheckBox showGestureBanner = Option("Show the gesture and FPS banner");
     private readonly CheckBox startOn = Option("Turn hand control on as soon as HandGI starts");
+    // The Last signs list draws each line with HandGI's sign pictures (DrawSeenLine).
     private readonly ListBox recent = new()
     {
         Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Studio.Pane, ForeColor = Studio.Body,
         Font = Studio.Regular, IntegralHeight = false, SelectionMode = SelectionMode.None, AccessibleName = "Last signs HandGI saw",
+        DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = SeenLineHeight,
     };
     private readonly Label tryHint = Note("");
     private readonly Control signsPage, cameraPage, tryPage;
@@ -66,6 +68,9 @@ internal sealed class SettingsForm : StudioForm
     private string notice = "";
     private DateTime noticeUntil;
     private (int Sign, string What, DateTime When) lastAction;
+    // Each hand's sign, read from the camera frames the gestures read, for the Last signs list.
+    private readonly HandSignWatch handSigns = new();
+    private const int SeenLineHeight = 28, SeenLines = 14;
 
     internal SettingsForm(IHandGIHost host)
         : base(null, "HandGI", "HandGI   /   Hand gestures", "Your hand gestures", new Size(1240, 730), new Size(940, 580))
@@ -131,6 +136,10 @@ internal sealed class SettingsForm : StudioForm
         app.GestureBannerVisibilityChanged += SyncGestureBanner;
         app.ProfileChanged += OnProfileChanged;
         timer.Tick += (_, _) => Tick();
+        recent.DrawItem += (_, e) => DrawSeenLine(e);
+        // The lines are drawn, so their height follows the screen's scale.
+        Load += (_, _) => recent.ItemHeight = recent.LogicalToDeviceUnits(SeenLineHeight);
+        recent.DpiChangedAfterParent += (_, _) => recent.ItemHeight = recent.LogicalToDeviceUnits(SeenLineHeight);
         Shown += (_, _) =>
         {
             LoadOptions();
@@ -594,8 +603,8 @@ internal sealed class SettingsForm : StudioForm
     {
         var page = Studio.Grid([-1], [28, 46, 10, 24, -1, 10, 56]);
         page.Controls.Add(Studio.Label("Try your signs", Studio.Strong, Studio.Text), 0, 0);
-        page.Controls.Add(Note("Show a sign to the camera and hold it a moment. Under the picture HandGI says what it sees; "
-            + "here it lists what it did."), 0, 1);
+        page.Controls.Add(Note("Show a sign to the camera and hold it a moment. Here HandGI lists what each hand shows "
+            + "and what a sound sign did."), 0, 1);
         page.Controls.Add(Studio.Label("Last signs", Studio.Small, Studio.Muted), 0, 3);
         page.Controls.Add(Studio.Card(recent, new Padding(10, 6, 6, 6)), 0, 4);
         page.Controls.Add(tryHint, 0, 6);
@@ -606,7 +615,9 @@ internal sealed class SettingsForm : StudioForm
     {
         if (IsDisposed || gesture.Kind == GestureEventKind.Ended) return;
         var classes = app.Profile.Classes;
-        string emoji = gesture.ClassIndex >= 0 && gesture.ClassIndex < classes.Count ? classes[gesture.ClassIndex].Emoji : "✋";
+        var sign = gesture.ClassIndex >= 0 && gesture.ClassIndex < classes.Count ? classes[gesture.ClassIndex] : null;
+        // A built-in thumb sign is already listed under the hand that showed it; only what it did is added here.
+        if (gesture.Kind == GestureEventKind.Started && sign?.IsReadyMade == true) return;
         string what = gesture.Kind == GestureEventKind.Started ? "seen"
             : gesture.DryRun ? $"would do: {gesture.Description} (hand control paused)" : gesture.Description;
         if (gesture.Kind == GestureEventKind.Action)
@@ -615,8 +626,68 @@ internal sealed class SettingsForm : StudioForm
             if (lastAction.Sign == gesture.ClassIndex && lastAction.What == what && (gesture.When - lastAction.When).TotalSeconds < 2) return;
             lastAction = (gesture.ClassIndex, what, gesture.When);
         }
-        recent.Items.Insert(0, $"{gesture.When:HH:mm:ss}    {emoji}  {gesture.ClassName}  ·  {what}");
-        while (recent.Items.Count > 14) recent.Items.RemoveAt(recent.Items.Count - 1);
+        bool pictured = sign?.IsReadyMade == true && GestureHandCondition.IsSign(gesture.ClassName);
+        AddSeen(new SeenLine(gesture.When, $"{gesture.ClassName}  ·  {what}", pictured ? [gesture.ClassName] : [], sign?.Emoji ?? "✋"));
+    }
+
+    /// <summary>
+    /// One line of the Last signs list: what a hand showed, or what a sound sign did. Its text is what a screen
+    /// reader reads and what the checks compare; DrawSeenLine draws it with the signs' pictures.
+    /// </summary>
+    internal sealed record SeenLine(DateTime When, string Text, IReadOnlyList<string> Pictures, string Symbol = "",
+        string Hand = "", bool LeftHand = false)
+    {
+        public override string ToString() =>
+            $"{When:HH:mm:ss}    {(Hand.Length > 0 ? Hand + "  ·  " : Symbol.Length > 0 ? Symbol + "  " : "")}{Text}";
+    }
+
+    // Each hand's sign, read from the camera frames the gestures read, listed once it has settled (HandSignWatch).
+    private void ListHandSigns()
+    {
+        foreach (var change in handSigns.Observe(app.LatestGestureFrame))
+            AddSeen(new SeenLine(DateTime.Now, change.Shows, change.Conditions, Hand: change.Hand, LeftHand: change.LeftHand));
+    }
+
+    private void AddSeen(SeenLine line)
+    {
+        if (IsDisposed) return;
+        recent.Items.Insert(0, line);
+        while (recent.Items.Count > SeenLines) recent.Items.RemoveAt(recent.Items.Count - 1);
+    }
+
+    // A line: the time, each sign's picture as the gesture editor draws it for that hand, the hand in its lane
+    // colour, and what it showed. A sound sign's line has no hand.
+    private void DrawSeenLine(DrawItemEventArgs e)
+    {
+        var g = e.Graphics;
+        var row = e.Bounds;
+        using (var fill = new SolidBrush(Studio.Pane)) g.FillRectangle(fill, row);
+        if (e.Index < 0 || e.Index >= recent.Items.Count || recent.Items[e.Index] is not SeenLine line) return;
+        const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        int gap = recent.LogicalToDeviceUnits(10), x = row.Left + recent.LogicalToDeviceUnits(2);
+        int Write(string text, Color color, int left)
+        {
+            TextRenderer.DrawText(g, text, recent.Font, Rectangle.FromLTRB(left, row.Top, row.Right, row.Bottom), color,
+                Flags | TextFormatFlags.EndEllipsis);
+            return left + TextRenderer.MeasureText(g, text, recent.Font, new Size(int.MaxValue, row.Height), Flags).Width;
+        }
+        x = Write(line.When.ToString("HH:mm:ss"), Studio.Muted, x) + gap;
+        var accent = line.LeftHand ? Studio.AccentHover : GestureGraphCanvas.RightColor;
+        int size = Math.Max(8, row.Height - recent.LogicalToDeviceUnits(4));
+        foreach (string picture in line.Pictures)
+        {
+            SignIcons.Draw(g, picture, new Rectangle(x, row.Top + (row.Height - size) / 2, size, size), line.LeftHand, accent);
+            x += size + recent.LogicalToDeviceUnits(2);
+        }
+        if (line.Pictures.Count > 0) x += gap;
+        else if (line.Symbol.Length > 0) x = Write(line.Symbol, Studio.Text, x) + gap;
+        if (line.Hand.Length > 0)
+        {
+            x = Write(line.Hand, accent, x) + gap;
+            x = Write("·", Studio.Muted, x) + gap;
+        }
+        Write(line.Text, Studio.Body, x);
     }
 
     // ------------------------------------------------------------------ live state
@@ -635,6 +706,7 @@ internal sealed class SettingsForm : StudioForm
                 seeing.Text = Seeing(report);
             }
         }
+        ListHandSigns();
         if (++tick % 15 == 0) RefreshState();
     }
 

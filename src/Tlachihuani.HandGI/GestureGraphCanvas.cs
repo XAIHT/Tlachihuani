@@ -181,8 +181,8 @@ internal sealed class GestureGraphCanvas : Control
             // Stage numbers, roles and synchronization stay outside the sign-name nodes.
             g.DrawString($"STAGE {index + 1:00}{role}", captionFont, captionInk,
                 new RectangleF(0, left.Top - 27 * ScaleFactor, Width, 21 * ScaleFactor), center);
-            DrawNode(g, left, state.LeftSign, selected, false);
-            DrawNode(g, right, state.RightSign, selected, true);
+            DrawNode(g, left, state.LeftSign, selected, false, state.LeftLock);
+            DrawNode(g, right, state.RightSign, selected, true, state.RightLock);
         }
         if (connectionSource is Guid sourceId && graph.States.FirstOrDefault(s => s.Id == sourceId) is { } source)
         {
@@ -201,7 +201,7 @@ internal sealed class GestureGraphCanvas : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
     }
 
-    private void DrawNode(Graphics g, RectangleF box, string? sign, bool selected, bool rightHand)
+    private void DrawNode(Graphics g, RectangleF box, string? sign, bool selected, bool rightHand, bool locked = false)
     {
         bool absent = sign == GestureHandCondition.NotPresent;
         bool indifferent = sign == GestureHandCondition.Indifferent;
@@ -212,14 +212,33 @@ internal sealed class GestureGraphCanvas : Control
         using var border = new Pen(selected ? Studio.Focus : absent || indifferent ? Studio.Muted : Studio.Line, (selected ? 2 : 1) * DeviceDpi / 96f)
         { DashStyle = indifferent ? DashStyle.Dash : absent ? DashStyle.Dot : DashStyle.Solid };
         g.FillPath(fill, shape); g.DrawPath(border, shape);
+        // The sign's picture on the left of the stage, so a stage reads at a glance.
+        var text = box;
+        float picture = box.Height - 8 * ScaleFactor;
+        if (sign is not null && picture >= 14)
+        {
+            var art = new RectangleF(box.Left + 5 * ScaleFactor, box.Top + (box.Height - picture) / 2, picture, picture);
+            SignIcons.Draw(g, sign, art, leftHand: !rightHand, rightHand ? RightColor : Studio.AccentHover);
+            text = RectangleF.FromLTRB(art.Right + 2 * ScaleFactor, box.Top, box.Right - 4 * ScaleFactor, box.Bottom);
+        }
         using var font = new Font(Studio.Strong.FontFamily, Studio.Strong.Size * zoom, FontStyle.Bold);
         using var ink = new SolidBrush(sign is null || absent || indifferent ? Studio.Muted : Studio.Text);
-        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(sign ?? "Choose condition", font, ink, box, center);
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisWord };
+        g.DrawString(sign ?? "Choose condition", font, ink, text, center);
         using var port = new SolidBrush(color);
         float radius = Math.Min(3.5f * DeviceDpi / 96f, 4 * ScaleFactor);
         g.FillEllipse(port, box.Left + box.Width / 2 - radius, box.Top - radius, radius * 2, radius * 2);
         g.FillEllipse(port, box.Left + box.Width / 2 - radius, box.Bottom - radius, radius * 2, radius * 2);
+        if (!locked) return;
+        // Lock: a padlock badge on the stage's corner, in the hand's colour.
+        float badge = 9.5f * ScaleFactor;
+        if (badge < 3) return;
+        var at = new PointF(box.Right - badge * .35f, box.Top + badge * .35f);
+        using (var halo = new SolidBrush(Color.FromArgb(80, color)))
+            g.FillEllipse(halo, at.X - badge * 1.3f, at.Y - badge * 1.3f, badge * 2.6f, badge * 2.6f);
+        using (var disc = new SolidBrush(color)) g.FillEllipse(disc, at.X - badge, at.Y - badge, badge * 2, badge * 2);
+        using (var rim = new Pen(Studio.Pane, 1.5f * DeviceDpi / 96f)) g.DrawEllipse(rim, at.X - badge, at.Y - badge, badge * 2, badge * 2);
+        SignIcons.DrawPadlock(g, new RectangleF(at.X - badge * .62f, at.Y - badge * .68f, badge * 1.24f, badge * 1.24f), Studio.Pane, keyhole: color);
     }
 
     private GraphicsPath EdgePath(GestureState from, GestureState to, bool rightHand)

@@ -1,0 +1,335 @@
+// Tlachihuani — Angela López Mendoza · XAIHT
+// tlachihuani:trace-off (drawn on every repaint of the sign lists and the gesture diagram)
+using System.Drawing.Drawing2D;
+
+namespace HandGI.App;
+
+/// <summary>
+/// The sign catalog's pictures: a small vector hand for every sign and hand condition, so nobody has to
+/// guess what "Claw open" or "Claw closed" means. A right hand is drawn as HandGI's camera preview shows
+/// it (palm toward the camera, mirrored like a selfie: thumb on the left); the left hand is its mirror.
+/// Warm two-tone hands with a dark outline read on dark and highlighted rows alike, and the hand's lane
+/// colour marks what matters (the claw's open gap, the grip's contact, the camera's view). Every picture
+/// is vector, drawn at the exact size the list asks for, so it stays sharp at any display scaling.
+/// </summary>
+internal static class SignIcons
+{
+    private static readonly Color SkinLight = Color.FromArgb(255, 229, 208), SkinDeep = Color.FromArgb(240, 178, 138),
+        SkinEdge = Color.FromArgb(122, 78, 54), GhostFill = Color.FromArgb(150, 156, 166, 178), GhostEdge = Color.FromArgb(190, 71, 85, 105);
+
+    private sealed record Limb(PointF[] Points, float Width, bool Smooth = true);
+    private sealed record Hand(PointF[] Palm, Limb[] Limbs);
+
+    private static PointF P(double x, double y) => new((float)x, (float)y);
+
+    // Design space: 100 × 100, y down; a right hand as the mirrored preview shows it. Limbs are listed back to front.
+    private static readonly PointF[] UprightPalm =
+        [P(38, 96), P(32.5, 80), P(33, 64), P(37, 55), P(45, 50), P(53, 48.5), P(61.5, 50), P(68.5, 54), P(71.5, 61), P(70.5, 78), P(64, 96)];
+
+    private static readonly Hand OpenHand = new(UprightPalm,
+    [
+        new([P(67.5, 58), P(72, 46), P(74, 39), P(75.5, 32)], 8.6f),
+        new([P(60, 53), P(62.5, 37), P(63.5, 28), P(64.5, 20)], 10),
+        new([P(51, 51), P(51, 33), P(51, 23), P(51, 13)], 10.6f),
+        new([P(41, 54), P(38, 38), P(36.5, 29), P(35.5, 20)], 10),
+        new([P(38, 77), P(28, 67), P(22, 59), P(17, 52)], 11),
+    ]);
+
+    private static readonly Hand PeaceHand = new(UprightPalm,
+    [
+        new([P(67.5, 58), P(68, 64.5)], 8.6f, false),
+        new([P(60, 53), P(61.5, 61.5)], 10, false),
+        new([P(41, 54), P(36, 39), P(33, 30), P(30.5, 21)], 10),
+        new([P(51, 51), P(54, 34), P(55.5, 24), P(57.5, 14)], 10.6f),
+        new([P(38, 77), P(48, 67.5), P(57.5, 63.5)], 11),
+    ]);
+
+    // The open claw is the closed claw with its ring broken open: the same three fingers up, the index still
+    // curled toward the thumb, the two tips apart. Drawn as a pair, the two pictures read as one movement.
+    private static readonly Hand ClawOpenHand = new(
+        [P(38, 96), P(33.5, 80), P(35, 64), P(38.5, 55.5), P(45, 50), P(53, 48.5), P(61.5, 50), P(68.5, 54), P(71.5, 61), P(70.5, 78), P(64, 96)],
+    [
+        new([P(67.5, 58), P(72, 46), P(74, 39), P(75.5, 32)], 8.6f),
+        new([P(60, 53), P(62.5, 37), P(63.5, 28), P(64.5, 20)], 10),
+        new([P(51, 51), P(51, 33), P(51, 23), P(51, 13)], 10.6f),
+        new([P(41.5, 54), P(33, 38.5), P(22.5, 32.5), P(14.5, 37)], 10),
+        new([P(38, 77), P(25.5, 73.5), P(16.5, 68), P(11.5, 60.5)], 11),
+    ]);
+
+    private static readonly Hand ClawClosedHand = new(
+        [P(38, 96), P(33.5, 80), P(35, 64), P(38.5, 55.5), P(45, 50), P(53, 48.5), P(61.5, 50), P(68.5, 54), P(71.5, 61), P(70.5, 78), P(64, 96)],
+    [
+        new([P(67.5, 58), P(72, 46), P(74, 39), P(75.5, 32)], 8.6f),
+        new([P(60, 53), P(62.5, 37), P(63.5, 28), P(64.5, 20)], 10),
+        new([P(51, 51), P(51, 33), P(51, 23), P(51, 13)], 10.6f),
+        new([P(41.5, 54), P(30, 41.5), P(19, 44), P(15, 55)], 10),
+        new([P(38, 77), P(24, 72.5), P(15.5, 64.5), P(15, 57)], 11),
+    ]);
+
+    private static readonly Hand FistHand = new(
+        [P(37, 92), P(31.5, 77), P(31.5, 52), P(36.5, 42.5), P(52, 39.5), P(67.5, 42.5), P(72.5, 52), P(72.5, 77), P(66, 92)],
+    [
+        new([P(66.5, 46.5), P(66.5, 61)], 9, false),
+        new([P(58.5, 43), P(58.5, 61)], 10.2f, false),
+        new([P(49.5, 41.5), P(49.5, 61.5)], 10.6f, false),
+        new([P(40.5, 43.5), P(40.5, 62)], 10.2f, false),
+        new([P(32.5, 74), P(45, 68.5), P(58, 66.5)], 11.5f),
+    ]);
+
+    private static readonly Hand ThumbUpHand = new(
+        [P(41, 90), P(36.5, 75), P(38, 54), P(45, 47), P(66, 46.5), P(74.5, 52.5), P(76.5, 74), P(70.5, 90)],
+    [
+        new([P(46, 81), P(73, 81)], 8.8f, false),
+        new([P(45, 72), P(74, 72)], 9.4f, false),
+        new([P(45, 63), P(74, 63)], 9.6f, false),
+        new([P(45, 54), P(73, 54)], 9.6f, false),
+        new([P(45.5, 57), P(44.5, 39), P(43.5, 23)], 12.4f),
+    ]);
+
+    private static readonly Hand ThumbDownHand = Flip(ThumbUpHand);
+
+    private static Hand Flip(Hand hand) => new(hand.Palm.Select(p => P(p.X, 100 - p.Y)).ToArray(),
+        hand.Limbs.Select(limb => limb with { Points = limb.Points.Select(p => P(p.X, 100 - p.Y)).ToArray() }).ToArray());
+
+    /// <summary>One line that says what the picture shows, for the catalog lists.</summary>
+    internal static string Describe(string? condition) => condition switch
+    {
+        "Peace and love" => "Index and middle fingers up in a V",
+        "Thumb up" => "Fist with the thumb pointing up",
+        "Thumb down" => "Fist with the thumb pointing down",
+        "Closed fist" => "Every finger folded into the palm",
+        "Open hand" => "Every finger straight, palm to the camera",
+        GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
+        GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
+        GestureHandCondition.Present => "This hand in view, with any sign",
+        GestureHandCondition.NotPresent => "This hand out of the camera's view",
+        GestureHandCondition.Indifferent => "This hand is ignored, visible or not",
+        _ => "",
+    };
+
+    /// <summary>Draws the picture of <paramref name="condition"/> centred in <paramref name="bounds"/>.</summary>
+    internal static void Draw(Graphics g, string? condition, RectangleF bounds, bool leftHand, Color accent)
+    {
+        if (condition is null || bounds.Width < 4 || bounds.Height < 4) return;
+        var saved = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            float size = Math.Min(bounds.Width, bounds.Height);
+            var box = new RectangleF(bounds.X + (bounds.Width - size) / 2, bounds.Y + (bounds.Height - size) / 2, size, size);
+            Paint(g, condition, box, leftHand, accent);
+        }
+        finally { g.Restore(saved); }
+    }
+
+    /// <summary>A ready bitmap of one picture (for check boxes, buttons and image galleries).</summary>
+    internal static Bitmap Render(string condition, int size, bool leftHand, Color accent, Color? background = null)
+    {
+        var bitmap = new Bitmap(Math.Max(1, size), Math.Max(1, size), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bitmap);
+        g.Clear(background ?? Color.Transparent);
+        Draw(g, condition, new RectangleF(0, 0, size, size), leftHand, accent);
+        return bitmap;
+    }
+
+    private static void Paint(Graphics g, string condition, RectangleF box, bool mirror, Color accent)
+    {
+        switch (condition)
+        {
+            case "Open hand": DrawHand(g, OpenHand, box, mirror, Skin); break;
+            case "Peace and love": DrawHand(g, PeaceHand, box, mirror, Skin); break;
+            case "Closed fist": DrawHand(g, FistHand, box, mirror, Skin); break;
+            case "Thumb up": DrawHand(g, ThumbUpHand, box, mirror, Skin); break;
+            case "Thumb down": DrawHand(g, ThumbDownHand, box, mirror, Skin); break;
+            case GestureHandCondition.ClawOpen:
+                DrawHand(g, ClawOpenHand, box, mirror, Skin);
+                OpenGap(g, box, mirror, accent);
+                break;
+            case GestureHandCondition.ClawClosed:
+                DrawHand(g, ClawClosedHand, box, mirror, Skin);
+                GripSpark(g, box, mirror, accent);
+                break;
+            case GestureHandCondition.Present:
+                Viewfinder(g, box, accent);
+                DrawHand(g, OpenHand, Shrink(box, .76f), mirror, Skin);
+                break;
+            case GestureHandCondition.NotPresent:
+                Viewfinder(g, box, Color.FromArgb(150, 148, 163, 184));
+                DrawHand(g, OpenHand, Shrink(box, .76f), mirror, Ghost);
+                Slash(g, box);
+                break;
+            case GestureHandCondition.Indifferent:
+                DrawHand(g, OpenHand, Shrink(box, .8f), mirror, Ghost);
+                DashedRing(g, box);
+                break;
+        }
+    }
+
+    private enum Palette { Skin, Ghost }
+    private const Palette Skin = Palette.Skin, Ghost = Palette.Ghost;
+
+    private static RectangleF Shrink(RectangleF box, float factor)
+    {
+        float size = box.Width * factor;
+        return new RectangleF(box.X + (box.Width - size) / 2, box.Y + (box.Height - size) / 2 + box.Height * .02f, size, size);
+    }
+
+    private static PointF Map(PointF point, RectangleF box, bool mirror) =>
+        new(box.X + (mirror ? 100 - point.X : point.X) * box.Width / 100f, box.Y + point.Y * box.Height / 100f);
+
+    private static void DrawHand(Graphics g, Hand hand, RectangleF box, bool mirror, Palette palette)
+    {
+        float scale = box.Width / 100f;
+        float outline = Math.Max(1f, 1.5f * scale);
+        bool ghost = palette == Ghost;
+        // A soft drop shadow under the whole hand gives it depth on any background.
+        if (!ghost)
+        {
+            var saved = g.Save();
+            g.TranslateTransform(0, Math.Max(1f, 2.2f * scale));
+            using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
+            using var shadowPen = new Pen(Color.FromArgb(70, 0, 0, 0), 1);
+            DrawShapes(g, hand, box, mirror, shadow, shadowPen, shadowPen, outline, shadowOnly: true);
+            g.Restore(saved);
+        }
+        using var fill = ghost ? (Brush)new SolidBrush(GhostFill) : new LinearGradientBrush(box, SkinLight, SkinDeep, 60f);
+        using var edge = new Pen(ghost ? GhostEdge : SkinEdge, outline * 2) { LineJoin = LineJoin.Round };
+        using var limbFill = new Pen(fill, 1) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        DrawShapes(g, hand, box, mirror, fill, edge, limbFill, outline, shadowOnly: false);
+    }
+
+    private static void DrawShapes(Graphics g, Hand hand, RectangleF box, bool mirror, Brush fill, Pen edge, Pen limbFill, float outline, bool shadowOnly)
+    {
+        float scale = box.Width / 100f;
+        var palm = hand.Palm.Select(p => Map(p, box, mirror)).ToArray();
+        using (var path = new GraphicsPath())
+        {
+            path.AddClosedCurve(palm, .35f);
+            if (shadowOnly)
+            {
+                using var wide = new Pen(edge.Color, outline * 2) { LineJoin = LineJoin.Round };
+                g.FillPath(fill, path);
+                g.DrawPath(wide, path);
+            }
+            else
+            {
+                g.DrawPath(edge, path);
+                g.FillPath(fill, path);
+            }
+        }
+        foreach (var limb in hand.Limbs)
+        {
+            var points = limb.Points.Select(p => Map(p, box, mirror)).ToArray();
+            using var path = new GraphicsPath();
+            if (limb.Smooth && points.Length > 2) path.AddCurve(points, .5f);
+            else path.AddLines(points);
+            using var halo = new Pen(edge.Color, limb.Width * scale + outline * 2)
+            { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawPath(halo, path);
+            if (shadowOnly) continue;
+            limbFill.Width = limb.Width * scale;
+            g.DrawPath(limbFill, path);
+        }
+    }
+
+    // Claw open: a dashed arc across the open gap between thumb tip and index tip.
+    private static void OpenGap(Graphics g, RectangleF box, bool mirror, Color accent)
+    {
+        float scale = box.Width / 100f;
+        var thumb = Map(P(11.5, 60.5), box, mirror);
+        var bend = Map(P(6.5, 48.75), box, mirror);
+        var index = Map(P(14.5, 37), box, mirror);
+        using var dashes = new Pen(accent, Math.Max(1.2f, 3.2f * scale)) { DashStyle = DashStyle.Custom, DashPattern = [1.4f, 1.3f], DashCap = DashCap.Round };
+        g.DrawCurve(dashes, [thumb, bend, index], .6f);
+        using var dot = new SolidBrush(accent);
+        float r = Math.Max(1.2f, 3.3f * scale);
+        g.FillEllipse(dot, thumb.X - r, thumb.Y - r, r * 2, r * 2);
+        g.FillEllipse(dot, index.X - r, index.Y - r, r * 2, r * 2);
+    }
+
+    // Claw closed: a bright contact where the thumb tip meets the index fingertip.
+    private static void GripSpark(Graphics g, RectangleF box, bool mirror, Color accent)
+    {
+        float scale = box.Width / 100f;
+        var contact = Map(P(15, 56), box, mirror);
+        float glow = Math.Max(2.5f, 8.5f * scale), core = Math.Max(1.5f, 4.2f * scale);
+        using var halo = new SolidBrush(Color.FromArgb(90, accent));
+        g.FillEllipse(halo, contact.X - glow, contact.Y - glow, glow * 2, glow * 2);
+        using var dot = new SolidBrush(accent);
+        g.FillEllipse(dot, contact.X - core, contact.Y - core, core * 2, core * 2);
+        using var rim = new Pen(Color.FromArgb(200, 12, 18, 26), Math.Max(1f, 1.3f * scale));
+        g.DrawEllipse(rim, contact.X - core, contact.Y - core, core * 2, core * 2);
+    }
+
+    // Present / Not present: the corners of the camera's view.
+    private static void Viewfinder(Graphics g, RectangleF box, Color color)
+    {
+        float scale = box.Width / 100f, inset = 5 * scale, arm = 17 * scale;
+        using var pen = new Pen(color, Math.Max(1.2f, 4.6f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        float l = box.X + inset, t = box.Y + inset, r = box.Right - inset, b = box.Bottom - inset;
+        g.DrawLines(pen, [new PointF(l, t + arm), new PointF(l, t), new PointF(l + arm, t)]);
+        g.DrawLines(pen, [new PointF(r - arm, t), new PointF(r, t), new PointF(r, t + arm)]);
+        g.DrawLines(pen, [new PointF(l, b - arm), new PointF(l, b), new PointF(l + arm, b)]);
+        g.DrawLines(pen, [new PointF(r - arm, b), new PointF(r, b), new PointF(r, b - arm)]);
+    }
+
+    private static void Slash(Graphics g, RectangleF box)
+    {
+        float scale = box.Width / 100f;
+        var from = new PointF(box.X + 20 * scale, box.Y + 82 * scale);
+        var to = new PointF(box.X + 80 * scale, box.Y + 18 * scale);
+        using var shade = new Pen(Color.FromArgb(210, 12, 18, 26), Math.Max(2.5f, 9 * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(shade, from, to);
+        using var stroke = new Pen(Color.FromArgb(248, 113, 113), Math.Max(1.4f, 5.4f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(stroke, from, to);
+    }
+
+    private static void DashedRing(Graphics g, RectangleF box)
+    {
+        float scale = box.Width / 100f, inset = 6 * scale;
+        using var pen = new Pen(Color.FromArgb(170, 148, 163, 184), Math.Max(1.2f, 3.6f * scale)) { DashStyle = DashStyle.Custom, DashPattern = [2.2f, 1.6f], DashCap = DashCap.Round };
+        g.DrawEllipse(pen, box.X + inset, box.Y + inset, box.Width - inset * 2, box.Height - inset * 2);
+    }
+
+    /// <summary>
+    /// A padlock: closed for Lock, open while a grip lets go. <paramref name="keyhole"/> colours the keyhole
+    /// when the padlock sits on a coloured disc.
+    /// </summary>
+    internal static void DrawPadlock(Graphics g, RectangleF box, Color color, bool open = false, Color? keyhole = null)
+    {
+        if (box.Width < 3 || box.Height < 3) return;
+        var saved = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float w = box.Width, h = box.Height;
+            float bodyTop = box.Y + h * .46f;
+            var body = new RectangleF(box.X + w * .16f, bodyTop, w * .68f, h * .48f);
+            float shackleWidth = Math.Max(1.1f, w * .12f), sx = box.X + w * .3f, sw = w * .4f, lift = open ? h * .13f : 0;
+            float arcTop = box.Y + h * .1f - lift;
+            using (var pen = new Pen(color, shackleWidth) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            using (var shackle = new GraphicsPath())
+            {
+                shackle.AddLine(sx + sw, bodyTop + h * .02f, sx + sw, arcTop + sw / 2);
+                shackle.AddArc(sx, arcTop, sw, sw, 0, -180);
+                shackle.AddLine(sx, arcTop + sw / 2, sx, open ? arcTop + sw / 2 + h * .05f : bodyTop + h * .02f);
+                g.DrawPath(pen, shackle);
+            }
+            using (var fill = new SolidBrush(color))
+            using (var shape = new GraphicsPath())
+            {
+                shape.AddRoundedRectangle(body, new SizeF(w * .18f, w * .18f));
+                g.FillPath(fill, shape);
+            }
+            if (keyhole is Color hole && w >= 9)
+            {
+                using var brush = new SolidBrush(hole);
+                float r = w * .075f, cx = body.X + body.Width / 2, cy = body.Y + body.Height * .42f;
+                g.FillEllipse(brush, cx - r, cy - r, r * 2, r * 2);
+                g.FillRectangle(brush, cx - r * .45f, cy, r * .9f, body.Height * .3f);
+            }
+        }
+        finally { g.Restore(saved); }
+    }
+}

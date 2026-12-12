@@ -294,6 +294,63 @@
             }
           ]
         }
+      },
+      {
+        "Id": "483c7d42-a796-4226-96dc-1bb58f49ab6a",
+        "Name": "Move Window",
+        "Enabled": true,
+        "Action": 1,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 1,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
+          "States": [
+            {
+              "Id": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
+              "LeftSign": "Indifferent",
+              "RightSign": "Present",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 23.999971,
+              "IsFinish": false
+            },
+            {
+              "Id": "81fe698a-6da0-467e-9ac8-ff1c87444f6e",
+              "LeftSign": "Indifferent",
+              "RightSign": "Claw open",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 125.333305,
+              "IsFinish": false
+            },
+            {
+              "Id": "8ca984fd-7927-44bc-bf13-a189fda213bd",
+              "LeftSign": "Indifferent",
+              "RightSign": "Claw closed",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 239.99992,
+              "IsFinish": true,
+              "RightLock": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "81fe698a-6da0-467e-9ac8-ff1c87444f6e",
+              "To": "8ca984fd-7927-44bc-bf13-a189fda213bd"
+            },
+            {
+              "From": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
+              "To": "81fe698a-6da0-467e-9ac8-ff1c87444f6e"
+            }
+          ]
+        }
       }
     ],
     "Models": {}

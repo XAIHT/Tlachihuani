@@ -192,6 +192,8 @@ internal sealed class GesturePracticeForm : StudioForm
         GestureHandCondition.Present => "Present · in view, any sign",
         GestureHandCondition.NotPresent => "Not present · out of view",
         GestureHandCondition.Indifferent => "Indifferent · ignored",
+        GestureHandCondition.ClawOpen => "Claw open · thumb apart from the index tip",
+        GestureHandCondition.ClawClosed => "Claw closed · thumb tip on the index tip",
         _ => condition ?? "Choose a condition"
     };
 
@@ -201,6 +203,8 @@ internal sealed class GesturePracticeForm : StudioForm
         GestureHandCondition.NotPresent => $"{side} hand: keep it out of view.",
         GestureHandCondition.Indifferent => $"{side} hand: ignored, whether visible or absent.",
         null => $"Choose a condition for the {side.ToLowerInvariant()} hand.",
+        GestureHandCondition.ClawOpen => $"{side} hand: open the claw — thumb apart from the index fingertip, other fingers up.",
+        GestureHandCondition.ClawClosed => $"{side} hand: close the claw — touch your thumb tip to your index fingertip, other fingers up.",
         _ when GestureRuntime.ValidTrack(hand) && hand.Sign == condition && float.IsFinite(hand.Confidence) &&
             hand.Confidence >= 0 && hand.Confidence < definition.MinimumConfidence =>
             $"{side} hand: {condition} detected below the {(decimal)definition.MinimumConfidence:0.#####%} minimum.",
@@ -227,6 +231,12 @@ internal sealed class GesturePracticeForm : StudioForm
         if (condition == GestureHandCondition.Present)
             return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (hand.Sign is null ? "" : " · " + hand.Sign) : "\nNot in view\nShow this hand");
         if (!hand.Visible) return name + "\nNot seen";
+        if (GestureHandCondition.IsJointSign(condition))
+        {
+            // The claws are measured from the hand's landmarks (thumb-to-index gap), not by the sign model.
+            string claw = hand.ClawClosed ? "Claw closed" : hand.ClawOpen ? "Claw open" : "Claw unclear";
+            return $"{name}\n{claw}" + (float.IsFinite(hand.PinchRatio) ? $" · gap {hand.PinchRatio:0.00}" : "");
+        }
         if (hand.Sign is null) return name + "\nSign unclear";
         string text = $"{name}\n{hand.Sign}";
         if (!float.IsFinite(hand.Confidence) || hand.Confidence is < 0 or > 1) return text;
@@ -252,27 +262,121 @@ internal sealed class GestureActionPreview : Control
     private GestureFrame? origin;
     private GestureCompletion? heldCompletion;
     private float offsetX, offsetY;
+    // A locked Move window: the same grip tracking as the real grab, drawn with the same lock shape.
+    private GrabTracker? grab;
+    private GrabIndicator.Look look = GrabIndicator.Look.Hidden;
+    private long lookSince;
+    // The same camera-to-screen map as a real window, with the practice area as the screen (area units):
+    // the sample window starts a fifth of the way in and is three fifths of the area.
+    private const double SampleStart = .2, SampleSize = .6;
+    private CameraReach? map;
+    private int mapAnchors = -1;
+    private long followedAt = -1;
+    private CameraView? camera;
     internal GestureActionPreview()
     {
         DoubleBuffered = true; BackColor = Studio.Pane; ForeColor = Studio.Text;
         AccessibleName = "Practice sample window";
     }
-    internal void Reset() { action = GestureDesktopAction.None; origin = null; heldCompletion = null; offsetX = offsetY = 0; Invalidate(); }
+    internal void Reset()
+    {
+        action = GestureDesktopAction.None; origin = null; heldCompletion = null; offsetX = offsetY = 0;
+        map = null; camera = null; followedAt = -1;
+        grab = null; look = GrabIndicator.Look.Hidden; Invalidate();
+    }
     /// <summary>The sample window shows a completed action (closed, maximized, minimized, moved…).</summary>
     internal bool ShowsResult => action != GestureDesktopAction.None;
+    /// <summary>The sample window is held by a locked sign (Practice of a grab).</summary>
+    internal bool Holding => grab is not null;
+    internal GrabIndicator.Look GripLook => look;
+    /// <summary>What the camera map on the sample window shows now; null when there is no map.</summary>
+    internal CameraView? Camera => camera;
+    /// <summary>The sample window's top-left corner in the practice area (0 to 1 each way).</summary>
+    internal (double X, double Y) SampleCorner => (SampleStart + offsetX, SampleStart + offsetY);
     /// <summary>Shows the sample window again for the next attempt; repaints only when it changes.</summary>
-    internal void Restore() { if (ShowsResult) Reset(); }
+    internal void Restore() { if (ShowsResult && grab is null) Reset(); }
     internal void Complete(GestureDesktopAction value, GestureFrame? frame, GestureCompletion? completion = null)
     {
         action = value; origin = frame;
         heldCompletion = completion ?? (frame is null ? null : new GestureCompletion(Guid.NewGuid(), Guid.Empty, "Practice", value,
             Guid.Empty, frame.Left.Sign ?? GestureHandCondition.NotPresent, frame.Right.Sign ?? GestureHandCondition.NotPresent,
             frame.Left.TrackId, frame.Right.TrackId));
-        offsetX = offsetY = 0; Invalidate();
+        offsetX = offsetY = 0;
+        grab = null;
+        map = null; camera = null; followedAt = -1;
+        look = GrabIndicator.Look.Hidden;
+        if (value == GestureDesktopAction.MoveWindow && heldCompletion is { Holds: true } locked && frame is not null)
+        {
+            var tracker = new GrabTracker(locked, frame);
+            if (tracker.Anchored) { grab = tracker; SetLook(GrabIndicator.Look.Gripping); }
+        }
+        Invalidate();
     }
+
+    private void SetLook(GrabIndicator.Look value)
+    {
+        look = value;
+        lookSince = Environment.TickCount64;
+    }
+
+    // Follows the practice hand with the grab's own tracker and the same camera-to-screen map as a real
+    // window, with the practice area as the screen: held, gliding, slipping, lost and released look
+    // exactly as they will on a real window.
+    private void FollowGrab(GrabTracker tracker, GestureFrame? frame)
+    {
+        var hold = frame is null ? GrabHold.Lost : tracker.Update(frame);
+        if (frame is null || hold == GrabHold.Released)
+        {
+            grab = null;
+            camera = null;
+            SetLook(GrabIndicator.Look.Releasing);
+            Invalidate();
+            return;
+        }
+        var pushing = CameraEdge.None;
+        if (hold == GrabHold.Held)
+        {
+            if (map is null || mapAnchors != tracker.Anchors) Remap(tracker, (SampleStart + offsetX, SampleStart + offsetY));
+            double seconds = followedAt < 0 ? 0 : (frame.TimestampMilliseconds - followedAt) / 1000d;
+            followedAt = frame.TimestampMilliseconds;
+            var (wantedX, wantedY, glide) = map!.Follow(tracker.Position, seconds);
+            // The practice area has no other monitor: the sample window stays inside it, and glides no further.
+            double x = Math.Clamp(wantedX, 0, 1 - SampleSize), y = Math.Clamp(wantedY, 0, 1 - SampleSize);
+            offsetX = (float)(x - SampleStart);
+            offsetY = (float)(y - SampleStart);
+            if (glide != CameraEdge.None) Remap(tracker, (x, y), map);
+            pushing = WindowGestureActions.Unblocked(glide, (wantedX, wantedY), (x, y), 1e-9);
+        }
+        else followedAt = -1;
+        camera = CameraView.Of(map, tracker.Position, pushing, hold == GrabHold.Lost ? tracker.LostEdge : CameraEdge.None);
+        var next = hold switch
+        {
+            GrabHold.Slipping => GrabIndicator.Look.Slipping,
+            GrabHold.Lost => GrabIndicator.Look.Lost,
+            _ => look == GrabIndicator.Look.Gripping && Environment.TickCount64 - lookSince < GrabIndicator.GripMilliseconds
+                ? GrabIndicator.Look.Gripping : GrabIndicator.Look.Held,
+        };
+        if (next != look) SetLook(next);
+        Invalidate();
+    }
+
+    // A map from the hand's current place to this corner of the sample window (area units); the map it replaces
+    // is passed while the window glides, so the glide carries on.
+    private void Remap(GrabTracker tracker, (double X, double Y) corner, CameraReach? glide = null)
+    {
+        map = CameraReach.Begin(tracker.Position, tracker.Limits, corner, (SampleSize, SampleSize), (0, 0, 1, 1), glide);
+        mapAnchors = tracker.Anchors;
+    }
+
     internal void Follow(GestureFrame? frame)
     {
-        if (action != GestureDesktopAction.MoveWindow || origin is null || heldCompletion is null) return;
+        if (grab is GrabTracker tracker) { FollowGrab(tracker, frame); return; }
+        if (look == GrabIndicator.Look.Releasing)
+        {
+            if (Environment.TickCount64 - lookSince >= GrabIndicator.ReleaseMilliseconds) look = GrabIndicator.Look.Hidden;
+            Invalidate();
+        }
+        if (action != GestureDesktopAction.MoveWindow || origin is null || heldCompletion is null || heldCompletion.Holds) return;
         if (frame is null || frame.Mirror != origin.Mirror || !GestureMotion.MatchesCompletion(heldCompletion, frame) ||
             !GestureMotion.TryCenter(origin, heldCompletion.LeftSign, heldCompletion.RightSign, out var initial) ||
             !GestureMotion.TryCenter(frame, heldCompletion.LeftSign, heldCompletion.RightSign, out var current))
@@ -295,9 +399,26 @@ internal sealed class GestureActionPreview : Control
         if (action == GestureDesktopAction.CloseWindow) { title = "Sample window closed ✓"; window = area; }
         else if (action == GestureDesktopAction.MinimizeWindow) { title = "Minimized ✓"; window = new Rectangle(area.Left, area.Bottom - 32, area.Width / 2, 32); }
         else if (action == GestureDesktopAction.OpenStart) { title = "Start menu opened ✓"; window = area; }
+        else if (action == GestureDesktopAction.MoveWindow && heldCompletion?.Holds == true)
+            title = grab is not null ? look switch
+            {
+                GrabIndicator.Look.Slipping => "Letting go…",
+                GrabIndicator.Look.Lost when camera is { Exited: not CameraEdge.None } => "Your hand left the camera · bring it back",
+                GrabIndicator.Look.Lost => "Waiting for your hand",
+                _ when camera is { Pushing: not CameraEdge.None } => "Gliding · your hand is at the camera's edge",
+                _ => "Held · move your hand, then let go",
+            } : "Placed ✓";
         using var fill = new SolidBrush(action == GestureDesktopAction.CloseWindow ? Studio.Pane : Studio.Raised);
         using var line = new Pen(Studio.Accent, 2);
         e.Graphics.FillRectangle(fill, window); e.Graphics.DrawRectangle(line, window);
         TextRenderer.DrawText(e.Graphics, title, Studio.Strong, window, Studio.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+        if (look != GrabIndicator.Look.Hidden && action == GestureDesktopAction.MoveWindow)
+        {
+            // The lock shape on the sample window's top-left corner, exactly as on a real window.
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float scale = DeviceDpi / 96f;
+            GrabIndicator.DrawGrip(e.Graphics, new PointF(window.Left, window.Top), scale, 0,
+                GrabIndicator.Style(look, Environment.TickCount64 - lookSince), look == GrabIndicator.Look.Releasing ? null : camera);
+        }
     }
 }

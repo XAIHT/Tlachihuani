@@ -21,6 +21,14 @@ if (args.Length > 0 && args[0] == "--gesture-recording-session") return GestureR
 if (args is ["--logged-close-replay"]) return GestureRuntimeChecks.RunLoggedClose();
 if (args is ["--gesture-timing-sweep"]) return GestureTimingSweep.Run();
 if (args is ["--gesture-window-regressions"]) return WindowGestureActionChecks.Run();
+if (args is ["--claw-grab-regressions", var clawOutput]) return ClawGrabChecks.Run(clawOutput);
+if (args is ["--claw-grab-regressions", var clawPhotoOutput, var clawFrames]) return ClawGrabChecks.Run(clawPhotoOutput, clawFrames);
+// Opens one owned window and grabs it with a scripted claw at camera pace, so the lock shape can be watched
+// and photographed. Writes holding.txt mid-grab and waits up to 60 s for continue.txt before letting go.
+if (args is ["--claw-grab-demo", var demoOutput]) return ClawGrabChecks.RunDemo(demoOutput);
+// Opens the gesture editor with a Claw open → Claw closed Move window gesture, Lock ticked and the sign list open,
+// and keeps it on screen until "close-preview" appears in the output folder (or two minutes pass).
+if (args is ["--claw-editor-preview", var clawEditorOutput]) return GestureStateMachineUiChecks.RunClawPreview(clawEditorOutput);
 if (args is ["--gesture-library-regressions", var libraryOutput]) return GestureLibraryChecks.Run(libraryOutput);
 // Tlachihuani — Angela López Mendoza · XAIHT
 // Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi

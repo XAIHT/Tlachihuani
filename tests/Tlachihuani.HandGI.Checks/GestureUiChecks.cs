@@ -48,6 +48,7 @@ internal static class GestureUiChecks
             StartupUnavailable(app);
             Publication(app, folder);
             LegacySettings();
+            HandSignListChecks.Run(app);
             app.Shutdown();
             Throws<ObjectDisposedException>(() => app.EnsureEngine(), "Shutdown rejects engine resurrection");
             var restart = app.StartAsync(null!, null);

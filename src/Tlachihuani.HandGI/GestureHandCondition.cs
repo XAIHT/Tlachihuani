@@ -11,8 +11,14 @@ internal static class GestureHandCondition
     internal const string Present = "Present";
     internal const string NotPresent = "Not present";
     internal const string Indifferent = "Indifferent";
+    /// <summary>Thumb apart from the index fingertip, other fingers up: ready to grip. Read from the joints.</summary>
+    internal const string ClawOpen = "Claw open";
+    /// <summary>Thumb tip on the index fingertip, other fingers up: the grip. Read from the joints.</summary>
+    internal const string ClawClosed = "Claw closed";
 
     internal static bool IsSign(string? condition) => condition is not null && GestureStateMachine.Signs.Contains(condition);
+    /// <summary>Claw signs come from the finger joints (ClawEvidence), never from the sign classifier.</summary>
+    internal static bool IsJointSign(string? condition) => condition is ClawOpen or ClawClosed;
     /// <summary>The lane needs a tracked hand in view: a sign, or Present.</summary>
     internal static bool NeedsHand(string? condition) => IsSign(condition) || condition == Present;
     internal static bool IsCondition(string? condition) => IsSign(condition) || condition is Present or NotPresent or Indifferent;
@@ -22,6 +28,8 @@ internal static class GestureHandCondition
         Present => "Keep this hand in the camera view. Any sign counts.",
         NotPresent => "Keep this hand out of the camera view.",
         Indifferent => "This hand is ignored, whether visible or absent.",
+        ClawOpen => "Hold the thumb apart from the index fingertip, other fingers up, ready to grip.",
+        ClawClosed => "Touch the thumb tip to the index fingertip, other fingers up: the grip.",
         null => "Choose a sign or hand condition.",
         _ => "Show this sign clearly and hold it briefly."
     };
@@ -38,6 +46,9 @@ internal static class GestureHandCondition
         if (condition == NotPresent) return !hand.Visible;
         // Present asks only for a tracked hand in view: any sign, an unclear one, or none.
         if (condition == Present) return GestureRuntime.ValidTrack(hand);
+        // A claw is measured from the joints. The classifier's confidence does not apply to it.
+        if (IsJointSign(condition))
+            return GestureRuntime.ValidTrack(hand) && (condition == ClawClosed ? hand.ClawClosed : hand.ClawOpen) && !Contradicted(hand, condition);
         return IsSign(condition) && GestureRuntime.ValidTrack(hand) && hand.Sign == condition &&
             float.IsFinite(hand.Confidence) && hand.Confidence >= minimumConfidence && hand.Confidence <= 1 &&
             !Contradicted(hand, condition);
@@ -49,8 +60,11 @@ internal static class GestureHandCondition
     /// </summary>
     internal static bool Contradicted(GestureHandSample hand, string? condition) => condition switch
     {
-        "Open hand" => hand.FistShape,
+        // A thumb resting on the index fingertip is a grip, not an open hand.
+        "Open hand" => hand.FistShape || hand.ClawClosed,
         "Closed fist" or "Thumb up" or "Thumb down" => hand.OpenShape,
+        ClawOpen => hand.FistShape || hand.ClawClosed,
+        ClawClosed => hand.FistShape || hand.OpenShape,
         _ => false,
     };
 
@@ -64,6 +78,8 @@ internal static class GestureHandCondition
     {
         if (condition == Present) return hand.Visible && hand.TrackId > 0;
         if (!IsSign(condition) || !GestureRuntime.ValidTrack(hand) || Contradicted(hand, condition)) return false;
+        // A held claw is kept by the looser of its two joint thresholds; the classifier's sign does not compete with it.
+        if (IsJointSign(condition)) return condition == ClawClosed ? hand.ClawClosedHeld : hand.ClawOpenHeld;
         if (IsSign(hand.Sign) && hand.Sign != condition && hand.Confidence >= minimumConfidence) return false;
         return (condition == "Open hand" && hand.OpenShape) || (condition == "Closed fist" && hand.FistShape) ||
             (hand.NamedSign == condition && float.IsFinite(hand.NamedScore) &&
@@ -80,11 +96,15 @@ internal static class GestureHandCondition
         // both hands. An ignored hand cannot cancel a one-hand gesture because its track or sign is uncertain.
         (!NeedsHand(left) || !NeedsHand(right) || frame.Left.TrackId != frame.Right.TrackId);
 
-    /// <summary>One camera frame can satisfy both conditions. Present is satisfied by every sign.</summary>
+    /// <summary>
+    /// One camera frame can satisfy both conditions. Present is satisfied by every sign. Claw open is
+    /// measured from the joints while Open hand comes from the classifier, so one open hand can show both.
+    /// </summary>
     internal static bool Overlaps(string? first, string? second) =>
         IsCondition(first) && IsCondition(second) &&
         (first == Indifferent || second == Indifferent || first == second ||
-         (first == Present && IsSign(second)) || (second == Present && IsSign(first)));
+         (first == Present && IsSign(second)) || (second == Present && IsSign(first)) ||
+         (first, second) is (ClawOpen, "Open hand") or ("Open hand", ClawOpen));
 
     internal static bool Overlaps(GestureState first, GestureState second) =>
         Overlaps(first.LeftSign, second.LeftSign) && Overlaps(first.RightSign, second.RightSign);

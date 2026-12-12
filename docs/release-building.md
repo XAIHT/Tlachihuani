@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.4.0](releases/v1.4.0.md)**, released 10 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.5.0](releases/v1.5.0.md)**, released 12 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -116,10 +116,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.4.0**. The existing builder selects the
-`v1.4.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.5.0**. The existing builder selects the
+`v1.5.0` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.4.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.5.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -132,7 +132,7 @@ The current working tree supplies the code, including local edits. The builder
 stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
 in lockfiles to the selected stable version, including internal ranges previously
 pinned to a prerelease. On 7 December the documentation audit found 56 internal
-preview entries across 12 lockfiles. The 1.4.0 stamp also covers those ranges.
+preview entries across 12 lockfiles. The 1.5.0 stamp also covers those ranges.
 External package versions and hashes retain their locked values.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present.
 

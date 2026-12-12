@@ -13,7 +13,7 @@ internal sealed record WindowTarget(nint Handle, int ProcessId, long ProcessStar
 internal sealed record WindowActionResult(bool Success, string Message, WindowTarget? Target = null, bool IsMoving = false);
 
 /// <summary>Closed, typed Windows operations. Recognition and practice never invoke this implicitly.</summary>
-internal sealed class WindowGestureActions
+internal sealed partial class WindowGestureActions
 {
     private const uint ProcessQueryLimitedInformation = 0x1000, TokenQuery = 0x0008;
     private const int TokenElevation = 20;
@@ -26,7 +26,7 @@ internal sealed class WindowGestureActions
     private Move? _move;
     internal WindowActionResult LastResult { get; private set; } = new(true, "The active window receives the completed gesture.");
     internal string? LastTargetDiagnostic { get; private set; }
-    internal bool IsMoving => _move is not null;
+    internal bool IsMoving => _move is not null || _grab is not null;
 
     internal WindowGestureActions() { }
     private WindowGestureActions(HashSet<nint> ownedTestWindows) => _ownedTestWindows = ownedTestWindows;
@@ -87,12 +87,12 @@ internal sealed class WindowGestureActions
             return LastResult = new(false, "The active window changed before the gesture could act. Repeat the gesture.");
         if (completion.Action == GestureDesktopAction.OpenStart)
         {
-            _move = null;
+            StopMoving();
             if (_ownedTestWindows is not null || _verifiedExternalTestWindow is not null)
                 return LastResult = new(false, "Window-scoped checks cannot send Windows Start input.");
             return LastResult = OpenStart();
         }
-        _move = null;
+        StopMoving();
         // Resolve the foreground only now, when the complete gesture is ready to act.
         // No remembered selection or earlier stage can redirect it to another window.
         if (completion.Action == GestureDesktopAction.CloseWindow)
@@ -107,6 +107,8 @@ internal sealed class WindowGestureActions
         switch (completion.Action)
         {
             case GestureDesktopAction.MoveWindow:
+                // A locked finish sign grabs the window: it follows the hand until that sign is released.
+                if (completion.Holds) return LastResult = BeginGrab(target!, completion, frame);
                 if (!GestureMotion.TryCenter(frame, completion.LeftSign, completion.RightSign, out var initialCenter))
                     return LastResult = new(false, "Move window needs a recognized hand sign in its final stage.", target!);
                 bool restoring = IsIconic(target!.Handle) || IsZoomed(target!.Handle);
@@ -269,6 +271,7 @@ internal sealed class WindowGestureActions
 
     internal WindowActionResult UpdateMove(GestureFrame frame, bool actionsAllowed, GestureDispatchGuard guard = default)
     {
+        if (_grab is Grab grab) return UpdateGrab(grab, frame, actionsAllowed, guard);
         if (_move is not Move move) return LastResult;
         if (!actionsAllowed) return Cancel("Window movement paused.");
         if (frame.Mirror != move.Mirror) return Cancel("Window placed — camera orientation changed.");
@@ -308,14 +311,24 @@ internal sealed class WindowGestureActions
     }
 
     internal WindowActionResult Expire(long nowMilliseconds)
-        => _move is Move move && nowMilliseconds >= move.LastTimestamp && nowMilliseconds - move.LastTimestamp > GestureRuntime.MaximumFrameGapMilliseconds
+    {
+        long? last = _grab?.LastTimestamp ?? _move?.LastTimestamp;
+        return last is long seen && nowMilliseconds >= seen && nowMilliseconds - seen > GestureRuntime.MaximumFrameGapMilliseconds
             ? Cancel("Window placed — camera frames stopped.") : LastResult;
+    }
 
     internal WindowActionResult Cancel(string reason = "Gesture actions paused.")
     {
+        if (_grab is not null) return EndGrab(reason);
         var target = _move?.Target;
         _move = null;
         return LastResult = new(true, reason, target);
+    }
+
+    private void StopMoving()
+    {
+        _move = null;
+        if (_grab is not null) EndGrab("Window placed.");
     }
 
     private bool Validate(WindowTarget target, out string problem)

@@ -286,11 +286,19 @@ internal sealed partial class AppController
                 GestureId = pending.GestureId, GestureName = pending.Name };
         if (armed) attemptTrace.Observe(GestureFeedback, frame, received100ns, Log);
         GestureStatus = GestureFeedback.Message;
-        if (GestureFeedback.Status is GestureRuntimeStatus.Cancelled or GestureRuntimeStatus.Ambiguous) WindowActions.Cancel(GestureStatus);
+        // A held window belongs to its locked sign alone: another attempt that fails or
+        // overlaps never drops it. It ends only when that sign is released (or on a stop).
+        if (GestureFeedback.Status is GestureRuntimeStatus.Cancelled or GestureRuntimeStatus.Ambiguous && !WindowActions.IsGrabbing)
+            WindowActions.Cancel(GestureStatus);
         if (armed && newest)
         {
             if (WindowActions.IsMoving) RememberActionMessage(WindowActions.UpdateMove(frame, true, guard).Message);
-            if (GestureFeedback.Completion is { } completion)
+            if (GestureFeedback.Completion is { } held && WindowActions.IsGrabbing)
+            {
+                // While a window is held, no other gesture acts: let go of the window first.
+                Log.Info($"Gesture {held.Name}: recognized while a window is held; no action. Let go of the window first.");
+            }
+            else if (GestureFeedback.Completion is { } completion)
             {
                 var action = WindowActions.Execute(completion, frame, true, expectedForeground, guard);
                 GestureStatus = action.Message;
@@ -378,9 +386,11 @@ internal sealed partial class AppController
     {
         if (!hand.Visible) return side + (uncertain ? ": tracking uncertain" : ": no hand");
         if (hand.TrackId <= 0) return side + ": hand detected · tracking";
-        if (string.IsNullOrWhiteSpace(hand.Sign)) return side + ": hand detected · unknown sign";
+        // The claws come from the hand's shape (thumb-to-index gap), not from the sign model.
+        string claw = hand.ClawClosed ? " · claw closed" : hand.ClawOpen ? " · claw open" : "";
+        if (string.IsNullOrWhiteSpace(hand.Sign)) return side + (claw.Length > 0 ? ": " + claw[3..] : ": hand detected · unknown sign");
         float confidence = float.IsFinite(hand.Confidence) ? Math.Clamp(hand.Confidence, 0, 1) : 0;
-        return $"{side}: {hand.Sign} {confidence:P0}" + (hand.LandmarkCorroborated ? " (shape + model)" : "");
+        return $"{side}: {hand.Sign} {confidence:P0}" + (hand.LandmarkCorroborated ? " (shape + model)" : "") + claw;
     }
 
     private void NotifyGestureCompletion(GestureCompletion completion, GestureNotificationKind kind, string message, nint target = 0)
@@ -439,6 +449,9 @@ internal sealed partial class AppController
     {
         LandmarkCorroborated = hand.LandmarkCorroborated, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
         NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+        PinchRatio = hand.Visible ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
+        ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
+        ClawRoom = hand.Visible ? hand.ClawRoom : null, HandRoom = hand.Visible ? hand.HandRoom : null,
     };
 
     internal void BeginGesturePractice(Guid id)
@@ -470,7 +483,16 @@ internal sealed partial class AppController
     private void CloseGestureWindows()
     {
         gesturePractice?.Close();
+        WindowActions.GrabTick -= OnGrabTick;
         WindowActions.Cancel("HandGI is closing.");
+        WindowActions.CloseIndicator();
+    }
+
+    // While a window is held, the lock shape's display ticks also pump camera frames, so the window
+    // follows the newest hand position at the monitor's rate instead of waiting for the 33 ms timer.
+    private void OnGrabTick()
+    {
+        if (!IsClosed) PumpGestures();
     }
 }
 

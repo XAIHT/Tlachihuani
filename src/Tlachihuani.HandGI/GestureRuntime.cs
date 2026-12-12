@@ -13,6 +13,20 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     /// <summary>The classifier's strongest named sign ignoring "None", and its raw score.</summary>
     internal string? NamedSign { get; init; }
     internal float NamedScore { get; init; }
+    /// <summary>Thumb tip to index fingertip over the hand's length, from the joints; NaN when it cannot be measured.</summary>
+    internal float PinchRatio { get; init; } = float.NaN;
+    /// <summary>The joints show a closed claw (Claw closed). Claw signs never come from the classifier.</summary>
+    internal bool ClawClosed { get; init; }
+    /// <summary>The joints show an open claw (Claw open).</summary>
+    internal bool ClawOpen { get; init; }
+    /// <summary>Weaker evidence that keeps a held closed claw (hysteresis); it never starts one.</summary>
+    internal bool ClawClosedHeld { get; init; }
+    /// <summary>Weaker evidence that keeps a held open claw (hysteresis); it never starts one.</summary>
+    internal bool ClawOpenHeld { get; init; }
+    /// <summary>How far the hand can move before the camera stops seeing a held claw (camera coordinates); null when unmeasured.</summary>
+    internal global::HandGI.Core.Vision.FrameRoom? ClawRoom { get; init; }
+    /// <summary>How far the hand can move before any of its joints leaves the picture; null when unmeasured.</summary>
+    internal global::HandGI.Core.Vision.FrameRoom? HandRoom { get; init; }
 }
 internal sealed record GestureFrame(long Sequence, long TimestampMilliseconds, GestureHandSample Left, GestureHandSample Right,
     bool Mirror = true, bool HandPresenceUncertain = false, long? PreciseTimestamp100ns = null)
@@ -22,7 +36,11 @@ internal sealed record GestureFrame(long Sequence, long TimestampMilliseconds, G
 internal enum GestureRuntimeStatus { Idle, WaitingForHands, Holding, Progress, Correct, Ambiguous, Released, Cancelled }
 internal sealed record GestureCompletion(Guid Token, Guid GestureId, string Name, GestureDesktopAction Action,
     Guid StateId, string LeftSign, string RightSign, long LeftTrackId, long RightTrackId,
-    float MinimumConfidence = GestureRuntime.DefaultMinimumConfidence);
+    float MinimumConfidence = GestureRuntime.DefaultMinimumConfidence, bool LeftLock = false, bool RightLock = false)
+{
+    /// <summary>A locked finish sign holds what the gesture grabbed until that sign is released.</summary>
+    internal bool Holds => LeftLock || RightLock;
+}
 internal sealed record GestureRuntimeResult(GestureRuntimeStatus Status, string Message, Guid? GestureId = null,
     string? GestureName = null, Guid? CurrentStateId = null, int MatchCount = 0, int TotalStages = 0,
     string? ExpectedLeft = null, string? ExpectedRight = null, IReadOnlyList<Guid>? StartedGestureIds = null,
@@ -93,7 +111,9 @@ internal sealed class GestureRuntime
             prepared.Add(new Candidate(definition.Clone()));
         }
         _candidates = prepared.ToArray();
-        _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState) && !AsksPresence(candidate.StartState))
+        // Claw signs come from the joints, not the classifier's named sign, so a lookup by that sign cannot find them.
+        _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState) && !AsksPresence(candidate.StartState) &&
+                !GestureHandCondition.IsJointSign(candidate.StartState.LeftSign) && !GestureHandCondition.IsJointSign(candidate.StartState.RightSign))
             ? _candidates.Select(candidate => (candidate.StartState.LeftSign!, candidate.StartState.RightSign!)).ToHashSet()
             : null;
         Reset();
@@ -291,7 +311,9 @@ internal sealed class GestureRuntime
                 winner.Definition.Action, finish.Id, finish.LeftSign!, finish.RightSign!,
                 GestureHandCondition.IsSign(finish.LeftSign) ? frame.Left.TrackId : 0,
                 GestureHandCondition.IsSign(finish.RightSign) ? frame.Right.TrackId : 0,
-                winner.Definition.MinimumConfidence);
+                winner.Definition.MinimumConfidence,
+                finish.LeftLock && GestureHandCondition.IsSign(finish.LeftSign),
+                finish.RightLock && GestureHandCondition.IsSign(finish.RightSign));
             Latch(winner, finish);
             var result = Describe(winner, GestureRuntimeStatus.Correct, "READY — your gesture is correct!", started, timestamp) with { Completion = completion };
             ClearCandidates();

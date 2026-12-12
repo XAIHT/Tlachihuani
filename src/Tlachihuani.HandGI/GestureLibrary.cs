@@ -216,10 +216,15 @@ internal sealed class GestureLibrary
     }
 
     internal static string? ActionProblem(GestureStateMachine sequence, GestureDesktopAction action)
-        => action == GestureDesktopAction.MoveWindow && sequence.States.Any(state => state.IsFinish && state.HasSigns &&
-            !GestureHandCondition.IsSign(state.LeftSign) && !GestureHandCondition.IsSign(state.RightSign))
-            ? "Move window needs a recognized hand sign in every finish stage. That hand controls the movement."
-            : null;
+    {
+        if (action == GestureDesktopAction.MoveWindow && sequence.States.Any(state => state.IsFinish && state.HasSigns &&
+            !GestureHandCondition.IsSign(state.LeftSign) && !GestureHandCondition.IsSign(state.RightSign)))
+            return "Move window needs a recognized hand sign in every finish stage. That hand controls the movement.";
+        // Lock holds something after the gesture finishes; of the actions, only Move window holds anything.
+        if (action is not (GestureDesktopAction.MoveWindow or GestureDesktopAction.None) && sequence.States.Any(state => state.HasLock))
+            return "Lock holds a window while your hand keeps its sign. Choose Move window, or untick Lock.";
+        return null;
+    }
 
     private static string? ValidateLibrary(IReadOnlyList<GestureDefinition> definitions)
     {

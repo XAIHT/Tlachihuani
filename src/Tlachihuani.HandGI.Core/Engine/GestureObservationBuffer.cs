@@ -11,11 +11,23 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     public bool FistShape { get; init; }
     public string? NamedSign { get; init; }
     public float NamedScore { get; init; }
+    /// <summary>Claw facts from the finger joints (ClawEvidence); the gap is NaN when it cannot be measured.</summary>
+    public float PinchRatio { get; init; }
+    public bool ClawClosed { get; init; }
+    public bool ClawOpen { get; init; }
+    public bool ClawClosedHeld { get; init; }
+    public bool ClawOpenHeld { get; init; }
+    /// <summary>How far the hand can move before a held claw, or any of its joints, leaves the picture; null when unmeasured.</summary>
+    public Vision.FrameRoom? ClawRoom { get; init; }
+    public Vision.FrameRoom? HandRoom { get; init; }
 
     internal static GestureObservedHand From(HandFrame hand) => new(hand.HasHand, hand.TrackId, hand.SignName,
         hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0)
     {
         OpenShape = hand.OpenShape, FistShape = hand.FistShape, NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+        PinchRatio = hand.HasHand ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
+        ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
+        ClawRoom = hand.HasHand ? hand.ClawRoom : null, HandRoom = hand.HasHand ? hand.HandRoom : null,
     };
 }
 

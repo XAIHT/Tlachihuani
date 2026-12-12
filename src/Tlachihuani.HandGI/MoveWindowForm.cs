@@ -17,10 +17,12 @@ internal sealed class MoveWindowForm : Form
     private readonly List<GestureStateMachine> undo = [], redo = [];
     private readonly ListBox states = new() { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None,
         BackColor = Studio.Pane, ForeColor = Studio.Text, Font = Studio.Regular, AccessibleName = "Stages in this gesture", DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 58 };
-    private readonly ComboBox leftSign = SignChoice("Left hand sign"), rightSign = SignChoice("Right hand sign");
+    private readonly ComboBox leftSign = SignChoice("Left hand sign", false), rightSign = SignChoice("Right hand sign", true);
     private readonly NumericUpDown leftHold = HoldChoice("Left hand hold time in milliseconds"),
         rightHold = HoldChoice("Right hand hold time in milliseconds");
-    private readonly ComboBox newLeftSign = SignChoice("New stage left hand sign"), newRightSign = SignChoice("New stage right hand sign");
+    private readonly CheckBox leftLock = LockChoice("Lock the left hand sign"), rightLock = LockChoice("Lock the right hand sign");
+    private readonly ToolTip lockTips = new() { AutoPopDelay = 12000, InitialDelay = 400 };
+    private readonly ComboBox newLeftSign = SignChoice("New stage left hand sign", false), newRightSign = SignChoice("New stage right hand sign", true);
     private readonly StudioButton addStage = new("Add stage", ButtonTone.Primary) { Width = 190 };
     private readonly NumericUpDown seconds = new() { Minimum = .1m, Maximum = 300, DecimalPlaces = 1, Increment = .1m,
         Width = 84, Font = Studio.Strong, BackColor = Studio.Pane, ForeColor = Studio.Text, AccessibleName = "Total gesture time limit in seconds" };
@@ -151,9 +153,9 @@ internal sealed class MoveWindowForm : Form
             var bounds = new Rectangle(e.Bounds.X + 5, e.Bounds.Y, e.Bounds.Width - 10, line);
             TextRenderer.DrawText(e.Graphics, $"Stage {e.Index + 1:00}", Studio.Caption, bounds, Studio.Text);
             bounds.Y += line;
-            TextRenderer.DrawText(e.Graphics, "L · " + (state.LeftSign ?? "Choose condition"), Studio.Small, bounds, Studio.AccentHover);
+            TextRenderer.DrawText(e.Graphics, "L · " + (state.LeftSign ?? "Choose condition") + (state.LeftLock ? " · Lock" : ""), Studio.Small, bounds, Studio.AccentHover);
             bounds.Y += line;
-            TextRenderer.DrawText(e.Graphics, "R · " + (state.RightSign ?? "Choose condition"), Studio.Small, bounds, GestureGraphCanvas.RightColor);
+            TextRenderer.DrawText(e.Graphics, "R · " + (state.RightSign ?? "Choose condition") + (state.RightLock ? " · Lock" : ""), Studio.Small, bounds, GestureGraphCanvas.RightColor);
             e.DrawFocusRectangle();
         };
         addStage.Enabled = false;
@@ -176,6 +178,11 @@ internal sealed class MoveWindowForm : Form
         rightSign.SelectedIndexChanged += (_, _) => SetHandSign(true);
         leftHold.ValueChanged += (_, _) => SetHandHold(false);
         rightHold.ValueChanged += (_, _) => SetHandHold(true);
+        leftLock.CheckedChanged += (_, _) => SetHandLock(false);
+        rightLock.CheckedChanged += (_, _) => SetHandLock(true);
+        foreach (var box in new[] { leftLock, rightLock })
+            lockTips.SetToolTip(box, "Lock: when the gesture finishes on this stage, this hand's sign holds the window it grabbed.\n" +
+                "The window follows your hand until you let the sign go (open the claw). Finish stages only, with Move window.");
         finish.CheckedChanged += (_, _) =>
         {
             if (updating || canvas.SelectedState is not { } selected) return;
@@ -205,21 +212,68 @@ internal sealed class MoveWindowForm : Form
         RefreshEditor();
     }
 
-    private static ComboBox SignChoice(string name)
+    // The sign catalog: every choice shows its picture (SignIcons), drawn for this hand, and the open list
+    // adds one line that says what the picture means.
+    internal const int SignListItemHeight = 46, SignFieldItemHeight = 26, LockColumn = 80;
+
+    private static ComboBox SignChoice(string name, bool rightHand)
     {
         var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
             BackColor = Studio.Pane, ForeColor = Studio.Text, FlatStyle = FlatStyle.Flat, Font = Studio.Regular,
-            DrawMode = DrawMode.OwnerDrawFixed, AccessibleName = name, Margin = new Padding(0, 0, 8, 0),
-            AccessibleDescription = "Choose a sign, Present to require this hand in view with any sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent." };
-        choice.DrawItem += (_, e) =>
-        {
-            using var fill = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Studio.Hover : Studio.Pane);
-            e.Graphics.FillRectangle(fill, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.Index < 0 ? "Choose a condition..." : (string)choice.Items[e.Index]!, choice.Font,
-                e.Bounds, e.Index < 0 ? Studio.Muted : Studio.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-            e.DrawFocusRectangle();
-        };
+            DrawMode = DrawMode.OwnerDrawVariable, IntegralHeight = false,
+            AccessibleName = name, Margin = new Padding(0, 0, 8, 0),
+            AccessibleDescription = "Choose a sign, Present to require this hand in view with any sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent. Each choice shows a picture of the sign." };
+        choice.MeasureItem += (_, e) => e.ItemHeight = choice.LogicalToDeviceUnits(SignListItemHeight);
+        choice.DrawItem += (_, e) => DrawSignItem(choice, e, rightHand);
         return choice;
+    }
+
+    private static void DrawSignItem(ComboBox choice, DrawItemEventArgs e, bool rightHand)
+    {
+        bool field = (e.State & DrawItemState.ComboBoxEdit) != 0;
+        using (var fill = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Studio.Hover : Studio.Pane))
+            e.Graphics.FillRectangle(fill, e.Bounds);
+        string? item = e.Index >= 0 && e.Index < choice.Items.Count ? choice.Items[e.Index] as string : null;
+        const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        if (item is null)
+        {
+            TextRenderer.DrawText(e.Graphics, "Choose a condition...", choice.Font, e.Bounds, Studio.Muted, Flags);
+            e.DrawFocusRectangle();
+            return;
+        }
+        int inset = choice.LogicalToDeviceUnits(field ? 2 : 5);
+        int size = Math.Max(8, e.Bounds.Height - inset * 2);
+        var picture = new Rectangle(e.Bounds.X + choice.LogicalToDeviceUnits(4), e.Bounds.Y + (e.Bounds.Height - size) / 2, size, size);
+        SignIcons.Draw(e.Graphics, item, picture, leftHand: !rightHand, rightHand ? GestureGraphCanvas.RightColor : Studio.AccentHover);
+        var text = Rectangle.FromLTRB(picture.Right + choice.LogicalToDeviceUnits(8), e.Bounds.Top, e.Bounds.Right - 2, e.Bounds.Bottom);
+        if (field) TextRenderer.DrawText(e.Graphics, item, choice.Font, text, Studio.Text, Flags);
+        else
+        {
+            int half = text.Height / 2;
+            TextRenderer.DrawText(e.Graphics, item, Studio.Strong, text with { Height = half }, Studio.Text,
+                TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, SignIcons.Describe(item), Studio.Small, text with { Y = text.Y + half, Height = text.Height - half },
+                Studio.Muted, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+        e.DrawFocusRectangle();
+    }
+
+    private static CheckBox LockChoice(string name) => new()
+    {
+        Text = "Lock", AutoSize = false, Dock = DockStyle.Fill, Font = Studio.Regular, ForeColor = Studio.Text,
+        Margin = new Padding(0), TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleLeft,
+        ImageAlign = ContentAlignment.MiddleLeft, AccessibleName = name,
+        AccessibleDescription = "Lock holds: when the gesture finishes on this stage, the window it grabbed stays held while this hand keeps its sign, and is placed when the hand lets the sign go. Available for a hand sign on a finish stage; the gesture's action must be Move window."
+    };
+
+    private void SetHandLock(bool right)
+    {
+        var input = right ? rightLock : leftLock;
+        if (updating || !input.Enabled || canvas.SelectedState is not { } selected) return;
+        if (input.Checked == (right ? selected.RightLock : selected.LeftLock)) return;
+        Remember();
+        if (right) selected.RightLock = input.Checked; else selected.LeftLock = input.Checked;
+        RefreshEditor();
     }
 
     private static NumericUpDown HoldChoice(string name) => new()
@@ -237,6 +291,8 @@ internal sealed class MoveWindowForm : Form
         if (value == (right ? selected.RightSign : selected.LeftSign)) return;
         Remember();
         if (right) selected.RightSign = value; else selected.LeftSign = value;
+        // Only a hand sign can hold: Present, Not present and Indifferent clear that hand's Lock.
+        if (!GestureHandCondition.IsSign(value)) { if (right) selected.RightLock = false; else selected.LeftLock = false; }
         RefreshEditor();
     }
 
@@ -295,20 +351,23 @@ internal sealed class MoveWindowForm : Form
         workspace.Controls.Add(canvas, 0, 2);
         var inspector = Studio.Grid([-1], [24, 20, 34, 30]);
         inspector.Controls.Add(selection, 0, 0);
+        // Each hand: its sign (with its picture), its hold time, and its Lock box.
         var labels = Studio.Grid([-1, 12, -1], [-1]);
-        var leftLabels = Studio.Grid([-1, 8, 102], [-1]);
+        var leftLabels = Studio.Grid([-1, 8, 102, 8, LockColumn], [-1]);
         leftLabels.Controls.Add(Studio.Label("Left hand", Studio.Small, Studio.AccentHover), 0, 0);
         leftLabels.Controls.Add(Studio.Label("Left hold (ms)", Studio.Small, Studio.AccentHover), 2, 0);
-        var rightLabels = Studio.Grid([-1, 8, 102], [-1]);
+        leftLabels.Controls.Add(Studio.Label("Left lock", Studio.Small, Studio.AccentHover), 4, 0);
+        var rightLabels = Studio.Grid([-1, 8, 102, 8, LockColumn], [-1]);
         rightLabels.Controls.Add(Studio.Label("Right hand", Studio.Small, GestureGraphCanvas.RightColor), 0, 0);
         rightLabels.Controls.Add(Studio.Label("Right hold (ms)", Studio.Small, GestureGraphCanvas.RightColor), 2, 0);
+        rightLabels.Controls.Add(Studio.Label("Right lock", Studio.Small, GestureGraphCanvas.RightColor), 4, 0);
         labels.Controls.Add(leftLabels, 0, 0); labels.Controls.Add(rightLabels, 2, 0);
         inspector.Controls.Add(labels, 0, 1);
         var inputs = Studio.Grid([-1, 12, -1], [-1]);
-        var leftInputs = Studio.Grid([-1, 8, 102], [-1]);
-        leftInputs.Controls.Add(leftSign, 0, 0); leftInputs.Controls.Add(leftHold, 2, 0);
-        var rightInputs = Studio.Grid([-1, 8, 102], [-1]);
-        rightInputs.Controls.Add(rightSign, 0, 0); rightInputs.Controls.Add(rightHold, 2, 0);
+        var leftInputs = Studio.Grid([-1, 8, 102, 8, LockColumn], [-1]);
+        leftInputs.Controls.Add(leftSign, 0, 0); leftInputs.Controls.Add(leftHold, 2, 0); leftInputs.Controls.Add(leftLock, 4, 0);
+        var rightInputs = Studio.Grid([-1, 8, 102, 8, LockColumn], [-1]);
+        rightInputs.Controls.Add(rightSign, 0, 0); rightInputs.Controls.Add(rightHold, 2, 0); rightInputs.Controls.Add(rightLock, 4, 0);
         inputs.Controls.Add(leftInputs, 0, 0); inputs.Controls.Add(rightInputs, 2, 0);
         inspector.Controls.Add(inputs, 0, 2);
         start.Height = connect.Height = 28;
@@ -441,6 +500,13 @@ internal sealed class MoveWindowForm : Form
         rightHold.Enabled = selected is not null && GestureHandCondition.IsCondition(selected.RightSign) && selected.RightSign != GestureHandCondition.Indifferent;
         leftHold.Value = selected?.LeftHoldMilliseconds ?? 200;
         rightHold.Value = selected?.RightHoldMilliseconds ?? 200;
+        // Lock is offered for a hand sign on a finish stage. A Lock that no longer fits stays
+        // untickable, and the editor says why, so nothing is silently dropped.
+        leftLock.Checked = selected?.LeftLock == true;
+        rightLock.Checked = selected?.RightLock == true;
+        leftLock.Enabled = selected is not null && (selected.LeftLock || selected.IsFinish && GestureHandCondition.IsSign(selected.LeftSign));
+        rightLock.Enabled = selected is not null && (selected.RightLock || selected.IsFinish && GestureHandCondition.IsSign(selected.RightSign));
+        RefreshLockPictures();
         delete.Text = canvas.SelectedTransition is null ? "Delete stage" : "Delete link";
         finish.Checked = selected?.IsFinish == true;
         start.Enabled = selected is not null && selected.Id != document.StartStateId;
@@ -508,6 +574,50 @@ internal sealed class MoveWindowForm : Form
         UiTrace.Attach(this);
         base.OnLoad(e);
         states.ItemHeight = LogicalToDeviceUnits(58);
+        foreach (var choice in new[] { leftSign, rightSign, newLeftSign, newRightSign })
+        {
+            // The closed field shows a small picture; the open list shows each sign large, with its description.
+            choice.ItemHeight = LogicalToDeviceUnits(SignFieldItemHeight);
+            choice.DropDownHeight = LogicalToDeviceUnits(SignListItemHeight) * Math.Max(1, choice.Items.Count) + LogicalToDeviceUnits(4);
+            choice.DropDownWidth = LogicalToDeviceUnits(380);
+        }
+        RefreshLockPictures();
         canvas.ResetView();
+    }
+
+    private readonly Dictionary<(bool Right, bool Locked, bool Enabled, int Size), Bitmap> lockPictures = [];
+
+    // The Lock box shows a padlock in the hand's colour: open while unticked, closed while ticked.
+    private void RefreshLockPictures()
+    {
+        int size = LogicalToDeviceUnits(16);
+        foreach (var (box, right) in new[] { (leftLock, false), (rightLock, true) })
+        {
+            var key = (right, box.Checked, box.Enabled, size);
+            if (!lockPictures.TryGetValue(key, out var picture))
+            {
+                picture = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(picture))
+                {
+                    g.Clear(Color.Transparent);
+                    var color = !box.Enabled ? Studio.Muted : right ? GestureGraphCanvas.RightColor : Studio.AccentHover;
+                    SignIcons.DrawPadlock(g, new RectangleF(0, 0, size, size), color, open: !box.Checked, keyhole: Studio.Pane);
+                }
+                lockPictures[key] = picture;
+            }
+            if (!ReferenceEquals(box.Image, picture)) box.Image = picture;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            leftLock.Image = rightLock.Image = null;
+            foreach (var picture in lockPictures.Values) picture.Dispose();
+            lockPictures.Clear();
+            lockTips.Dispose();
+        }
+        base.Dispose(disposing);
     }
 }

@@ -19,7 +19,7 @@ internal static class GestureStateMachineChecks
         Directory.CreateDirectory(evidence);
         var tests = new (string Name, Action Run)[]
         {
-            ("exactly the five requested design signs", Choices),
+            ("exactly the requested design signs: the five model signs and the two claws", Choices),
             ("one paired stage is a valid complete gesture", SingleState),
             ("either hand can change while the other holds its sign", OneHandChanges),
             ("unselected hands stay editable but cannot be accepted", IncompleteHands),
@@ -57,8 +57,9 @@ internal static class GestureStateMachineChecks
 
     private static void Choices()
     {
-        Require(GestureStateMachine.Signs.SequenceEqual(new[] { "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand" }),
-            "The editor's sign list differs from the five requested choices.");
+        Require(GestureStateMachine.Signs.SequenceEqual(new[] { "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
+                GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed }),
+            "The editor's sign list differs from the requested choices (the five model signs, then Claw open and Claw closed).");
         var graph = new GestureStateMachine();
         Throws<ArgumentException>(() => graph.AddState("I love you", "Thumb up", 0, 0));
         Throws<ArgumentException>(() => graph.AddState("Thumb up", "I love you", 0, 0));

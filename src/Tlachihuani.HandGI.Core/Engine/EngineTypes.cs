@@ -69,6 +69,20 @@ public sealed class HandFrame
     public bool OpenShape;
     /// <summary>The landmarks alone show the four fingers folded (a fist or a thumb sign). Never changes SignName.</summary>
     public bool FistShape;
+    /// <summary>Thumb tip to index fingertip over the hand's length (see ClawEvidence); NaN when it cannot be measured.</summary>
+    public float PinchRatio = float.NaN;
+    /// <summary>The joints alone show a closed claw: thumb tip on the index fingertip, other fingers up. Never changes SignName.</summary>
+    public bool ClawClosed;
+    /// <summary>The joints alone show an open claw: thumb apart from the index fingertip, other fingers up. Never changes SignName.</summary>
+    public bool ClawOpen;
+    /// <summary>Weaker evidence that keeps a closed claw already held (hysteresis); it never starts one.</summary>
+    public bool ClawClosedHeld;
+    /// <summary>Weaker evidence that keeps an open claw already held (hysteresis); it never starts one.</summary>
+    public bool ClawOpenHeld;
+    /// <summary>How far this hand can move before a held closed claw leaves the picture (FrameRoom); null when unmeasured.</summary>
+    public FrameRoom? ClawRoom;
+    /// <summary>How far this hand can move before any of its joints leaves the picture; null when unmeasured.</summary>
+    public FrameRoom? HandRoom;
     /// <summary>The classifier's strongest named sign, ignoring "None", and its raw score.</summary>
     public string? NamedSign;
     public float NamedScore;
@@ -86,6 +100,9 @@ public sealed class HandFrame
         SignName = null;
         Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
         OpenShape = FistShape = false;
+        PinchRatio = float.NaN;
+        ClawClosed = ClawOpen = ClawClosedHeld = ClawOpenHeld = false;
+        ClawRoom = HandRoom = null;
         NamedSign = null;
         NamedScore = 0;
         Array.Clear(Landmarks);
@@ -101,6 +118,13 @@ public sealed class HandFrame
         destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
         destination.OpenShape = OpenShape;
         destination.FistShape = FistShape;
+        destination.PinchRatio = PinchRatio;
+        destination.ClawClosed = ClawClosed;
+        destination.ClawOpen = ClawOpen;
+        destination.ClawClosedHeld = ClawClosedHeld;
+        destination.ClawOpenHeld = ClawOpenHeld;
+        destination.ClawRoom = ClawRoom;
+        destination.HandRoom = HandRoom;
         destination.NamedSign = NamedSign;
         destination.NamedScore = NamedScore;
         destination.HandednessConfidence = HandednessConfidence;
@@ -147,6 +171,18 @@ public sealed class HandFrame
         bool present = observation.Presence is >= .90f and <= 1f;
         OpenShape = present && OpenPalmEvidence.Shape(observation, width, height) > 0;
         FistShape = present && !OpenShape && FistEvidence.Shape(observation, width, height);
+        // The claw gap is measured on every tracked hand: a held claw must survive a frame whose
+        // presence dips (motion blur), while starting a claw needs the same clear hand as the shapes.
+        var claw = ClawEvidence.Measure(observation, width, height);
+        PinchRatio = claw.Gap;
+        ClawClosed = present && claw.Closed && !FistShape && !OpenShape;
+        ClawOpen = present && claw.Open && !FistShape;
+        ClawClosedHeld = claw.ClosedHeld;
+        ClawOpenHeld = claw.OpenHeld && !FistShape;
+        // How far the hand can move before the camera stops seeing a held sign: the window grab maps this
+        // room onto the screen, so the hand never runs out of camera before the window reaches an edge.
+        ClawRoom = FrameRoom.ForClaw(observation.Landmarks, width, height);
+        HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
         NamedSign = NamedWinner(Ready, out NamedScore);
     }
 
