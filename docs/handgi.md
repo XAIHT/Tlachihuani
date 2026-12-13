@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.5.1](releases/v1.5.1.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.5.2](releases/v1.5.2.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -54,7 +54,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.5.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 12 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.5.2 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 13 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -78,7 +78,7 @@ gesture you made earlier keeps working: it gets the 150 ms lock time, and holdin
 no longer uses up its timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.5.1 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.5.2 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -411,7 +411,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.5.1 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.5.2 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

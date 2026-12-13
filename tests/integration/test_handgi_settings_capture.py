@@ -35,6 +35,27 @@ class CaptureTests(unittest.TestCase):
     def read_installed(self):
         return capture.capture(APP, self.user, READER, self.root)["HandGI"]
 
+    def test_post_uninstall_rejects_missing_inputs_before_reading_defaults(self):
+        app = self.root / "app"
+        app.mkdir()
+        for name in capture.ASSEMBLIES:
+            (app / name).write_bytes(b"fixture")
+        with self.assertRaisesRegex(ValueError, "settings.json"):
+            capture.capture(app, self.user, READER, self.root, require_saved=True)
+        (self.user / "settings.json").write_text('{"PalmThreshold": 0.73}')
+        with self.assertRaisesRegex(ValueError, "gesture library"):
+            capture.capture(app, self.user, READER, self.root, require_saved=True)
+
+    @unittest.skipUnless(READER.is_file() and (APP / capture.ASSEMBLIES[0]).is_file(), "Build ReleaseSettingsReader and select a HandGI installation")
+    def test_post_uninstall_accepts_explicit_empty_library_and_preserves_settings(self):
+        self.write_slot("gestures.library.json.slot-a", {"FormatVersion": 1, "Gestures": []})
+        (self.user / "settings.json").write_text('{"PalmThreshold": 0.73}')
+        original = {p: p.read_bytes() for p in self.user.rglob("*") if p.is_file()}
+        data = capture.capture(APP, self.user, READER, self.root, require_saved=True)["HandGI"]
+        self.assertEqual(data["Gestures"], [])
+        self.assertEqual(data["Settings"]["PalmThreshold"], 0.73)
+        self.assertEqual(original, {p: p.read_bytes() for p in self.user.rglob("*") if p.is_file()})
+
     @unittest.skipUnless(READER.is_file() and (APP / capture.ASSEMBLIES[0]).is_file(), "Build ReleaseSettingsReader and select a HandGI installation")
     def test_external_profile_legacy_rows_and_recovered_diagram(self):
         external = self.root / "my-external.json"

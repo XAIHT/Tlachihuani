@@ -4,18 +4,22 @@
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
 
-Latest version: **[1.5.1](docs/releases/v1.5.1.md)**, released 13 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
+Latest version: **[1.5.2](docs/releases/v1.5.2.md)**, released 13 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
 companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. `Directory.Build.props` declares 1.5.1. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
+for source verification. `Directory.Build.props` declares 1.5.2. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically (the tag must be an ancestor of the current checkout; uncommitted changes are built and recorded in `source.json`), stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
 
+## Capture after uninstall · 1.5.2
+
+[Build-Release-With-Installed-HandGI.cmd](Build-Release-With-Installed-HandGI.cmd) uses the installed reader when available. After removal it captures the saved settings and gesture library or legacy diagram with the freshly built reader. Keep ordinary builds on the versioned master. See the [capture rules](docs/release-building.md#handgi-release-settings).
+
 ## HandGI claw grab and Try it list · 1.5.0 · 12 December 2026
 
-**Claw open** and **Claw closed** are measured from the hand's joints by `ClawEvidence`, with separate start and stop thresholds. The finish stage of a **Move window** gesture may set `LeftLock` or `RightLock`. While that claw stays closed, `GrabTracker` and `WindowGestureActions` hold the active window and move it with the hand. `CameraReach` maps the camera's usable edges to the screen's edges, and at an edge the window glides. `GrabIndicator` draws the bracket and a camera map made only of shapes. Never draw the camera's picture on the screen. `HandSignWatch` fills **Try it → Last signs** with every sign, Present and Not present for each hand, never Indifferent, one line per settled change. The release master gives new users four enabled gestures: **Minimize Window** (replacing 1.4.0's Close on the same right-hand sequence), **Maximize-Window**, **Open Start** and **Move Window**. See [the claw guide](docs/handgi.md#grab-a-window-with-the-claw) and the [dated checks](docs/verification/2026-12-11-handgi-claw-grab.md).
+**Claw open** and **Claw closed** are measured from the hand's joints by `ClawEvidence`, with separate start and stop thresholds. The finish stage of a **Move window** gesture may set `LeftLock` or `RightLock`. While that claw stays closed, `GrabTracker` and `WindowGestureActions` hold the active window and move it with the hand. `CameraReach` maps the camera's usable edges to the screen's edges, and at an edge the window glides. `GrabIndicator` draws the bracket and a camera map made only of shapes. Never draw the camera's picture on the screen. `HandSignWatch` fills **Try it → Last signs** with every sign, Present and Not present for each hand, never Indifferent, one line per settled change. The release master gives new users four enabled gestures: **Close**, **Maximize-Window**, **Open Start** and **Move Window**. In 1.5.1, **Minimize Window** replaced Close for new profiles. See [the claw guide](docs/handgi.md#grab-a-window-with-the-claw) and the [dated checks](docs/verification/2026-12-11-handgi-claw-grab.md).
 
 ## HandGI first-use configuration · 1.4.0 · 10 December 2026
 
@@ -133,7 +137,7 @@ for `FlowRegistry.Idle` before closing. Keep the compiler and the pill validator
 Tlamatini. Since 1.1.0 (commit `41b045a`) the open window publishes
 its process record (`process.json`): **Services… → Runtime → Flow Pills → Stop** asks it to
 stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](docs/flow-pills.md)
-for behavior, limits and dated evidence. It ships in 1.0.0 through 1.5.1 and is verified from
+for behavior, limits and dated evidence. It ships in 1.0.0 through 1.5.2 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI

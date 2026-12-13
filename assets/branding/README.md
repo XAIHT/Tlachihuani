@@ -14,6 +14,6 @@ The README uses local SVG badges for the current version/channel, Windows platfo
 .NET and REST API. They share the hero's slate, blue, teal and gold palette and do not
 depend on an external badge service. Keep `badge-version.svg` aligned with
 the README's release notes. The current documentation badge reads **LATEST
-RELEASE v1.5.1**, using the existing gold accent; its title and accessible label
+RELEASE v1.5.2**, using the existing gold accent; its title and accessible label
 match. Angela declared 1.0.0 the first official release, after the pre-releases,
-on 25 November 2026; 1.0.1 followed on 26 November as a fix release, 1.2.0 on 30 November, 1.2.1 on 6 December, 1.3.0 on 8 December, 1.4.0 on 10 December and 1.5.0 on 12 December. The latest release is [1.5.1](../../docs/releases/v1.5.1.md), released 13 December 2026. Update the README, badge text and accessible label together when the release version changes.
+on 25 November 2026; 1.0.1 followed on 26 November as a fix release, 1.2.0 on 30 November, 1.2.1 on 6 December, 1.3.0 on 8 December, 1.4.0 on 10 December and 1.5.0 on 12 December. The latest release is [1.5.2](../../docs/releases/v1.5.2.md), released 13 December 2026. Update the README, badge text and accessible label together when the release version changes.

@@ -63,13 +63,29 @@ try {
         $record | Set-Content -LiteralPath (Join-Path $run 'source.json') -Encoding UTF8
     }
     if($CaptureInstalledHandGI){
-        $steps['Capturar la configuracion de HandGI instalado'] = {
-            # Build and test processes use a sandbox. The capture reads the signed-in operator's data.
-            $installedUser=Join-Path $env:LOCALAPPDATA 'XAIHT\Tlachihuani\HandGI'
+        # Pin the reader for both passes. After uninstall, the fresh publication
+        # supplies the assemblies and model catalog, never the operator's data.
+        $app=Join-Path $env:ProgramFiles 'XAIHT\Tlachihuani\HandGI'
+        $hasApp=Test-Path -LiteralPath (Join-Path $app 'Tlachihuani.HandGI.dll') -PathType Leaf
+        $hasCore=Test-Path -LiteralPath (Join-Path $app 'Tlachihuani.HandGI.Core.dll') -PathType Leaf
+        if(($hasApp -ne $hasCore) -or (!$hasApp -and (Test-Path -LiteralPath (Join-Path $app 'Tlachihuani.HandGI.exe')))){
+            throw "Instalacion incompleta de HandGI en $app. Revisa los archivos antes de capturar."
+        }
+        $captureParams=@{
+            HandGIUserDirectory=Join-Path $env:LOCALAPPDATA 'XAIHT\Tlachihuani\HandGI'
+            InstallDirectory=$app
+        }
+        if(!$hasApp){
+            $captureParams.InstallDirectory=Join-Path $publish 'HandGI'
+            $captureParams.RequireSaved=$true
+            Write-Host 'HandGI desinstalado. Se leera tu configuracion con el HandGI generado en esta compilacion.'
+        }
+        $captureStep = {
             $master=Join-Path $root 'config\HandGI.ReleaseSettings.json'
             $snapshot=Join-Path $run 'HandGI.ReleaseSettings.json'
-            Write-Host "Datos de HandGI: $installedUser"
-            & "$PSScriptRoot\Capture-HandGIReleaseSettings.ps1" -HandGIUserDirectory $installedUser -OutputPath $snapshot
+            Write-Host "Datos de HandGI: $($captureParams.HandGIUserDirectory)"
+            Write-Host "Lector de HandGI: $($captureParams.InstallDirectory)"
+            & "$PSScriptRoot\Capture-HandGIReleaseSettings.ps1" @captureParams -OutputPath $snapshot
             $captureHash=Get-ReleaseFileHash $snapshot
             # Publish the exact bytes captured for this run, even if another editor
             # changes the repository master. The MSI must later match this snapshot.
@@ -84,12 +100,16 @@ try {
             }
             Write-Host "SHA-256 de la configuracion capturada: $captureHash"
         }
+        if($hasApp){$steps['Capturar la configuracion de HandGI instalado']=$captureStep}
     }
     $steps['Compilar el codigo local y ejecutar las pruebas'] = {
         & "$PSScriptRoot\Build.ps1" -Mode Check -Rebuild:$CaptureInstalledHandGI
     }
     $steps['Generar los seis componentes para Windows x64'] = {
         & "$PSScriptRoot\Build.ps1" -Mode Publish -PublishDirectory $publish
+    }
+    if($CaptureInstalledHandGI -and !$hasApp){
+        $steps['Capturar la configuracion guardada de HandGI']=$captureStep
     }
     $steps['Crear el MSI, Installer.exe y el ZIP'] = {
         & "$PSScriptRoot\Build-Setup.ps1" -PublishDirectory $publish -WorkDirectory $setupWork -OutputDirectory $setupOutput
@@ -105,12 +125,12 @@ try {
         if($LASTEXITCODE){throw 'Fallo la verificacion del ZIP.'}
     }
     if($CaptureInstalledHandGI){
-        $steps['Comparar tu instalacion con el HandGI extraido del MSI'] = {
+        $steps['Comparar tu configuracion guardada con el HandGI extraido del MSI'] = {
             $layout=Join-Path $payloadCheck 'installed-layout'
             $embedded=Join-Path $layout 'Setup\HandGI.ReleaseSettings.json'
             if((Get-ReleaseFileHash $embedded) -ne $captureHash){throw 'La configuracion del MSI difiere de la captura inicial.'}
-            & "$PSScriptRoot\Capture-HandGIReleaseSettings.ps1" -VerifyOnly -HandGIUserDirectory $installedUser -OutputPath $embedded -CompareDirectory (Join-Path $layout 'HandGI')
-            Write-Host "Paridad verificada con la instalacion. SHA-256 de HandGI: $captureHash"
+            & "$PSScriptRoot\Capture-HandGIReleaseSettings.ps1" @captureParams -VerifyOnly -OutputPath $embedded -CompareDirectory (Join-Path $layout 'HandGI')
+            Write-Host "Paridad verificada con los datos guardados. SHA-256 de HandGI: $captureHash"
         }
     }
     $steps['Entregar el ZIP y su SHA-256 en dist'] = {

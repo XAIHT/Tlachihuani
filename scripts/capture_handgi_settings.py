@@ -104,12 +104,12 @@ def capture_models(catalog, installed, user_dir):
     return models
 
 
-def capture(installed, user_dir, reader, scratch, compare=None):
+def capture(installed, user_dir, reader, scratch, compare=None, *, require_saved=False):
     if not user_dir.is_dir():
-        raise ValueError("No installed HandGI user data at " + str(user_dir))
+        raise ValueError("No saved HandGI user data at " + str(user_dir))
     directories = [installed] if compare is None else [installed, compare]
     assemblies = {directory: assembly_hashes(directory) for directory in directories}
-    # The existing installed deserializer selects a slot on a private copy. The operator's
+    # The chosen HandGI deserializer selects a slot on a private copy. The operator's
     # files stay read-only, including while an open editor saves another revision.
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch, prefix="handgi-capture-") as directory:
@@ -117,6 +117,13 @@ def capture(installed, user_dir, reader, scratch, compare=None):
         if snapshot.resolve().parent != scratch.resolve():
             raise ValueError("Unexpected capture directory")
         paths = inputs(user_dir)
+        # With no installation, never mistake an empty or partially cleared
+        # data directory for a request to ship a new user's defaults.
+        if require_saved:
+            if "settings.json" not in paths:
+                raise ValueError("Missing saved HandGI settings.json in " + str(user_dir))
+            if not any(name in paths for name in LIBRARY_NAMES):
+                raise ValueError("Missing saved HandGI gesture library or legacy diagram in " + str(user_dir))
         hashes = {}
         for key, src in paths.items():
             data = src.read_bytes()
@@ -140,7 +147,7 @@ def capture(installed, user_dir, reader, scratch, compare=None):
             raise RuntimeError("HandGI was replaced during capture. Run capture again.")
         check = {key: digest(src.read_bytes()) for key, src in inputs(user_dir).items()}
         if hashes != check:
-            raise RuntimeError("The installed configuration changed during capture. Run capture again.")
+            raise RuntimeError("The saved configuration changed during capture. Run capture again.")
         settings = effective["Settings"]
         if settings.get("LastProfile"):
             settings["LastProfile"] = Path(settings["LastProfile"]).name
@@ -174,12 +181,18 @@ def main():
     parser.add_argument("--scratch", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--require-saved", action="store_true",
+                        help="After uninstall, require saved settings and a gesture library or legacy diagram")
     args = parser.parse_args()
-    data = capture(args.installed, args.user, args.reader, args.scratch, args.compare)
+    try:
+        data = capture(args.installed, args.user, args.reader, args.scratch, args.compare,
+                       require_saved=args.require_saved)
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.exit(1, f"HandGI: {error}\n")
     if args.verify_only:
         paths = list(differences(read_json(args.output), data))
         if paths:
-            raise ValueError(f"{len(paths)} differences from the installation: " + ", ".join(paths[:20]))
+            parser.exit(1, f"HandGI: {len(paths)} differences from the saved configuration: " + ", ".join(paths[:20]) + "\n")
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=args.output.parent, prefix=".handgi-", suffix=".tmp",

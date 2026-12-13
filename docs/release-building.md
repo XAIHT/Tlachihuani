@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.5.1](releases/v1.5.1.md)**, released 13 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.5.2](releases/v1.5.2.md)**, released 13 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -18,10 +18,10 @@ before the checks, before publishing, before the Jobs runtime and before setup).
 another window is in front it prints **Waiting for this PowerShell window to be in
 front. Click inside it to continue (up to 90 seconds)** and stops if nobody clicks
 inside it in time. A capture build also checks visibility before capturing and before
-comparing with the installation. A run takes about four minutes once its packages are
+comparing the saved settings with the MSI. A run takes about four minutes once its packages are
 cached.
 
-## Compilar con la configuración instalada de HandGI
+## Compilar con la configuración guardada de HandGI
 
 Abre `Build-Release-With-Installed-HandGI.cmd` con doble clic en el Explorador, o
 ejecuta este comando desde una consola de PowerShell visible en la raíz del repositorio.
@@ -31,10 +31,22 @@ ejecuta este comando desde una consola de PowerShell visible en la raíz del rep
 ```
 
 Este acceso ejecuta `Build-Release.cmd -CaptureInstalledHandGI`. Al elegirlo,
-autorizas que la configuración efectiva de HandGI de tu instalación, incluidos
+autorizas que la configuración guardada de HandGI de tu usuario de Windows, incluidos
 sus perfiles y gestos, actualice [el archivo maestro](../config/HandGI.ReleaseSettings.json)
 antes de empaquetar. Para compilar con el maestro que ya está en el proyecto,
 ejecuta `.\Build-Release.cmd`.
+
+**Si ya desinstalaste Tlachihuani, usa el mismo comando.** El lanzador lee
+`%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI` con la cuenta que configuró los gestos.
+Si HandGI sigue instalado, la captura se hace en la etapa 2. Si se desinstaló,
+la captura pasa a la etapa 4 y usa el lector de HandGI que se acaba de compilar
+en la etapa 3. Puedes hacerlo sin reinstalar la versión anterior y sin encender
+la cámara.
+
+Después de desinstalar, conserva `settings.json`, la carpeta `profiles` y las
+copias de la biblioteca de gestos o del diagrama anterior. Una biblioteca
+guardada vacía es válida. Si faltan los ajustes o ambas copias de la biblioteca
+y del diagrama, la captura se detiene y conserva el maestro anterior.
 
 La etiqueta estable local de mayor versión numérica determina el número de la
 distribución. Se compila el árbol de trabajo actual, incluidos sus cambios locales.
@@ -44,9 +56,9 @@ cada 20 segundos y registra **TERMINADA** o **FALLIDA**. El registro queda en
 `artifacts\release-builds\<ejecución>\build.log`.
 
 Antes de entregar el ZIP, el compilador extrae del MSI el archivo de HandGI,
-comprueba su SHA-256 contra la captura inicial y compara cómo leen tus datos el
-HandGI instalado y el empaquetado. Si guardas parámetros distintos durante la
-compilación, la comparación indica el campo que cambió y conserva el ZIP anterior.
+comprueba su SHA-256 contra la captura inicial y vuelve a leer tus datos con el
+lector de la captura y con el del MSI. Si guardas parámetros distintos después
+de la captura, la comparación indica el campo que cambió y conserva el ZIP anterior.
 
 Cuando veas **READY**, tendrás `dist\Tlachihuani-<versión>-windows-x64.zip` y
 su archivo `.zip.sha256`. Si abriste el lanzador con doble clic, pulsa una tecla
@@ -118,10 +130,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.5.1**. The existing builder selects the
-`v1.5.1` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.5.2**. The existing builder selects the
+`v1.5.2` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.5.1-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.5.2-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -134,7 +146,7 @@ The current working tree supplies the code, including local edits. The builder
 stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
 in lockfiles to the selected stable version, including internal ranges previously
 pinned to a prerelease. On 7 December the documentation audit found 56 internal
-preview entries across 12 lockfiles. The 1.5.1 stamp also covers those ranges.
+preview entries across 12 lockfiles. The 1.5.2 stamp also covers those ranges.
 External package versions and hashes retain their locked values.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present. In a capture run, `source.json` is written before the capture replaces the master. The captured file is kept in the run folder as `HandGI.ReleaseSettings.json`, and its SHA-256 is printed in the build log.
 
@@ -142,7 +154,15 @@ No Git commit, push or upload is performed. A local `source.json` records the ta
 
 The release builder takes HandGI's initial configuration from [config/HandGI.ReleaseSettings.json](../config/HandGI.ReleaseSettings.json). The version 1 document contains the effective HandGI settings, named profiles, gesture definitions with their enabled states, and any captured copies of the three supported product models. `LastProfile` stores a filename so that HandGI can resolve the profile on another PC.
 
-When Ángela explicitly requests a new capture, run the first command from the repository root in a visible PowerShell window. It replaces the master using the installed HandGI reader and a private copy of the signed-in operator's data. The second command compares the current installation with the master, reports differing JSON paths and leaves the master intact.
+Use `Build-Release-With-Installed-HandGI.cmd` to capture and build even after
+uninstalling. Both paths read the signed-in Windows user's saved files under
+`%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI`. If HandGI has been removed, the
+launcher uses the DLLs and models from this run's fresh `publish\HandGI` folder.
+It requires saved settings and a gesture library or legacy diagram. A partial
+installation with missing reader DLLs stops the build. The ordinary
+`Build-Release.cmd` continues to use the versioned master.
+
+For a standalone capture while HandGI is installed, run the first command from the repository root in a visible PowerShell window. It replaces the master using the installed HandGI reader and a private copy of the signed-in operator's data. The second command compares the current installation with the master, reports differing JSON paths and leaves the master intact.
 
 ```powershell
 .\scripts\Capture-HandGIReleaseSettings.ps1
@@ -157,8 +177,8 @@ Ordinary builds read the versioned file directly. The MSI installs exactly one c
 
 1. Acquires a build lock and creates fresh staging under `artifacts/release-builds`.
 2. Tests numeric tag selection and version stamping, then stamps the product.
-3. With `Build-Release-With-Installed-HandGI.cmd` only: captures the installed HandGI
-   settings and replaces the master.
+3. For a capture build with HandGI installed, reads the saved settings and replaces
+   the master. After uninstall this step moves to immediately after step 5.
 4. Restores locked dependencies, builds and runs the lifecycle checks and the
    Remote-Controller checks.
 5. Publishes Service, Control, Tray, Jobs, RCServer and HandGI (with its three models)
@@ -169,8 +189,9 @@ Ordinary builds read the versioned file directly. The MSI installs exactly one c
    packaged HandGI settings bytes and HandGI's first start with the camera off.
 8. Checks the six-file ZIP allowlist, CRC, manifest, file sizes and SHA-256 hashes,
    and that Installer.exe embeds exactly the verified MSI.
-9. With `Build-Release-With-Installed-HandGI.cmd` only: compares the MSI's HandGI
-   files and settings with the installation.
+9. For a capture build, verifies the MSI settings against the initial capture
+   and compares how the original capture reader and the MSI reader interpret
+   the saved data.
 10. Copies the verified ZIP and checksum into `dist`. Failed builds leave previous
     release files intact. Each successful rebuild replaces the same version's ZIP;
     other versions remain. Logs and staging are retained for inspection.

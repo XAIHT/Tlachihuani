@@ -1,6 +1,6 @@
-# Project files · 1.5.1
+# Project files · 1.5.2
 
-[**Tlachihuani 1.5.1**](releases/v1.5.1.md) was released on 13 December 2026. This inventory covers the source checkout on 13 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.5.2**](releases/v1.5.2.md) was released on 13 December 2026. This inventory covers the source checkout on 13 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -70,6 +70,7 @@ docs/releases/v1.3.0.md
 docs/releases/v1.4.0.md
 docs/releases/v1.5.0.md
 docs/releases/v1.5.1.md
+docs/releases/v1.5.2.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md

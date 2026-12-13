@@ -20,12 +20,19 @@ SCRIPTS = {
     "scripts/Build.ps1": r"""
 param($Mode, $PublishDirectory, [switch]$Rebuild)
 if ($Mode -eq 'Check') { [IO.File]::WriteAllText((Join-Path $PWD 'build-mode.txt'), $Rebuild.IsPresent.ToString()) }
-if ($Mode -eq 'Publish') { [void][IO.Directory]::CreateDirectory((Join-Path $PublishDirectory 'HandGI')) }
+if ($Mode -eq 'Publish') {
+    $app=Join-Path $PublishDirectory 'HandGI'
+    [void][IO.Directory]::CreateDirectory($app)
+    [IO.File]::WriteAllText((Join-Path $app 'Tlachihuani.HandGI.dll'), 'published')
+}
 """,
     "scripts/Build-Setup.ps1": r"""
 param($PublishDirectory, $WorkDirectory, $OutputDirectory)
 if ($env:HANDGI_TEST_CASE -eq 'source-replaced') {
     [IO.File]::WriteAllText((Join-Path $PWD 'config\HandGI.ReleaseSettings.json'), 'replacement')
+}
+if ($env:HANDGI_TEST_CASE -eq 'uninstalled-edited') {
+    [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'XAIHT\Tlachihuani\HandGI\settings.json'), 'changed')
 }
 [void][IO.Directory]::CreateDirectory($WorkDirectory)
 [IO.File]::WriteAllText((Join-Path $WorkDirectory 'Tlachihuani.msi'), 'fixture MSI')
@@ -53,10 +60,14 @@ shutil.copyfile("config/HandGI.ReleaseSettings.json", layout / "Setup/HandGI.Rel
 """,
     "tests/integration/check_setup_zip.py": "pass",
     "scripts/Capture-HandGIReleaseSettings.ps1": r"""
-param($HandGIUserDirectory, $OutputPath, $InstallDirectory, $CompareDirectory, [switch]$VerifyOnly)
+param($HandGIUserDirectory, $OutputPath, $InstallDirectory, $CompareDirectory, [switch]$VerifyOnly, [switch]$RequireSaved)
 # Record exactly what the builder requested; fixtures deliberately use different data roots.
 if (!$HandGIUserDirectory) { throw 'Missing explicit HandGI user directory.' }
 $installed = [IO.File]::ReadAllText((Join-Path $HandGIUserDirectory 'settings.json'))
+$reader = [IO.File]::ReadAllText((Join-Path $InstallDirectory 'Tlachihuani.HandGI.dll'))
+if ($env:HANDGI_TEST_CASE -like 'uninstalled*') {
+    if (!$RequireSaved -or $reader -ne 'published') { throw 'Expected fresh HandGI and retained settings.' }
+} elseif ($RequireSaved -or $reader -ne 'fixture') { throw 'Expected original installed reader.' }
 if ($VerifyOnly) {
     [IO.File]::WriteAllText((Join-Path $PWD 'verified.path'), $OutputPath)
     if (!(Test-Path -LiteralPath $CompareDirectory -PathType Container)) { throw 'Missing packaged directory.' }
@@ -81,8 +92,18 @@ class HandGIReleaseBuildTests(unittest.TestCase):
         repo = Path(isolated.name)
         scripts = repo / "scripts"
         scripts.mkdir()
-        for name in ("Build-Release.ps1", "Assert-Visible.ps1"):
-            shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+        shutil.copyfile(ROOT / "scripts/Assert-Visible.ps1", scripts / "Assert-Visible.ps1")
+        shutil.copyfile(ROOT / "scripts/Build-Release.ps1", scripts / "ReleaseUnderTest.ps1")
+        # Windows can recreate ProgramFiles when cmd starts PowerShell. Set the
+        # fixture path inside that process so a real installation is never used.
+        (scripts / "Build-Release.ps1").write_text(r"""
+param([switch]$CaptureInstalledHandGI)
+$env:ProgramFiles=Join-Path $PWD 'Program Files'
+& "$PSScriptRoot\ReleaseUnderTest.ps1" -CaptureInstalledHandGI:$CaptureInstalledHandGI
+if (!$?) { exit 1 }
+""", encoding="utf-8")
+        for name in ("Build-Release.cmd", "Build-Release-With-Installed-HandGI.cmd"):
+            shutil.copyfile(ROOT / name, repo / name)
         for relative, source in SCRIPTS.items():
             target = repo / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -93,8 +114,11 @@ class HandGIReleaseBuildTests(unittest.TestCase):
         programs = repo / "Program Files"
         app = programs / "XAIHT/Tlachihuani/HandGI"
         app.mkdir(parents=True)
-        for file in ("Tlachihuani.HandGI.dll", "Tlachihuani.HandGI.Core.dll", "Tlachihuani.HandGI.exe"):
-            (app / file).write_bytes(b"fixture")
+        if not scenario.startswith("uninstalled"):
+            for file in ("Tlachihuani.HandGI.dll", "Tlachihuani.HandGI.Core.dll", "Tlachihuani.HandGI.exe"):
+                if scenario == "partial" and file == "Tlachihuani.HandGI.dll":
+                    continue
+                (app / file).write_bytes(b"fixture")
         for directory, value in ((installed, "installed settings"), (sandbox, "sandbox settings")):
             directory.mkdir(parents=True)
             (directory / "settings.json").write_text(value, encoding="utf-8")
@@ -104,14 +128,20 @@ class HandGIReleaseBuildTests(unittest.TestCase):
         dist.mkdir()
         (dist / BUNDLE).write_bytes(b"previous archive")
         (dist / (BUNDLE + ".sha256")).write_bytes(b"previous checksum")
-        env = dict(os.environ, LOCALAPPDATA=str(local), PROGRAMFILES=str(programs),
+        env = dict(os.environ, LOCALAPPDATA=str(local),
                    TLACHIHUANI_USER_DIR=str(sandbox.parent), HANDGI_TEST_CASE=scenario)
         capture = scenario != "ordinary-build"
-        success = scenario in ("success", "ordinary-build")
-        command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", str(scripts / "Build-Release.ps1")]
-        if capture:
-            command.append("-CaptureInstalledHandGI")
+        success = scenario in ("success", "ordinary-build", "uninstalled")
+        launcher = "Build-Release-With-Installed-HandGI.cmd" if capture else "Build-Release.cmd"
+        command = ["cmd.exe", "/d", "/c", launcher]
         result = subprocess.run(command, cwd=repo, env=env)
+        if scenario == "partial":
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((repo / "captured.path").exists())
+            self.assertFalse((repo / "build-mode.txt").exists())
+            self.assertEqual((repo / "config" / MASTER).read_bytes(), b"previous settings")
+            self.assertEqual((dist / BUNDLE).read_bytes(), b"previous archive")
+            return
         if capture:
             self.assertEqual(Path((repo / "captured.path").read_text(encoding="utf-8-sig")), installed)
         else:
@@ -166,6 +196,15 @@ class HandGIReleaseBuildTests(unittest.TestCase):
 
     def test_captures_installed_profile_and_verifies_final_msi(self):
         self.run_build("success")
+
+    def test_uninstalled_captures_retained_settings_using_this_publication(self):
+        self.run_build("uninstalled")
+
+    def test_uninstalled_changed_settings_block_dist(self):
+        self.run_build("uninstalled-edited")
+
+    def test_partial_installation_does_not_fall_back_to_fresh_reader(self):
+        self.run_build("partial")
 
     def test_master_replaced_before_packaging_blocks_dist(self):
         self.run_build("source-replaced")

@@ -8,13 +8,13 @@
       "tlachihuani.core": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Contracts": "[1.5.1, )"
+          "Tlachihuani.Contracts": "[1.5.2, )"
         }
       },
       "tlachihuani.rc": {
         "type": "Project",
         "dependencies": {
-          "Tlachihuani.Contracts": "[1.5.1, )"
+          "Tlachihuani.Contracts": "[1.5.2, )"
         }
       }
     },

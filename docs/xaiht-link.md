@@ -1,6 +1,6 @@
 # xaiht.org link, remote prompts and Tlachihuani.log
 
-Latest version: **[1.5.1](releases/v1.5.1.md)**. Requested by Angela López Mendoza
+Latest version: **[1.5.2](releases/v1.5.2.md)**. Requested by Angela López Mendoza
 on 19 November 2026.
 
 A signed-in user of **xaiht.org** opens **Tlamatini-RC**, selects her computer

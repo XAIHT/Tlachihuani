@@ -5,7 +5,8 @@ param(
     [string]$InstallDirectory = (Join-Path $env:ProgramFiles 'XAIHT\Tlachihuani\HandGI'),
     [string]$HandGIUserDirectory,
     [string]$CompareDirectory,
-    [string]$OutputPath
+    [string]$OutputPath,
+    [switch]$RequireSaved
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -38,9 +39,10 @@ try {
     $params = @('-B', (Join-Path $PSScriptRoot 'capture_handgi_settings.py'), '--installed', $InstallDirectory,
         '--user', $HandGIUserDirectory, '--reader', $reader, '--scratch', $workRoot, '--output', $OutputPath)
     if ($VerifyOnly) { $params += '--verify-only' }
+    if ($RequireSaved) { $params += '--require-saved' }
     if ($CompareDirectory) { $params += @('--compare', $CompareDirectory) }
     & python @params
-    if ($LASTEXITCODE) { throw "HandGI release settings did not pass comparison ($LASTEXITCODE)." }
+    if ($LASTEXITCODE) { throw "HandGI could not capture or verify the saved configuration ($LASTEXITCODE)." }
 } finally {
     foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
 }

@@ -1,12 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem The release script selects the installed reader or this build's HandGI after uninstall.
+echo Se usara la configuracion guardada de HandGI del usuario actual.
 call "%~dp0Build-Release.cmd" -CaptureInstalledHandGI %*
 set "buildResult=%ERRORLEVEL%"
 
 rem Keep the result visible when Explorer opened a temporary cmd /c window.
 rem A caller using PowerShell, an existing prompt, or CI receives the result immediately.
 if defined CI goto finish
-powershell.exe -NoProfile -NonInteractive -Command ^
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference = 'Stop'; try {" ^
   "  if ([Console]::IsInputRedirected) { exit 1 };" ^
   "  $self = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID);" ^

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/releases/v1.5.1.md"><img src="assets/branding/badge-version.svg" alt="Tlachihuani v1.5.1, latest release — release notes" /></a>
+  <a href="docs/releases/v1.5.2.md"><img src="assets/branding/badge-version.svg" alt="Tlachihuani v1.5.2, latest release — release notes" /></a>
   <a href="#installation"><img src="assets/branding/badge-windows.svg" alt="Windows 11 x64 installation" /></a>
   <a href="packaging/setup/README.md"><img src="assets/branding/badge-package.svg" alt="Offline ZIP installation package" /></a>
   <a href="#build-from-source"><img src="assets/branding/badge-dotnet.svg" alt="Build with .NET 10" /></a>
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b>Latest release: <a href="docs/releases/v1.5.1.md">v1.5.1</a></b> · first official release <a href="docs/releases/v1.0.0.md">v1.0.0</a> (after pre-releases 0.1.0–0.40.1) ·
+  <b>Latest release: <a href="docs/releases/v1.5.2.md">v1.5.2</a></b> · first official release <a href="docs/releases/v1.0.0.md">v1.0.0</a> (after pre-releases 0.1.0–0.40.1) ·
   <a href="LICENSE"><b>MIT License</b></a><br />
   Offline Windows installer &amp; uninstaller · Self-contained .NET 10 + CPython/libtorrent · Optional XT at sign-in · Control Panel removal
 </p>
@@ -110,7 +110,7 @@
 Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 0 background services. Each Windows service runs as its own virtual account (`NT SERVICE\*`), and remote phone prompts travel exclusively over XT's outgoing HTTPS connection.
 
 <p align="center">
-  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.5.1 architecture diagram: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera and DirectML hand models for volume and active-window gestures, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
+  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.5.2 architecture diagram: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera and DirectML hand models for volume and active-window gestures, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
 </p>
 
 <details>
@@ -250,9 +250,9 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 
 ## Security and current boundaries
 
-| Area | Implemented guarantee | Current 1.5.1 boundary |
+| Area | Implemented guarantee | Current 1.5.2 boundary |
 | :--- | :--- | :--- |
-| **Service privilege & startup** | Three separate own-process virtual accounts (`NT SERVICE\*`), Manual/stopped on install and reboot with the graphical installer; the developer scripts in `packaging/windows` register the primary and Jobs services as Automatic (Delayed Start). Optional login shortcut starts XT only—never services or downloads. | Clean-Windows installation and reboot acceptance of the 1.5.1 package remain open gates ([1.5.1 notes](docs/releases/v1.5.1.md)). |
+| **Service privilege & startup** | Three separate own-process virtual accounts (`NT SERVICE\*`), Manual/stopped on install and reboot with the graphical installer; the developer scripts in `packaging/windows` register the primary and Jobs services as Automatic (Delayed Start). Optional login shortcut starts XT only—never services or downloads. | Clean-Windows installation and reboot acceptance of the 1.5.2 package remain open gates ([1.5.2 notes](docs/releases/v1.5.2.md)). |
 | **Closed operation surface** | ACL-protected local named pipes and loopback-only HTTP (`Host`, `Origin`, `Sec-Fetch-Site`, CSP, `no-store`, rate limiting). Never executes arbitrary commands, executable paths, or browser-supplied PIDs. XT's **Stop Services** ends a service only through the process Windows names for it, after checking its executable against the installation. | `Tlachihuani.Elevated` force-stop helper and the separate **Panels → Tlachihuani** lifecycle modal remain planned design targets. |
 | **xaiht.org phone prompts** | Outgoing-only HTTPS long polling (no open ports/firewall rules), DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). Since 1.2.0 a key waiting for website approval keeps its local grants, and a revoked or removed key withdraws them ([xaiht.org link](docs/xaiht-link.md)). | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
 | **Local Remote-Controller** | Loopback-only (`127.0.0.1:12481`), P-256 non-exportable browser signing keys, 5-minute single-use invitations with full fingerprint comparison, DOMPurify HTML sanitization, `outcome_unknown` on disconnect instead of replay. | Direct LAN/VPN/Internet transport, ML-KEM-1024 / ML-DSA-87 post-quantum profile (`post-quantum-required` fails closed) and phone audio capture remain disabled ([Remote-Controller](docs/remote-controller.md)). |
@@ -268,8 +268,8 @@ Requires **Windows 11 x64**. The offline package bundles private **.NET 10** and
 
 ### Install with the Windows wizard
 
-1. **Extract the release archive.** Download `Tlachihuani-1.5.1-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
-2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.5.1**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
+1. **Extract the release archive.** Download `Tlachihuani-1.5.2-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
+2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.5.2**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
 3. **Locate XT.** After **Installation complete**, XT opens gray in your normal session (check the hidden-icons arrow beside the clock). **Start menu** and **Desktop** shortcuts always reopen it. If the wizard itself was launched elevated, launch XT from either shortcut in your normal desktop session.
 4. **Start services on demand.** All three services remain **Stopped / Manual** after installation and reboot. Signing in opens XT only if you opted in. Choose **XT → Start Services** when you want the components online. This also launches HandGI, which opens the selected or available camera on a fresh installed start. **HandGI → Camera → Turn the camera off** stops capture.
 
@@ -304,12 +304,12 @@ Create the complete, verified offline distributable from a visible Command Promp
 Build-Release.cmd
 ```
 
-Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.5.1, `v1.5.1`; suffixed tags like `v1.5.1-rc.1` are ignored; the tag must be an ancestor of the current checkout, and uncommitted changes are built and recorded in `source.json`), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
+Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.5.2, `v1.5.2`; suffixed tags like `v1.5.2-rc.1` are ignored; the tag must be an ancestor of the current checkout, and uncommitted changes are built and recorded in `source.json`), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
 
 * `dist\Tlachihuani-<version>-windows-x64.zip`
 * `dist\Tlachihuani-<version>-windows-x64.zip.sha256`
 
-The ordinary build packages the versioned HandGI settings. To capture the installed operator’s HandGI settings and build with them, use `Build-Release-With-Installed-HandGI.cmd`. It replaces `config/HandGI.ReleaseSettings.json` in this checkout with the captured settings, so later ordinary builds package them too. Logs and source provenance stay under `artifacts/release-builds/`. See the [release command guide](docs/release-building.md) for prerequisites and version selection. The first build that includes HandGI downloads its graphics-card packages into the builder's own package folder; if that restore stalls, see [when restore stalls](docs/release-building.md#when-restore-stalls).
+The ordinary build packages the versioned HandGI settings. To capture your Windows account’s saved HandGI settings and build with them, use `Build-Release-With-Installed-HandGI.cmd`. This also works after uninstalling Tlachihuani. The launcher uses the new build’s HandGI reader if the installed copy is gone. It replaces `config/HandGI.ReleaseSettings.json` in this checkout with the captured settings, so later ordinary builds package them too. Logs and source provenance stay under `artifacts/release-builds/`. See the [release command guide](docs/release-building.md) for prerequisites and version selection. The first build that includes HandGI downloads its graphics-card packages into the builder's own package folder. If that restore stalls, see [when restore stalls](docs/release-building.md#when-restore-stalls).
 
 <details>
 <summary><b>PowerShell component commands, tracing knobs &amp; solution layout</b></summary>
@@ -351,7 +351,13 @@ This development profile does not enable Internet access, modify installed appli
 
 ---
 
-## What's new in 1.5.1
+## What's new in 1.5.2
+
+[**1.5.2**](docs/releases/v1.5.2.md) lets you build with your saved HandGI configuration even after uninstalling Tlachihuani. The capture command uses the freshly built reader when the installed copy is gone. Keep the saved settings and gesture library or legacy diagram. The ordinary builder still uses the versioned master. [Choose a build method](docs/release-building.md#handgi-release-settings)
+
+### 1.5.1 · Torrenter, shutdown and first-use gestures
+
+For new profiles, **Minimize Window** replaced **Close** for the right-hand Open hand → Closed fist sequence. Existing libraries keep their actions.
 
 Released 13 December 2026, [**1.5.1**](docs/releases/v1.5.1.md) keeps Torrenter responsive during fast downloads by limiting repeated alert messages and writing the trace in the background. If transfer counts take longer to arrive, **XT → Show panel → Services… → Runtime** shows **Busy**. You can still open the workspace while its listener is running. Counts return when the engine answers.
 
@@ -359,7 +365,7 @@ Released 13 December 2026, [**1.5.1**](docs/releases/v1.5.1.md) keeps Torrenter 
 
 ### 1.5.0 · HandGI claw grab and Try it list
 
-Released 12 December 2026, **1.5.0** lets HandGI grab the active window with a claw. Close your claw, thumb tip on the index fingertip, and the window follows your hand; open it to let go. The camera's edges reach the screen's edges, the window glides when your hand reaches an edge, and a small camera map shows where your hand is without ever showing the camera's picture. New users get four enabled gestures: **Minimize Window** (it replaces 1.4.0's Close on the same right-hand sequence), **Maximize-Window**, **Open Start** and **Move Window**. **Try it** now lists every sign each hand makes, and when a hand comes into view or leaves. Requested by Angela López Mendoza and implemented by Claude (Opus 5.5). [Release notes](docs/releases/v1.5.0.md) · [Claw guide](docs/handgi.md#grab-a-window-with-the-claw).
+Released 12 December 2026, **1.5.0** lets HandGI grab the active window with a claw. Close your claw, thumb tip on the index fingertip, and the window follows your hand; open it to let go. The camera's edges reach the screen's edges, the window glides when your hand reaches an edge, and a small camera map shows where your hand is without ever showing the camera's picture. New users get four enabled gestures: **Close**, **Maximize-Window**, **Open Start** and **Move Window**. **Try it** now lists every sign each hand makes, and when a hand comes into view or leaves. Requested by Angela López Mendoza and implemented by Claude (Opus 5.5). [Release notes](docs/releases/v1.5.0.md) · [Claw guide](docs/handgi.md#grab-a-window-with-the-claw).
 
 ### 1.4.0 · HandGI first-use configuration
 
@@ -428,7 +434,7 @@ Tlachihuani **1.0.0** is the first official release after pre-releases `0.1.0` t
 
 | For operators & users | For developers & verification |
 | :--- | :--- |
-| [1.5.1 release notes](docs/releases/v1.5.1.md) · [1.5.0](docs/releases/v1.5.0.md) · [1.4.0](docs/releases/v1.4.0.md) · [1.3.0](docs/releases/v1.3.0.md) · [1.2.1](docs/releases/v1.2.1.md) · [1.2.0](docs/releases/v1.2.0.md) · [1.0.1](docs/releases/v1.0.1.md) · [1.0.0](docs/releases/v1.0.0.md) · [0.38.0](docs/releases/v0.38.0.md) · [0.37.0](docs/releases/v0.37.0.md) · [0.36.0](docs/releases/v0.36.0.md) · [0.3.3](docs/releases/v0.3.3.md) | [Architecture & process planes](docs/architecture.md) |
+| [1.5.2 release notes](docs/releases/v1.5.2.md) · [1.5.1](docs/releases/v1.5.1.md) · [1.5.0](docs/releases/v1.5.0.md) · [1.4.0](docs/releases/v1.4.0.md) · [1.3.0](docs/releases/v1.3.0.md) · [1.2.1](docs/releases/v1.2.1.md) · [1.2.0](docs/releases/v1.2.0.md) · [1.0.1](docs/releases/v1.0.1.md) · [1.0.0](docs/releases/v1.0.0.md) · [0.38.0](docs/releases/v0.38.0.md) · [0.37.0](docs/releases/v0.37.0.md) · [0.36.0](docs/releases/v0.36.0.md) · [0.3.3](docs/releases/v0.3.3.md) | [Architecture & process planes](docs/architecture.md) |
 | [Flow Pills guide](docs/flow-pills.md) · [HandGI gesture guide](docs/handgi.md) | [Controller commands & JSON protocol](docs/control-protocol.md) |
 | [xaiht.org link, phone prompts & Tlachihuani.log](docs/xaiht-link.md) | [Release building guide](docs/release-building.md) · [Visible execution policy](docs/development-execution.md) |
 | [Exploring Tlachihuani.log (log viewer)](docs/log-viewer.md) | [Tlamatini integration design](docs/tlamatini-integration.md) |
