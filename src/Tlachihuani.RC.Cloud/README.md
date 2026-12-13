@@ -19,7 +19,7 @@ fixture credentials.
 No request URL, credential, ticket or content is routine telemetry.
 
 This is a runnable development foundation, not production Internet acceptance.
-Public deployment, independently trusted client distribution and the reviewed ML-KEM-1024 / ML-DSA-87 transport remain future gates for this cloud host. The installed [1.5.0 website link](../../docs/xaiht-link.md) uses XT’s separate outgoing HTTPS connection. OIDC code
+Public deployment, independently trusted client distribution and the reviewed ML-KEM-1024 / ML-DSA-87 transport remain future gates for this cloud host. The installed [1.5.1 website link](../../docs/xaiht-link.md) uses XT’s separate outgoing HTTPS connection. OIDC code
 flow and durable local link-denial records are implemented for the isolated lab. The host reports post_quantum:false and public_remote_enabled:false.
 Fixture-mode credentials are explicit test data, never copied Tlamatini
 passwords. OIDC users map by exact issuer and immutable subject. Sessions/routes
@@ -64,7 +64,8 @@ GET /api/hosted/bootstrap establishes an anonymous pre-auth session if needed
 and returns {mode,profile,post_quantum,public_remote_enabled,user,csrf_token}.
 The mode is hosted, and user is null or {id,username}. The response also gives
 authentication_mode and login_url (/auth/login for OIDC, otherwise null). Anonymous bootstrap
-also returns a CSRF token so login itself is protected.
+also returns a CSRF token so login itself is protected. GET /healthz returns
+`{ ready: true, profile: "development-loopback", public_remote_enabled: false }`.
 
 - POST /api/hosted/login: JSON {username,password}, exact Origin and
   X-CSRF-Token; rotates the session and CSRF token and returns bootstrap shape.
@@ -125,8 +126,9 @@ remote shell, generic HTTP proxy or intranet forwarding capability.
 The project links the exact RC.Server/wwwroot assets at build/publish time;
 no second web-source tree is created. The canonical Tlamatini-RC source still
 must be mirrored by the existing development workflow. The project overrides
-the solution's Windows target with net10.0. Its additional package is pinned
-Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.12; lock files and NuGet
+the solution's Windows target with net10.0. Its additional packages are pinned:
+Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.12 and
+Microsoft.Bcl.Cryptography 10.0.16; lock files and NuGet
 audit belong to the normal restore/review workflow.
 
 Dockerfile is an image-build entry point using repository-root context.

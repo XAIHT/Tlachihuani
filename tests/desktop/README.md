@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.5.0](../../docs/releases/v1.5.0.md)** workspace, use
+For the **[1.5.1](../../docs/releases/v1.5.1.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -41,15 +41,20 @@ python tests\desktop\xaiht_link.py
 
 Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
-## Gesture sequences and Close
+## Gesture sequences, claw grab and Close
 
-[HandGIGestureSequences.ps1](HandGIGestureSequences.ps1) checks the gesture library, graph, matcher, native dispatch, UI layout and isolated camera-off lifecycle. The [HandGI guide](../../docs/handgi.md#checks) describes the optional recorded-photo fixtures. The full-video and Explorer checks are separate modes of `Tlachihuani.HandGI.Checks.exe`.
+[HandGIGestureSequences.ps1](HandGIGestureSequences.ps1) checks the gesture library, graph, matcher, native dispatch, UI layout and isolated camera-off lifecycle. The [HandGI guide](../../docs/handgi.md#checks) describes the optional recorded-photo fixtures. The full-video, Explorer, claw-grab and release-settings checks are separate modes of `Tlachihuani.HandGI.Checks.exe`; no script in this folder runs the claw-grab or release-settings modes.
 
 | Check | What it measures |
 |---|---|
 | `--gesture-runtime-regressions` | Stage locks, shared starts, branches, deadlines, ambiguous completions and repeat suppression. |
 | `--gesture-video-repeat` | Decodes the measured signs from prepared video frames using the original timestamps. Each pass starts a fresh tracker and matcher. Desktop input stays off. |
 | `--gesture-explorer-video <output> <frame-trace>` | Replays recorded hand observations through a resident HandGI run with Settings and Practice closed. Checks Alt+F4 against a dedicated Explorer window and verifies other Explorer windows survive. |
+| `--claw-grab-regressions <output> [frames]` | With the camera off: the claw signs' joint evidence, the Lock rules, grab tracking, the camera map and the edge glide. Writes the sign pictures and lock shapes for review; the optional frames file replays the landmarks of claw photographs. |
+| `--claw-grab-demo <output>` | Grabs one owned window with a scripted claw at camera pace so the lock shape can be watched. Writes `holding.txt` mid-grab and waits up to 60 s for `continue.txt` before letting go. |
+| `--claw-editor-preview <output>` | Opens the gesture editor with a Claw open → Claw closed Move window gesture, Lock ticked and the sign list open. It stays open until `close-preview` appears in the output folder or two minutes pass. |
+| `--release-settings <output>` | Applies a test release-settings file to an isolated HandGI folder with the camera off and checks the first-start choices, kept user settings and the standalone migration. |
+| `--release-settings-package <file> <output>` | The same checks on a packaged `HandGI.ReleaseSettings.json`. `check_setup_payload.py` runs this form during a release build. |
 
 See the [6–7 December recording results](../../docs/verification/2026-12-06-handgi-recorded-close.md) for the exact test inputs and outcomes.
 

@@ -36,6 +36,9 @@ public interface IEndableProcess : IDisposable
 public static class ForcedStop
 {
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(3);
+    // Jobs drains HTTP, closes the worker's input and waits for it to checkpoint.
+    // Give the host longer than its own child shutdown deadlines while SCM is stopping it.
+    public static readonly TimeSpan JobsDrain = TimeSpan.FromSeconds(9);
     public static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan DeniedWait = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan GuardWindow = TimeSpan.FromSeconds(75);
@@ -77,7 +80,14 @@ public static class ForcedStop
                 ? new(name, "stopped", $"{name} stopped.")
                 : new(name, "end_denied", $"{name} is still running. It was installed before XT could end it; installing Tlachihuani again allows that.");
         }
-        TraceLog.W($"Stop Services: {name} still runs after {grace.TotalSeconds:0} seconds; ending its process {before.Pid}");
+        if (name == JobsEndpoint.ServiceName && backend.Query().State == "stop_pending")
+        {
+            TraceLog.I("Jobs is stopping. Waiting for the torrent worker to save its progress.");
+            if (await GoneAsync(backend, process, JobsDrain, token))
+                return new(name, "stopped", $"{name} stopped.");
+        }
+        token.ThrowIfCancellationRequested();
+        TraceLog.W($"Stop Services: {name} has not exited after its shutdown deadline; ending its process {before.Pid}");
         process.Terminate(1);
         if (!await GoneAsync(backend, process, ExitWait, token))
             return new(name, "failed", $"{name} was told to end, but its process has not exited.");

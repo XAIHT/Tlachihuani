@@ -1,6 +1,6 @@
 # Verificación de desarrollo de Tlamatini-RC alojado
 
-Versión publicada de Tlachihuani: [1.5.0, 12 de diciembre de 2026](releases/v1.5.0.md).
+Versión publicada de Tlachihuani: [1.5.1, 13 de diciembre de 2026](releases/v1.5.1.md).
 
 Esta guía verifica el cliente alojado, el BFF de la nube y el conector saliente
 del PC dentro de un entorno de desarrollo aislado. No instala aplicaciones,
@@ -81,7 +81,8 @@ conserva el diagnóstico sin ocultar un código de salida fallido.
 
 ## Leer las evidencias
 
-Cada ejecución guarda summary.json, transcript.txt y un registro por paso. La
+Cada ejecución guarda summary.json, transcript.txt y un registro por paso. Las
+comprobaciones del cliente escriben client/results.json y cleanup.json. La
 campaña principal escribe relay-and-browser/results.json y cleanup.json. OIDC,
 si se solicita, escribe oidc/results.json y cleanup.json. Docker, si se solicita,
 escribe container/results.json y cleanup.json. Las capturas visibles

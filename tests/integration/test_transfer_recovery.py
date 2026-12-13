@@ -17,9 +17,42 @@ sys.path.insert(0, str(ROOT / 'workers/torrent'))
 from api import Api  # noqa: E402
 from engine import Engine  # noqa: E402
 from storage import Journal, packed  # noqa: E402
+import tracing  # noqa: E402
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_trace_keeps_essential_alerts_without_per_block_diagnostics(self):
+        categories = lt.alert.category_t
+        required = categories.storage_notification | categories.error_notification | categories.status_notification
+        noisy = (categories.peer_log_notification | categories.picker_log_notification
+                 | categories.torrent_log_notification | categories.block_progress_notification
+                 | categories.dht_log_notification | categories.session_log_notification)
+        for level in (tracing.TRACE, tracing.DEBUG, tracing.INFO):
+            with patch.object(tracing, 'level', level):
+                for development in (True, False):
+                    settings = Engine.session_settings(development)
+                    self.assertEqual(settings['alert_mask'] & required, required)
+                    self.assertFalse(settings['alert_mask'] & noisy)
+
+    def test_repeated_alerts_are_sampled_but_late_disk_ack_is_processed(self):
+        class Pause:
+            handle = object()
+
+        self.engine.handles['current'] = Pause.handle
+        self.engine.verification_wait['current'] = (1, time.monotonic())
+        session = SimpleNamespace(pop_alerts=lambda: [object()] * 16000 + [Pause()])
+        self.engine.sessions['test'] = session
+        try:
+            with patch.object(lt, 'torrent_paused_alert', Pause), patch.object(tracing, 'level', tracing.TRACE), \
+                    patch('engine.trace_alert') as describe, patch.object(tracing, 'debug') as summary:
+                self.engine.alerts()
+                self.assertIn('current', self.engine.disk_quiet)
+                self.assertEqual(describe.call_count, 5)
+                self.assertIn('16000 alerts', summary.call_args.args[0])
+        finally:
+            self.engine.handles.clear()
+            self.engine.sessions.clear()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=ROOT / 'artifacts/verification')
         self.root = Path(self.temp.name)

@@ -137,12 +137,12 @@ def endpoint(url):
 
 
 _ERROR_ALERTS = int(lt.alert.category_t.error_notification)
+_ALERT_SAMPLES = 4
 
 
+@tracing.quiet
 def trace_alert(owner, alert):
-    """Every libtorrent alert, as libtorrent words it (errors as warnings)."""
-    if tracing.level > tracing.DEBUG:
-        return
+    """Sample the message itself, without tracing each diagnostic instruction."""
     try:
         error = int(alert.category()) & _ERROR_ALERTS
         tracing.log(tracing.WARN if error else tracing.DEBUG,
@@ -251,17 +251,16 @@ class Engine:
             "enable_incoming_utp": public,
             "apply_ip_filter_to_trackers": True,
             "upload_rate_limit": 262144,
-            # Verbose log: every alert category, so torrent.log shows every tracker,
-            # peer, piece and block event. The queue is large enough that the alerts
-            # the engine acts on (resume data, pause) are never dropped between ticks.
-            "alert_mask": int(lt.alert.category_t.all_categories)
-            if tracing.level <= tracing.DEBUG
-            else int(
+            # The same thread drains alerts and answers Jobs. Do not subscribe to
+            # per-packet / block / debug streams, even with statement tracing on.
+            # Keep storage and status for resume checkpoints and disk-pause acks.
+            "alert_mask": int(
                 lt.alert.category_t.storage_notification
                 | lt.alert.category_t.error_notification
                 | lt.alert.category_t.status_notification
+                | lt.alert.category_t.tracker_notification
             ),
-            "alert_queue_size": 1000000 if tracing.level <= tracing.DEBUG else 2000,
+            "alert_queue_size": 4096,
         }
 
     def session(self, owner):
@@ -498,10 +497,18 @@ class Engine:
         elif now - waiting[1] > self.DISK_SETTLE_SECONDS:
             self.failures[ident] = "Disk did not finish pausing for verification. Recheck this download."
 
+    @tracing.quiet
     def alerts(self):
+        # Limit diagnostic work only. Always consume the entire batch, including
+        # acknowledgements after a burst of repeated tracker or storage errors.
         for owner, session in self.sessions.items():
+            counts = {}
             for alert in session.pop_alerts():
-                trace_alert(owner, alert)
+                if tracing.level <= tracing.DEBUG:
+                    kind = type(alert).__name__
+                    counts[kind] = counts.get(kind, 0) + 1
+                    if counts[kind] <= _ALERT_SAMPLES:
+                        trace_alert(owner, alert)
                 if isinstance(alert, lt.torrent_paused_alert):
                     for ident, handle in self.handles.items():
                         if handle == alert.handle and ident in self.verification_wait:
@@ -523,6 +530,9 @@ class Engine:
                             session.remove_torrent(self.handles.pop(ident))
                             self.pending_release.pop(ident, None)
                             self.forget_handle(ident)
+            for kind, count in counts.items():
+                if count > _ALERT_SAMPLES:
+                    tracing.debug(f"libtorrent {kind} (owner {owner}): {count} alerts, first {_ALERT_SAMPLES} shown")
 
     def snapshot(self, row):
         result = json.loads(row["snapshot"])

@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.5.0](releases/v1.5.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.5.1](releases/v1.5.1.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -14,7 +14,7 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 | **Camera…** | Which camera, mirror the picture, the volume display and gesture banner, start paused, or turn the camera off. |
 | **Try it…** | Lists what each hand shows as you make it: every sign, and when a hand comes into view or leaves. |
 
-**Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. Each line names the hand and shows a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a sound sign acts, the list also says what it did.
+**Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. These lines name the hand and show a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a sound sign acts, the list also says what it did, as `<sign> · <action>`, or `<sign> · would do: <action> (hand control paused)` while hand control is paused; a sign you taught is listed as `<sign> · seen`. These lines name no hand. Holding a sign repeats its action, but the same action is listed at most once every 2 seconds. The list keeps the last 14 lines.
 
 The built-in static volume signs are **Thumb up**, which turns the volume up, and **Thumb down**, which
 turns it down. HandGI works only on this computer; it never saves or sends
@@ -27,8 +27,8 @@ uses seven signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist*
 The two claw signs are measured from the hand's landmarks; see [Grab a window with the claw](#grab-a-window-with-the-claw). CPU and GPU classifiers expose the other five signs plus None; the original model
 bundle remains unchanged for provenance and hash verification. Two tracked hands suppress static
 volume actions, so a thumb used inside a two-hand sequence does not also change the volume.
-An enabled sequence that uses a thumb sign with an absent or indifferent other hand reserves
-that thumb sign on its assigned hand for the sequence. It does not also change volume. Disabling
+An enabled sequence that uses a thumb sign while the other hand shows no sign (**Present**,
+**Not present** or **Indifferent**) reserves that thumb sign on its assigned hand for the sequence. It does not also change volume. Disabling
 that sequence releases the reservation unless another enabled sequence uses it.
 
 The Gestures page gives each sign's name and hint the lines they need and scrolls when the window
@@ -49,21 +49,21 @@ activate a window or intercept mouse clicks. Holding a volume sign updates its
 existing meter without repeating the same notification on every volume step.
 
 On a fresh installed start, **Start Services** or HandGI’s **Start** opens the saved camera, or an available camera if needed, and applies the saved hand-control setting. Pausing actions keeps the camera running. To stop capture while HandGI stays open, use **Camera → Turn the camera off**. Launch with `--camera-off` to keep the camera off from startup. **Stop Services** ends HandGI at
-once, together with every other service. **Exit Tray… → Hide XT and keep running** preserves
+once and asks the Windows services to stop. **Exit Tray… → Hide XT and keep running** preserves
 HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.5.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 12 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.5.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 12 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
-| **Close** | Right | Open hand → Closed fist |
+| **Minimize Window** | Right | Open hand → Closed fist |
 | **Maximize-Window** | Right | Closed fist → Open hand |
 | **Open Start** | Left | Closed fist → Open hand |
 | **Move Window** | Right | Claw open → Claw closed, with **Lock** |
 
-Close, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -78,6 +78,11 @@ gesture you made earlier keeps working: it gets the 150 ms lock time, and holdin
 no longer uses up its timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
+A new 1.5.1 user already has **Minimize Window** switched on, with the same right-hand
+Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
+While both are on, a fist that can finish both gestures does neither: HandGI reports
+that more than one gesture matched and performs no action. Only when one of them has
+already dropped out, for example because its time limit ran out, does the other act alone.
 The [recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 lists the five measured performances, the frame-rate tests and the real Explorer checks.
 
@@ -105,7 +110,7 @@ The diagram keeps both lanes: dotted nodes mean **Not present**, dashed nodes me
 dropdown remains an incomplete stage; it does not silently mean absent or ignored.
 
 Connect stages, choose Start and Finish, and set the time on the timer in **0.1-second
-steps**, starting at **0.1 seconds**. Each stage has independent **Left hold (ms)** and
+steps**, from **0.1** to **300 seconds**. Each stage has independent **Left hold (ms)** and
 **Right hold (ms)** values (1–10,000 ms, default 200 ms) beside its hand selectors.
 The same sign can have a different hold time in another stage. Each gesture also
 saves its **Sign confidence** (25%–99%, default 55%) and its **Lock time**
@@ -225,8 +230,13 @@ model reports; they only decide whether a stage is held.
   ranks it first among the named signs with at least half the gesture's confidence.
   This never applies while the hand clearly shows a different sign.
 - **The finger joints can overrule the model.** A reading of **Open hand** while the four
-  fingers are folded, or of **Closed fist**, **Thumb up** or **Thumb down** while every
-  finger is straight, is ignored.
+  fingers are folded or the joints show a closed claw (the thumb tip on the index
+  fingertip while the other fingers stay up), or of **Closed fist**, **Thumb up** or
+  **Thumb down** while every finger is straight, is ignored. The claw signs come from the
+  joints alone: **Claw open** does not count while the four fingers are folded or the claw
+  is closed, and **Claw closed** does not count while the four fingers are folded or every
+  finger is straight. An open claw never overrules a model sign, so one open hand can show
+  **Open hand** and **Claw open** together.
 
 Choose the lock time from how noisy your camera is. In the recorded tests of
 8 December 2026 the model lost a held open hand for 32–128 ms, while every sign was
@@ -303,7 +313,8 @@ never for Present, Not present or Indifferent. A gesture with a Lock must use **
 **Use it.** Open your claw, then close it. HandGI grips the active window at its top-left
 corner and draws a teal bracket with a padlock there. Move your hand: the window follows in the
 same direction. Open your claw to let go. The window stops the moment your fingers start to
-open and stays where it was last held; the bracket turns amber and fades.
+open and stays where it was last held; the bracket turns amber while your fingers open, then
+fades.
 
 **The camera's edges are the screen's edges.** Wherever you close the claw, moving your hand
 to the place where the camera is about to lose your fingers brings the window to that edge of
@@ -330,7 +341,7 @@ through an edge of the camera, the map marks that edge red, the message names it
 left the camera on the left*), and HandGI waits 1.2 seconds instead. When your hand comes back,
 the window moves on from where it is, without a jump.
 
-A maximized window is restored and peeled off at the screen's corner first. Part of the
+A maximized or minimized window is restored and peeled off at the screen's corner first. Part of the
 window always stays on a screen. Switching to another application lets go, and one grab lasts
 at most two minutes. While you hold a window, other gestures do not act. **Practice** shows the
 same bracket, camera map and glide on its sample window.
@@ -400,7 +411,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.5.0 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.5.1 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,
@@ -452,6 +463,15 @@ keyboard. They meet the rules XT's windows meet (`DesktopChecks.cs`): no cut
 or covered text, check boxes and every drop-down choice shown in full, nothing scrolling sideways,
 and at the usual size every sign showing without scrolling. The camera stays off: the check never
 creates HandGI's engine and does not open the expert view, which turns the camera on.
+
+The claw checks are separate modes of `Tlachihuani.HandGI.Checks.exe`, all with the camera off:
+`--claw-grab-regressions <output> [frames]` checks the claw signs, Lock, grab tracking, the
+camera map and the edge glide; `--claw-grab-demo <output>` grabs one owned window with a
+scripted claw so the lock shape can be watched; `--claw-editor-preview <output>` keeps the
+gesture editor open on a claw Move window gesture. No runner in `tests\desktop` calls them.
+The **Try it → Last signs** checks are part of `--ui-regressions`, which
+`HandGIGestureSequences.ps1` and `GestureControlAudit.ps1` run. See the
+[11–12 December 2026 checks](verification/2026-12-11-handgi-claw-grab.md).
 
 Dated results: [27 November 2026](verification/2026-11-27-handgi.md) (the three window fixes, the
 whole visible suite and the 1.0.1 package with HandGI).

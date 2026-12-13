@@ -1,7 +1,9 @@
 # Verification plan
 
-Use this matrix with the **[1.5.0 release](releases/v1.5.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.5.1 release](releases/v1.5.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
+- [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
+- [HandGI claw grab](verification/2026-12-11-handgi-claw-grab.md) covers the 1.5.0 claw signs, Lock, grab tracking, the Try it list and release-settings loading, all with the camera off.
 - [HandGI stage locking](verification/2026-12-06-handgi-stage-locking.md) covers sequence timing, hand conditions and confidence. [Recorded Close](verification/2026-12-06-handgi-recorded-close.md) covers 100 camera-off runs of each of five filmed performances and separate disposable Explorer window checks.
 - [Installer folder release](verification/2026-12-06-installer-folder-release.md) covers verified process shutdown and removal/reinstall cycles with an isolated MSI product.
 - [Torrenter recovery](verification/2026-11-10-torrenter-recovery.md), [workspace sign-in](verification/2026-11-17-workspace-signin.md) and the [primary service foundation](verification/2026-10-11-foundation.md) identify their respective coverage.
@@ -18,6 +20,8 @@ Run every command/test from a verified visible foreground console; use browser a
 | S05 | PID reused, binary substituted, instance changed | Refusal; unrelated process remains alive |
 | S06 | Tlamatini/browser/tray exits | Service remains independent; no reaper/updater ownership |
 | S07 | Service crash, logoff, reboot, sleep/resume | State/freshness correct; manual services stay stopped after reboot |
+| S08 | Stop Services during a fast transfer | Jobs has time to checkpoint during `stop_pending`. XT confirms the final Windows state before reporting success and surfaces a timeout if confirmation never arrives. |
+| S09 | Transfer counts delayed during a burst of alerts | XT still shows the available workspace controls. Counts return after recovery. Verify disk-pause and resume acknowledgements even when repeated diagnostic messages are sampled. |
 | P01 | Pipe denied/network client, malformed/oversized/truncated frame | Bounded refusal without crash, hang or secret leak |
 | P02 | Spoofed pipe server or wrong protocol major | Refusal and actionable incompatible/unavailable state |
 | P03 | Empty JSON, process exit 0, stale replies | No false success; correct timeout/staleness handling |

@@ -1,6 +1,6 @@
 # Tlachihuani panel and tray experience
 
-In [Tlachihuani 1.5.0](releases/v1.5.0.md), open the Windows **XT** tray icon to start and stop services, open HandGI, or manage access. See [Tray](#tray) for the installed controls. Tlamatini also exposes **Panels → Tlachihuani · Remote-Controller**, **Torrenter Workspace** and **Torrenter Sources**. The proposed general-purpose browser lifecycle dialog has a [static concept](design/panel-concept.html) and a separate [integration design](tlamatini-integration.md).
+In [Tlachihuani 1.5.1](releases/v1.5.1.md), open the Windows **XT** tray icon to start and stop services, open HandGI, or manage access. See [Tray](#tray) for the installed controls. Tlamatini also exposes **Panels → Tlachihuani · Remote-Controller**, **Torrenter Workspace** and **Torrenter Sources**. The proposed general-purpose browser lifecycle dialog has a [static concept](design/panel-concept.html) and a separate [integration design](tlamatini-integration.md).
 
 ## Hosted prompt integration · 23 November review
 
@@ -65,9 +65,11 @@ The tray displays the original [XT icon](../assets/branding/README.md) in color 
 
 The menu begins with **Remote-Controller…**, which opens the Remote-Controller panel (`--remote-controller` opens it directly), followed by **Flow Pills…**, which opens the [Flow Pills window](flow-pills.md) in a process of its own (`--flow-pills [files]` opens it directly; a second launch hands its files to the open window).
 
-**Start Services** attempts all five components: Tlachihuani, Jobs with Torrenter and its REST API, Remote-Controller, HandGI and Flow Pills. Independent branches start in parallel and failures are reported together after all attempts. Legacy inclusion flags do not skip components. Flow Pills opens without executing a flow. A fresh HandGI launch starts its camera using the saved camera and hand-control preferences. Both aggregate Start and Stop remain available when idle, including when only a user-session component needs attention.
+**Start Services** attempts all five components: Tlachihuani, Jobs with Torrenter and its REST API, Remote-Controller, HandGI and Flow Pills. Independent branches start in parallel and failures are reported together after all attempts. XT then waits up to 40 seconds for everything to report ready. A failure opens **Service action failed** with **Copy report**, and the latest report is saved as `%LOCALAPPDATA%\XAIHT\Tlachihuani\Last-service-error.txt`. Legacy inclusion flags do not skip components. Flow Pills opens without executing a flow. A fresh HandGI launch starts its camera using the saved camera and hand-control preferences. Both aggregate Start and Stop remain available when idle, including when only a user-session component needs attention.
 
-**Stop Services** ends every Tlachihuani service at once. HandGI and Flow Pills are ended immediately; each Flow Pills run lives in a kill-on-close job and ends with it. Remote-Controller, Jobs and the primary service are asked to stop together. One still running three seconds later is ended through the process Windows names for it, after its executable is checked against the installation. Jobs' owned workers end with Jobs. If Windows restarts an ended service through recovery settings, XT stops it again for up to 75 seconds; an explicit Start cancels that guard. If Windows refuses termination rights, XT reports the component left running instead of claiming success.
+**Stop Services** ends HandGI and Flow Pills immediately. Each Flow Pills run lives in a kill-on-close job and ends with it. XT asks Remote-Controller, Jobs and the primary service to stop together. The usual grace period is three seconds. If Windows reports Jobs is stopping, XT allows up to nine more seconds for it to save progress before ending the verified process. Jobs' owned workers end with Jobs. If Windows restarts an ended service through recovery settings, XT watches for up to 75 seconds and stops the restart. An explicit Start cancels that guard. If Windows refuses termination rights, XT reports the component left running.
+
+After the processes exit, XT allows up to ten seconds for Windows to confirm the services are stopped or absent. A single **Stopping…** observation no longer opens a failure dialog. If confirmation times out, the report includes the last known states of all three Windows services.
 
 **Exit Tray…** opens a three-choice dialog, including when SCM services are stopped: XT itself keeps monitoring and remote-connection threads resident.
 
@@ -75,7 +77,7 @@ The menu begins with **Remote-Controller…**, which opens the Remote-Controller
 - **End everything and exit:** cancels and joins an in-progress startup, ends all components and owned workers, closes the independent RC panel through its verified process record, waits for recovery guards and verifies shutdown before exiting XT. A failure keeps XT visible with its diagnostic report. Active work is interrupted; files and configuration are retained. Unrelated applications, including independently running Tlamatini, are not terminated.
 - **Cancel:** makes no change.
 
-**Show panel**, double-click and `--show` open the native overview for individual controls. A three-second poll observes changes made outside the menu. Opening or restoring XT starts no services.
+**Show panel**, double-click and `--show` open the native overview for individual controls. A three-second poll observes changes made outside the menu; the **Services…** window refreshes every four seconds. Opening or restoring XT starts no services.
 
 The six former menu entries are opt-in in [TrayMenu.cs](../src/Tlachihuani.Tray/TrayMenu.cs). Add the desired `Extra` flags to `Shown` and rebuild to restore them individually. The Tlamatini link reads the validated loopback URL only when selected; the state row displays an observation such as “Stopped”; the other four invoke the existing controller operations. See the adjacent code comments before changing or retiring a shortcut: its panel or CLI counterpart is independent. Aggregate shutdown uses verified process termination; no arbitrary PID or process-name kill command is exposed.
 

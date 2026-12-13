@@ -1,13 +1,17 @@
 # Verification
 
-Latest version: **[1.5.0](../docs/releases/v1.5.0.md)**, released 12 December 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.5.1](../docs/releases/v1.5.1.md)**, released 13 December 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
 
 `Tlachihuani.Checks` is an executable suite that references the Tray and Jobs projects. It is invoked by the visible `scripts/Build.ps1 -Mode Check`. It covers framing attacks, protocol bounds, event retention, lifecycle idempotence/order/timeouts, startup races, native local IPC, server-image rejection, 32 concurrent real-host clients, heartbeat, correlated version refusal and graceful console shutdown.
 
-`Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-and-close) identifies the test entry points.
+For Torrenter, run `Tlachihuani.Checks.exe --jobs-busy-checks` to check that a delayed count leaves an in-flight write intact. Use `--services-panel-checks` for XT's busy, unavailable and recovered states. The full suite also checks the extra Jobs shutdown interval and delayed confirmation from Windows.
+
+`Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-claw-grab-and-close) identifies the test entry points.
+
+It also holds the 1.5.0 claw-grab checks ([record](../docs/verification/2026-12-11-handgi-claw-grab.md)) and the release-settings checks. `scripts/Build.ps1 -Mode Check` builds it but does not run it; the release build runs `--release-settings-package` through `check_setup_payload.py`.
 
 The suite also holds HandGI's windows to the same layout rules as XT's
 (`Tlachihuani.Checks/DesktopChecks.cs`), with the camera off;

@@ -20,10 +20,13 @@ position stay in place until you choose a navigation action.
 - **Follow live** returns to the current log's newest entries and resumes updates.
 - **Copy page** copies the displayed page. Select text and press **Ctrl+C** to
   copy a smaller part.
+- **Open folder** opens File Explorer with the log file selected; **Close**
+  closes the viewer.
 
 Keyboard shortcuts: **Ctrl+F** focuses search, **F3 / Shift+F3** find newer/older,
 **Ctrl+Home** goes to the beginning, **Ctrl+PageUp / Ctrl+PageDown** change pages,
-and **Ctrl+End** returns to live updates. **Esc** cancels an active operation;
+and **Ctrl+End** returns to live updates. **Enter** in the search box finds the
+next older match (like **Shift+F3**). **Esc** cancels an active operation;
 otherwise it closes the viewer.
 
 The footer identifies the opened file and the displayed byte range. A very long

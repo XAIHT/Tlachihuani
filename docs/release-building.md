@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.5.0](releases/v1.5.0.md)**, released 12 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.5.1](releases/v1.5.1.md)**, released 13 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -17,7 +17,9 @@ The builder checks that its own window is in front at several points (when it st
 before the checks, before publishing, before the Jobs runtime and before setup). If
 another window is in front it prints **Waiting for this PowerShell window to be in
 front. Click inside it to continue (up to 90 seconds)** and stops if nobody clicks
-inside it in time. A run takes about four minutes once its packages are cached.
+inside it in time. A capture build also checks visibility before capturing and before
+comparing with the installation. A run takes about four minutes once its packages are
+cached.
 
 ## Compilar con la configuración instalada de HandGI
 
@@ -116,10 +118,10 @@ See the [reproduction and regression evidence](verification/2026-11-30-release-c
 
 ## Version and source
 
-The numeric product version is **1.5.0**. The existing builder selects the
-`v1.5.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.5.1**. The existing builder selects the
+`v1.5.1` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.5.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.5.1-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -132,9 +134,9 @@ The current working tree supplies the code, including local edits. The builder
 stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
 in lockfiles to the selected stable version, including internal ranges previously
 pinned to a prerelease. On 7 December the documentation audit found 56 internal
-preview entries across 12 lockfiles. The 1.5.0 stamp also covers those ranges.
+preview entries across 12 lockfiles. The 1.5.1 stamp also covers those ranges.
 External package versions and hashes retain their locked values.
-No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present.
+No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present. In a capture run, `source.json` is written before the capture replaces the master. The captured file is kept in the run folder as `HandGI.ReleaseSettings.json`, and its SHA-256 is printed in the build log.
 
 ## HandGI release settings
 
@@ -155,16 +157,26 @@ Ordinary builds read the versioned file directly. The MSI installs exactly one c
 
 1. Acquires a build lock and creates fresh staging under `artifacts/release-builds`.
 2. Tests numeric tag selection and version stamping, then stamps the product.
-3. Restores locked dependencies, builds and runs the lifecycle checks.
-4. Publishes Service, Control, Tray, Jobs, RCServer and HandGI (with its three models)
+3. With `Build-Release-With-Installed-HandGI.cmd` only: captures the installed HandGI
+   settings and replaces the master.
+4. Restores locked dependencies, builds and runs the lifecycle checks and the
+   Remote-Controller checks.
+5. Publishes Service, Control, Tray, Jobs, RCServer and HandGI (with its three models)
    for Windows x64 with private runtimes.
-5. Adds hash-pinned CPython and libtorrent, regenerates setup and the offline guide.
-6. Checks every MSI cabinet file against the published bytes, the startup-choice
-   condition, shortcuts, service startup types and Windows registration metadata.
-7. Checks the six-file ZIP allowlist, CRC, manifest, file sizes and SHA-256 hashes.
-8. Copies the verified ZIP and checksum into `dist`. Failed builds leave previous
-   release files intact. Each successful rebuild replaces the same version's ZIP;
-   other versions remain. Logs and staging are retained for inspection.
+6. Adds hash-pinned CPython and libtorrent, regenerates setup and the offline guide.
+7. Checks every MSI cabinet file against the published bytes, the startup-choice
+   condition, shortcuts, service startup types, Windows registration metadata, the
+   packaged HandGI settings bytes and HandGI's first start with the camera off.
+8. Checks the six-file ZIP allowlist, CRC, manifest, file sizes and SHA-256 hashes,
+   and that Installer.exe embeds exactly the verified MSI.
+9. With `Build-Release-With-Installed-HandGI.cmd` only: compares the MSI's HandGI
+   files and settings with the installation.
+10. Copies the verified ZIP and checksum into `dist`. Failed builds leave previous
+    release files intact. Each successful rebuild replaces the same version's ZIP;
+    other versions remain. Logs and staging are retained for inspection.
+
+The console counts 7 stages for `Build-Release.cmd` and 9 for
+`Build-Release-With-Installed-HandGI.cmd`.
 
 Upload `dist/Tlachihuani-<version>-windows-x64.zip` and its `.zip.sha256` to the
 GitHub Release you create. Do not upload the checkout or `artifacts` directory.
@@ -199,6 +211,10 @@ Package verification is automatic. On a visible clean Windows QA machine, also
 test installation with startup checked and unchecked, ordinary-user XT launch,
 Desktop/Start reopening, a real reboot, service start/stop, and Control Panel
 removal. The [visible setup harness](../scripts/Test-Setup.ps1) supports isolated
-SCM tests and Windows Sandbox. An isolated fixture does not certify the real
+SCM tests and Windows Sandbox. `Test-Setup.ps1` tests
+`artifacts\setup\<version>\windows-x64`, which `scripts\Build-Setup.ps1` writes (with
+`-Isolated` it builds and tests a separate QA package); it does not test the `dist` ZIP
+from `Build-Release.cmd`. Run `.\scripts\Build.ps1 -Mode Publish` and
+`.\scripts\Build-Setup.ps1` first. An isolated fixture does not certify the real
 Torrenter engine. The package is unsigned until the publisher supplies a signing
 certificate; checksums are integrity checks, not publisher authentication.

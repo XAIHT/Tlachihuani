@@ -4,11 +4,11 @@ Fixed-name own-process SCM adapter, protected installation-manifest discovery, n
 
 ## Stopping and per-user processes · since 1.1.0 (commit 41b045a)
 
-- `ForcedStop` is XT's **Stop Services**. A Windows service is asked to stop first; one still
-  running 3 seconds later is ended through the process the Service Control Manager names for
-  it, after its executable is checked against the installation, never by image name or a
-  remembered PID. A service installed before it allowed this is waited for instead, and its
-  outcome says so. If Windows restarts an ended service by itself, XT stops it again for up to
+- `ForcedStop` handles XT's **Stop Services**. It allows three seconds for a service to
+  exit. Jobs in `stop_pending` gets up to nine extra seconds to checkpoint. XT escalates
+  only through the verified process handle. See the [shutdown deadlines](../../docs/lifecycle.md#deadlines-and-recovery).
+  When the installed service does not grant termination rights, XT waits for the
+  service to stop and reports the result. If Windows restarts an ended service by itself, XT stops it again for up to
   75 seconds. A per-user process (HandGI, Flow Pills) is ended at once through its record.
 - `OperatorProcessAccess.AllowOperatorStop` lets the operator end a service's process; each
   service grants it when it starts. It adds no right to read or change the process.

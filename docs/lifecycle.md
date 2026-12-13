@@ -1,6 +1,6 @@
 # Service lifecycle
 
-In [Tlachihuani 1.5.0](releases/v1.5.0.md), XT controls three manually started Windows services and two signed-in-user applications. The fixed-service JSON controller supports status, events, start, stop and restart. XT also implements aggregate **Stop Services** and **End everything and exit**, described under [Tray lifecycle](#tray-lifecycle). The Service Control Manager (SCM) reports process state separately from worker health.
+In [Tlachihuani 1.5.1](releases/v1.5.1.md), XT controls three manually started Windows services and two signed-in-user applications. The fixed-service JSON controller supports status, events, start, stop and restart. XT also implements aggregate **Stop Services** and **End everything and exit**, described under [Tray lifecycle](#tray-lifecycle). The Service Control Manager (SCM) reports process state separately from worker health.
 
 ## Hosted prompt integration · 23 November review
 
@@ -23,7 +23,7 @@ existing version identifiers and installed services remain unchanged.
 
 SCM state is one of `not_installed`, `stopped`, `start_pending`, `running`, `stop_pending`, `paused`, `pause_pending`, `continue_pending`, or `unknown`. Preserve native codes when an unexpected state is encountered; the initial product does not offer pause/resume.
 
-Application health is separately `unknown`, `initializing`, `healthy`, `degraded`, or `unresponsive`. A process in SCM RUNNING with an unreachable pipe is **Running · health unavailable**, never Stopped. A disconnected Tlamatini browser says Connection unavailable and retains a visibly stale timestamp. It must not claim the service crashed.
+Application health is separately `unknown`, `initializing`, `healthy`, `stopping`, or `degraded`. A process in SCM RUNNING with an unreachable pipe is **Running · health unavailable**, never Stopped. A disconnected Tlamatini browser says Connection unavailable and retains a visibly stale timestamp. It must not claim the service crashed.
 
 ```mermaid
 stateDiagram-v2
@@ -46,17 +46,19 @@ stateDiagram-v2
 | Monitor | Query SCM independently, then request bounded pipe status if running. Include freshness, instance, version, uptime and last error. |
 | Stop | Send the normal SCM stop. Cancel work, stop accepting jobs, flush bounded diagnostics, dispose IPC and finish. Already stopped is success. |
 | Restart | Optional convenience: complete Stop, then Start under the same serialized operation. No implicit force kill on timeout. |
-| XT Stop Services | Requests the three SCM services to stop in parallel. After three seconds it can end a still-running service using its verified installation path and held process handle. It immediately ends the recorded HandGI and Flow Pills processes. XT checks the resulting state and reports component failures. |
+| XT Stop Services | Requests the three SCM services to stop in parallel. XT gives Jobs additional time to save progress while stopping. Any escalation requires the verified installation path and a held process handle. It immediately ends the recorded HandGI and Flow Pills processes. XT checks the resulting state and reports component failures. |
 
 The JSON controller serializes lifecycle changes through the installation’s cross-process mutex. Its separate administrative Force kill operation and persistent request receipts remain design items. [Controller commands](../src/Tlachihuani.Control/README.md)
 
 ## Deadlines and recovery
 
-Setup registers all three services for manual startup. Windows sign-in can launch XT when that installer option is selected. Starting XT opens the monitor and leaves the services stopped until an explicit Start. After a forced stop, XT watches for recovery restarts for up to 75 seconds. A new explicit Start cancels that guard.
+**Stop Services** gives the three Windows services three seconds to exit. If Jobs is still in `stop_pending`, XT gives it up to nine more seconds to save progress before escalating. XT can forcibly end only the verified service process. Once the processes exit, Windows may still report a pending stop. XT checks the group for up to ten seconds to confirm each service is stopped or absent. It reports a failure if the deadline expires. [Shutdown code](../src/Tlachihuani.Windows/ForcedStop.cs) · [Confirmation](../src/Tlachihuani.Tray/ServiceReadiness.cs)
 
-Proposed browser lifecycle panel budgets: pipe connection 2 s, status response 3 s, control request acceptance 5 s, start 30 s, graceful stop 30 s. Observe SCM checkpoint/wait-hint changes within an overall bounded deadline. UI polling is 2 s while the dialog is open and visible; hidden/closed views stop polling. The Django adapter coalesces reads with a 1 s host cache so tabs do not create a process storm.
+Setup registers all three services for manual startup. Windows sign-in can launch XT when that installer option is selected. XT started at sign-in shows only its tray icon. The Start menu and Desktop shortcuts start it with `--show`, which also opens the service overview. Neither starts a service; the services stay stopped until an explicit Start. After a forced stop, XT watches for recovery restarts for up to 75 seconds. A new explicit Start cancels that guard.
 
-The browser panel design proposes a two-second heartbeat, a ten-second stale threshold and a reconnect backoff of up to 30 seconds. XT’s native service overview polls every three seconds.
+Already implemented: the controller gives the whole pipe exchange 3 seconds, and the service gives each request 3 seconds. Proposed browser lifecycle panel budgets: pipe connection 2 s, status response 3 s, control request acceptance 5 s, start 30 s, graceful stop 30 s. Observe SCM checkpoint/wait-hint changes within an overall bounded deadline. UI polling is 2 s while the dialog is open and visible; hidden/closed views stop polling. The Django adapter coalesces reads with a 1 s host cache so tabs do not create a process storm.
+
+The browser panel design proposes a two-second heartbeat, a ten-second stale threshold and a reconnect backoff of up to 30 seconds. Implemented now: the primary service writes a heartbeat every 2 seconds. The controller reports `degraded` when the last heartbeat is more than 6 seconds old, or more than 5 seconds in the future. XT’s native service overview polls every three seconds.
 
 The primary service’s ordinary controller Stop and Restart do not escalate a timeout into forced termination. XT’s aggregate Stop has the explicit escalation described above. Its diagnostic report lists components that failed to stop.
 

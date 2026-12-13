@@ -1,6 +1,6 @@
 # Hosted Tlamatini-RC development verification
 
-Current Tlachihuani release: [1.5.0, 12 December 2026](releases/v1.5.0.md).
+Current Tlachihuani release: [1.5.1, 13 December 2026](releases/v1.5.1.md).
 
 This guide validates the new hosted client, cloud BFF and outbound PC connector
 inside an isolated development environment. It does not install anything,
@@ -77,7 +77,8 @@ nonzero native exit.
 
 ## Read the evidence
 
-Each run contains summary.json, transcript.txt and per-step logs. The native
+Each run contains summary.json, transcript.txt and per-step logs. The client
+checks write client/results.json and cleanup.json. The native
 campaign writes relay-and-browser/results.json and cleanup.json. Optional OIDC
 writes oidc/results.json and cleanup.json. Optional Docker writes
 container/results.json and cleanup.json. Browser screenshots and download

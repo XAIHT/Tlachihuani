@@ -32,7 +32,7 @@ The remaining public profile, browser-to-PC security protocol/client trust, cons
 1. Finish development regression checks. Preserve all failing attempts and their subsequent corrections.
 2. Angela rebuilds/reinstalls Tlamatini English, Tlamatini Spanish and then Tlachihuani. The RC client is packaged from the controller's wwwroot mirror of the separate canonical Tlamatini-RC/public source. The cloud service is a separate artifact; rebuilding a Windows installer alone does not build or deploy the cloud.
 3. Record source commit plus dirty-source hashes, build timestamp/manifest, installer hashes, installed executable/module hashes and all client-asset hashes. Compare installed payloads to those exact builds. Version labels alone do not prove freshness. Retain the cloud image digest and source manifest separately.
-4. Open fresh application pages after restarting the rebuilt applications. Confirm the updated static assets and shell cache v13. Preserve account data/grants. Replace or disable the initial user/changeme credential before any nonlocal acceptance.
+4. Open fresh application pages after restarting the rebuilt applications. Confirm the updated static assets and shell cache v14 (`tlachihuani-rc-shell-v14`). Preserve account data/grants. Replace or disable the initial user/changeme credential before any nonlocal acceptance.
 5. Track each test as PASS, FAIL, NOT RUN or BLOCKED with edition, artifact identity, operation/request ID, screenshots and relevant redacted logs. Do not overwrite a failure with a later pass without retaining its evidence.
 
 ## Guided installed campaign — repeat in English and Spanish

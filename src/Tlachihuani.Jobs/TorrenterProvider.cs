@@ -72,7 +72,7 @@ internal sealed class TorrenterProvider(JobsSettings settings, ILogger log) : IJ
                         // One unanswered request gets 503; the web facade and a busy engine stay
                         // up. Closing the facade here restarted both (Angela, 26 November 2026).
                         log.LogWarning("Torrenter engine did not answer {Method} {Path}: {Message}", (string?)req["method"], (string?)req["path"], ex.Message);
-                        reply = new() { ["code"] = 503, ["body"] = new JsonObject { ["error"] = "The Torrenter engine is busy or restarting. Try again shortly." } };
+                        reply = WorkerChannel.BusyResponse();
                     }
                     await web.StandardInput.WriteLineAsync(reply.ToJsonString().AsMemory(), token);
                 }
@@ -87,18 +87,31 @@ internal sealed class TorrenterProvider(JobsSettings settings, ILogger log) : IJ
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { log.LogWarning("Web facade unavailable: {Message}", ex.Message); }
     }
+    private JsonObject Snapshot() => new()
+    {
+        ["provider"] = Id, ["enabled"] = enabled, ["engine"] = worker.Running,
+        ["web"] = webReady, ["port"] = settings.Port
+    };
+
     public async Task<JsonObject> CommandAsync(JsonObject req, string sid, CancellationToken token)
     {
         var op = (string?)req["op"];
-        // Readiness must not queue behind a transfer inventory or lifecycle operation.
-        // These are observations only; the caller still checks the real HTTP health API.
-        if (op == "status" && (bool?)req["include_impact"] == false)
+        // Explicit observations never queue behind a lifecycle change. A panel
+        // can request best-effort transfer counts while readiness skips them.
+        // Legacy status calls without the option still wait for a settled state.
+        var observe = op == "status" ? (bool?)req["include_impact"] : null;
+        if (observe.HasValue)
         {
             token.ThrowIfCancellationRequested();
-            return new() { ["provider"] = Id, ["enabled"] = enabled, ["engine"] = worker.Running,
-                ["web"] = webReady, ["port"] = settings.Port };
+            if (!observe.Value) return Snapshot();
+            if (!await lifecycle.WaitAsync(0, token))
+            {
+                var busy = Snapshot();
+                busy["engine_busy"] = true;
+                return busy;
+            }
         }
-        await lifecycle.WaitAsync(token);
+        else await lifecycle.WaitAsync(token);
         JsonObject reply;
         try
         {
@@ -112,19 +125,12 @@ internal sealed class TorrenterProvider(JobsSettings settings, ILogger log) : IJ
             if (op == "restart-web" && enabled) await StopWeb();
             if (op is "status" or "start" or "stop" or "restart" or "restart-web")
             {
-                reply = new()
-                {
-                    ["provider"] = Id,
-                    ["enabled"] = enabled,
-                    ["engine"] = worker.Running,
-                    ["web"] = webReady,
-                    ["port"] = settings.Port
-                };
+                reply = Snapshot();
                 if (op == "status" && worker.Running)
                 {
                     try
                     {
-                        var impact = await worker.Request(new() { ["admin"] = true, ["op"] = "impact", ["owner"] = sid }, token);
+                        var impact = await worker.Request(new() { ["admin"] = true, ["op"] = "impact", ["owner"] = sid }, token, probe: observe == true);
                         reply["impact"] = impact["body"]?.DeepClone();
                     }
                     catch (IOException) { reply["engine"] = false; }
@@ -134,7 +140,8 @@ internal sealed class TorrenterProvider(JobsSettings settings, ILogger log) : IJ
             else if (op is "issue" or "approve-delete" or "pending-deletions" or "deletion-details" or "revoke")
             {
                 req["admin"] = true; req["owner"] = sid;
-                reply = await worker.Request(req, token);
+                try { reply = await worker.Request(req, token); }
+                catch (TimeoutException) { reply = WorkerChannel.BusyResponse(); }
             }
             else reply = new() { ["error"] = "Unknown provider operation." };
         }

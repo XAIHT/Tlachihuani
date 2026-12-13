@@ -1,6 +1,6 @@
-# Tlachihuani-RC Server · 1.5.0
+# Tlachihuani-RC Server · 1.5.1
 
-Latest version: **[1.5.0](releases/v1.5.0.md)**, released 12 December 2026; [1.0.0](releases/v1.0.0.md) was the first official release.
+Latest version: **[1.5.1](releases/v1.5.1.md)**, released 13 December 2026; [1.0.0](releases/v1.0.0.md) was the first official release.
 
 Created for Angela López Mendoza · XAIHT.
 
@@ -65,15 +65,18 @@ under `NT SERVICE\Tlachihuani.RemoteController`, **Manual and stopped**. Install
 the package or opening XT does not start it.
 
 Open **XT → Remote-Controller…** from the tray menu. The Runtime tab shows
-Windows service state separately from application readiness, and supplies Start,
-Stop, Restart and Open RC client. `Tlachihuani.Tray.exe --remote-controller` opens
+Windows service state separately from application readiness, and supplies
+**Start server**, **Stop server…**, **Restart…** and **Open RC client**.
+The other tabs are Access, Connections, Network and Activity.
+`Tlachihuani.Tray.exe --remote-controller` opens
 the same panel directly. Closing this panel leaves services alone. **Exit Tray…** offers
 keeping everything running with XT hidden, or ending all Tlachihuani activity and exiting.
 
 **Start Services** always attempts RC, even if another component fails. Its old Network
 inclusion checkbox has been removed; legacy configuration files remain readable.
-**Stop Services** stops RC together with the original and Jobs services and ends
-any still running after three seconds; one failure never keeps the others running. Stopping RC alone disconnects
+**Stop Services** ends HandGI and Flow Pills at once and stops RC together with
+the primary and Jobs services. Jobs gets extra time to save download progress
+while stopping. Each service has its own [shutdown deadline](lifecycle.md#deadlines-and-recovery). Stopping RC alone disconnects
 its clients and suspends its scheduler. It neither stops Tlamatini nor controls
 Torrenter. The remote client cannot start its own stopped server.
 
@@ -166,8 +169,11 @@ registration: `Tlamatini.exe` or `Tlamatini-Spanish.exe`. There is no source-che
 PATH, shell-command or browser-supplied executable fallback. Existing processes
 are checked by real process handle, executable identity, account and session.
 
-Launch and readiness remain separate: the receipt reports **starting** if the
-process exists but its account adapter is not yet ready. A heartbeat is required
+Launch and readiness remain separate: the receipt reports **starting** when XT
+launched the process but its account adapter was not ready within 30 seconds,
+and `running_adapter_unavailable` when the process was already running
+without a ready adapter; a ready adapter gives `started` or `already_running`.
+A heartbeat is required
 to report readiness. XT never unlocks Windows, launches an interactive application
 from service session 0, or kills Tlamatini when RC or XT exits. The application
 retains its normal main console; RC helpers add no console. Launch scratch stays
@@ -179,6 +185,8 @@ The closed operation set is `application.status`, `application.start`, `applicat
 `conversation.history`, `conversation.submit`, `conversation.cancel`,
 `conversation.permission` and `audio.transcribe`; capability availability
 additionally depends on the connected application adapter.
+`audio.transcribe` is reserved: this service version always refuses it with
+`capability_unavailable`, whatever adapter is connected.
 `application.stop` requires the `stop` scope. This is the local RC operation set;
 the hosted website prompt route does not expose application start/stop controls.
 Authorization binds installation, edition, immutable account, device and scope.
@@ -202,6 +210,10 @@ Schedules belong to an account and the creating device's current authorization.
 They store timezone, wall-clock time, weekdays, revision and next occurrence.
 Nonexistent DST times are skipped; repeated times run once at the later UTC
 instant. Missed runs either skip or catch up once within a bounded grace period.
+Only `conversation.submit` and `application.start` can be scheduled; each needs
+the `schedules` scope plus the operation's own scope. The missed-run policy is
+`skip` or `catch-up-once`, with a grace of 1–60 minutes (default 15). An account
+can hold up to 256 schedules.
 Stopped RC dispatches nothing. Revocation preserves the schedule record while
 preventing further execution under the revoked authority. Edits require a matching
 revision, avoiding silent overwrites between clients.

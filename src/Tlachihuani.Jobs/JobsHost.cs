@@ -83,7 +83,8 @@ internal sealed class JobsHost(JobsSettings settings, ILogger<JobsHost> log) : B
                 if ((string?)req["op"] == "catalog")
                 {
                     var entries = new JsonArray();
-                    foreach (var item in providers.Values) entries.Add(await item.CommandAsync(new() { ["op"] = "status" }, sid, deadline.Token));
+                    foreach (var item in providers.Values) entries.Add(await item.CommandAsync(
+                        new() { ["op"] = "status", ["include_impact"] = true }, sid, deadline.Token));
                     reply = new() { ["protocol_major"] = 2, ["providers"] = entries };
                 }
                 else if (providers.TryGetValue((string?)req["provider"] ?? "torrenter", out var provider))

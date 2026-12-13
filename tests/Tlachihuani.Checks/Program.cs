@@ -22,6 +22,8 @@ if (args is ["--compiler-marker-checks", var markerRoot]) { await CompilerLifeti
 if (args is ["--compiler-real-python", var realCompilerRoot, var compilerPython]) { CompilerLifetimeChecks.RealPython(realCompilerRoot, compilerPython); return 0; }
 if (args is ["--worker-channel-echo"]) return WorkerChannelChecks.Echo();
 if (args is ["--worker-channel-checks"]) { await WorkerChannelChecks.Run(); return 0; }
+if (args is ["--jobs-busy-checks"]) { await JobsBusyChecks.Run(); return 0; }
+if (args is ["--services-panel-checks"]) { await ServicesPanelChecks.Run(); return 0; }
 if (args is ["--worker-channel-real-idle"]) { await WorkerChannelChecks.Run(realIdle: true); return 0; }
 if (args is ["--rc-permissions-dialog", var permissionDirectory]) return RcPermissionDialogChecks.Run(permissionDirectory);
 if (args is ["--tray-layout", var directory, var mode]) return TrayLayoutChecks.Run(directory, mode);
@@ -47,6 +49,8 @@ try
 {
     await Check("Start Services attempts every component and aggregates failures", TrayLifecycleChecks.StartAll);
     await Check("Worker reply ownership and genuine hung detection", () => WorkerChannelChecks.Run());
+    await Check("Jobs preserves in-flight writes when transfer counts are delayed", JobsBusyChecks.Run);
+    await Check("XT shows live Torrenter controls when counts are delayed", ServicesPanelChecks.Run);
     await Check("Compiler cancellation, output and parent-exit containment", () => CompilerLifetimeChecks.Run(Path.Combine(AppContext.BaseDirectory, "compiler-lifetime-checks")));
     await Check("Website command relay: real envelopes, lease snapshots and bounded transport", XaihtCommandChecks.Run);
     await Check("Website access: verified owner display and revocation", XaihtAccessChecks.Run);
@@ -128,6 +132,8 @@ try
         Require(hung.Actions.SequenceEqual(["stop"]) && hung.State == "stop_pending", "Unexpected termination");
     });
     await Check("Stop Services: a service that stops within its grace is stopped, never ended", ServiceStopChecks.Graceful);
+    await Check("Stop Services: Jobs drains and XT confirms delayed Windows shutdown", ServiceStopChecks.JobsDrain);
+    await Check("Stop Services: pending, stuck and cancelled SCM observations", ServiceReadinessChecks.Shutdown);
     await Check("Stop Services: a service that ignores or refuses the stop is ended through the process Windows names", ServiceStopChecks.Ended);
     await Check("Stop Services: an old installation is waited for and named; a foreign process is never touched", ServiceStopChecks.Refusals);
     await Check("Stop Services: stopped and missing services are left alone", ServiceStopChecks.AlreadyDown);

@@ -1,6 +1,6 @@
 # Windows setup
 
-Latest version: **[1.5.0](../../docs/releases/v1.5.0.md)**, released 12 December 2026; 1.0.0 was the first official release after several pre-releases.
+Latest version: **[1.5.1](../../docs/releases/v1.5.1.md)**, released 13 December 2026; 1.0.0 was the first official release after several pre-releases.
 
 The two x64 Windows wizards use Tlamatini's dark setup palette, Segoe UI and the original XT icon. Their title and version label use the compiled assembly version sourced from the project's `Directory.Build.props`. Installer.exe contains a compressed Windows Installer package. Uninstaller.exe targets the corresponding registered product. Neither needs the source tree at runtime.
 
@@ -23,7 +23,7 @@ existing version identifiers and installed services remain unchanged.
 
 ## Install and operate
 
-Use Windows 11 x64. Extract the matching `Tlachihuani-1.5.0-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.5.0**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
+Use Windows 11 x64. Extract the matching `Tlachihuani-1.5.1-windows-x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.5.1**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
 
 Before Review, choose **Show XT at Windows sign-in (all users of this PC)** or leave it unchecked. Review displays that choice. After **Installation complete**, the original unelevated wizard opens the gray tray icon once; all installed services remain stopped. **Start menu and Desktop shortcuts** always reopen XT. If the entire wizard was launched as administrator, use either shortcut from your normal Desktop session. Choose **Start Services** in XT when needed.
 
@@ -43,9 +43,9 @@ Interactive Uninstaller.exe launched from the installed directory first starts a
 
 Windows Installer removes registered services, its own shortcuts and packaged files. Downloads, application-generated exports, job state and account manifests are retained. Reinstall as the original operator. Windows Installed apps also provides removal if the standalone uninstaller is lost. A different-version installation or a script-managed deployment must be maintained using the tools for that installation. An in-place upgrade is not offered by these wizards.
 
-### Moving from an earlier wizard installation to 1.5.0
+### Moving from an earlier wizard installation to 1.5.1
 
-This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.5.0 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.5.0-windows-x64.zip` when its selected numeric tag is 1.5.0. Existing historical packages and tags remain unchanged.
+This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.5.1 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani-1.5.1-windows-x64.zip` when its selected numeric tag is 1.5.1. Existing historical packages and tags remain unchanged.
 
 For a legacy PowerShell installation, use its [unregister scripts](../windows/README.md) first. Disable its per-user XT startup entry. Preserve the legacy program directory and both ProgramData directories under separate backup names before a fresh wizard install. A journal in a renamed legacy folder is a backup, not an imported queue. Leave it intact.
 
@@ -68,7 +68,7 @@ If Review reports an existing service, unexpected image, different operator, or 
 
 ## Reproduce a build
 
-For the complete release, run **`Build-Release.cmd`** from a visible Command Prompt at the repository root (or `.\Build-Release.cmd` in PowerShell). It reads the latest numeric local release tag, stamps product versions, rebuilds into fresh staging, checks the payload and writes the ZIP plus SHA-256 into **`dist/`**. It performs no Git writes or publication. See [the full command guide](../../docs/release-building.md).
+For the complete release, run **`Build-Release.cmd`** from a visible Command Prompt at the repository root (or `.\Build-Release.cmd` in PowerShell). It reads the latest numeric local release tag, stamps product versions, rebuilds into fresh staging, checks the payload and writes the ZIP plus SHA-256 into **`dist/`**. The tag must be an ancestor of the current checkout; uncommitted changes in the working tree are built, and `source.json` records that they were present. It performs no Git writes or publication. See [the full command guide](../../docs/release-building.md).
 
 The release builder selects numeric tags and ignores suffixes such as `-rc.1`. It replaces the offline guide’s `{{VERSION}}` token with the package version.
 
@@ -82,9 +82,9 @@ From a verified visible foreground PowerShell console in the repository, keep th
 .\scripts\Test-Setup.ps1
 ```
 
-Building setup requires Windows PowerShell, 64-bit Windows, Python 3, the .NET SDK and the Windows .NET Framework 4.x compiler. The build installs WiX 4.0.6 under `artifacts/setup-tools` on first use. Distribute `artifacts/setup/<version>/Tlachihuani-<version>-windows-x64.zip` and its `.sha256`. The archive contains an allowlist of six public files; it never archives the checkout, credentials or application state. The local build is unsigned. Authenticode signing and verification with the publisher's own certificate are release steps.
+Building setup requires Windows PowerShell, 64-bit Windows, Python 3.10 or later, the .NET SDK and the Windows .NET Framework 4.x compiler. The build installs WiX 4.0.6 under `artifacts/setup-tools` on first use. Distribute only the ZIP and `.zip.sha256` that `Build-Release.cmd` copies into `dist/`. `Build-Setup.ps1` output under `artifacts/setup/<version>/` is for development; it is not tag-checked or package-verified. The archive contains an allowlist of six public files; it never archives the checkout, credentials or application state. The local build is unsigned. Authenticode signing and verification with the publisher's own certificate are release steps.
 
-`tests/integration/check_setup_zip.py <zip> <fresh-app-owned-folder>` checks ZIP CRC, exact contents, extracted file hashes, sizes and version. `check_setup_payload.py` verifies cabinet bytes against published runtimes. Run both from the visible console.
+`tests/integration/check_setup_zip.py <zip> <fresh-app-owned-folder> [verified MSI]` checks ZIP CRC, exact contents, extracted hashes, sizes and version, and, given the MSI, that Installer.exe embeds exactly that MSI. `check_setup_payload.py <msi> <scratch> <publish> [HandGI checks DLL]` verifies cabinet bytes against published runtimes, the startup choice, shortcuts, Manual services, registration, the packaged `Setup/HandGI.ReleaseSettings.json` bytes and, with the DLL, HandGI's first start with the camera off. Run both from the visible console.
 
 The default test opens the shipping executables visibly, checks their version labels and exercises Review and Cancel.
 
@@ -108,7 +108,7 @@ A successful workstation review or isolated SCM test does not certify production
 
 Windows Installer owns exactly one x64 per-machine entry at `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{ProductCode}`. It supplies DisplayName, DisplayVersion, Publisher, a cached XT product icon, EstimatedSize and the native `/x` UninstallString. Setup adds InstallLocation, HelpLink, URLInfoAbout and contact information through MSI properties. Modify and Repair are disabled; Uninstall remains available. The setup does not overwrite the system-owned uninstall command or create a duplicate entry.
 
-`HKLM\Software\XAIHT\Tlachihuani` contains InstallLocation, Version, OperatorSID and TrayAtLogin. Those values and setup-owned shortcut markers are MSI components and disappear on removal. Protected ProgramData identities/history are separate and preserved. Start provides XT (with `--show`), the setup guide and native Uninstall. The public Desktop always provides XT with `--show`. Common Startup opens XT only when setup receives `TLTRAYSTARTUP=1`; silent MSI installation defaults to `0`. No setup or login action starts a service.
+`HKLM\Software\XAIHT\Tlachihuani` contains InstallLocation, ProductCode, Version, OperatorSID and TrayAtLogin. Those values and setup-owned shortcut markers are MSI components and disappear on removal. Protected ProgramData identities/history are separate and preserved. Start provides XT (with `--show`), the setup guide and native Uninstall. The public Desktop always provides XT with `--show`. Common Startup opens XT only when setup receives `TLTRAYSTARTUP=1`; silent MSI installation defaults to `0`. No setup or login action starts a service.
 
 The installed directory includes the matching Uninstaller.exe and offline guide. Native Control Panel removal uses cached MSI metadata and works even if the original ZIP has been deleted. Removal preparation closes verified installed resident processes; Windows Installer stops the services and manages files in use. A restart may be required if a file remains locked. The [6 December folder-release investigation](../../docs/verification/2026-12-06-installer-folder-release.md) distinguishes source checks, recovery of the reported installation, and installer acceptance still to be completed.
 

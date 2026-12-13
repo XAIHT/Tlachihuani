@@ -97,7 +97,7 @@ internal sealed class TrayServices(Controller primary) : ITrayServices
         if (failed.Length != 0)
             throw new AggregateException("Service shutdown failed. " + string.Join("; ", failed.Select(o => o.Message)),
                 failed.Select(o => new InvalidOperationException(o.Message)));
-        TraceLog.W("Stop Services: every Tlachihuani service is down");
+        TraceLog.I("Stop Services: stop requests complete. Waiting for Windows to confirm shutdown.");
     }
 
     public async Task EndAllAsync(CancellationToken token)
@@ -114,8 +114,8 @@ internal sealed class TrayServices(Controller primary) : ITrayServices
         await ForcedStop.FinishGuardsAsync(token);
         if (failures.Count > 0) throw new AggregateException("Not all Tlachihuani activity could be ended. "
             + string.Join("; ", failures.Select(f => f.Message)), failures);
-        var snapshot = await ObserveAsync(token);
-        if (!snapshot.Stopped || HandGIEndpoint.IsRunning() || FlowPillsLauncher.Observe().Running)
+        await ServiceReadiness.WaitForStopAsync(ObserveAsync, TimeSpan.FromSeconds(10), token);
+        if (HandGIEndpoint.IsRunning() || FlowPillsLauncher.Observe().Running)
             throw new InvalidOperationException("Not all Tlachihuani components remained stopped. XT will stay available; inspect Services and retry.");
     }
 

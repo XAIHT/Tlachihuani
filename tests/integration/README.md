@@ -1,6 +1,6 @@
 # Integration checks
 
-For **[1.5.0](../../docs/releases/v1.5.0.md)**, run the source tests from
+For **[1.5.1](../../docs/releases/v1.5.1.md)**, run the source tests from
 one verified visible foreground console with the prepared Python environment and
 the private libtorrent package on its module path:
 
@@ -8,6 +8,15 @@ the private libtorrent package on its module path:
 python tests/integration/test_transfer_recovery.py
 python tests/integration/test_magnet_queue.py
 python tests/integration/test_delivery.py
+python tests/integration/test_torrent_tracing.py
+```
+
+With an isolated build of Jobs and its private runtime, run the [load check](jobs_under_load.py).
+It uses a temporary job journal, a loopback tracker, a local seed and a synthetic account.
+It checks a blocked HTTP exchange and a 128 MiB transfer with tracing and a mid-transfer restart.
+
+```powershell
+& .\artifacts\publish\Jobs\runtime\python.exe -I -B -u tests\integration\jobs_under_load.py .\artifacts\publish\Jobs\Tlachihuani.Jobs.exe
 ```
 
 Recovery tests use real libtorrent sessions, an isolated journal and
@@ -18,8 +27,13 @@ timers remain 180 seconds before yielding and at least 60 seconds before retry;
 the test shortens them locally. Metadata and delivery suites cover their separate
 queues and storage boundaries. No installed jobs are changed.
 
-Run `test_release_version.py` for tag/stamp behavior. `check_setup_zip.py` and
-`check_setup_payload.py` validate existing package outputs. `Test-SetupStartup.ps1`
+Run `test_release_version.py` for tag/stamp behavior; `Build-Release.ps1` runs it in
+its first stage. `test_handgi_release_build.py` runs the real release orchestrator
+against a private installation and small package doubles: an ordinary build keeps the
+master; a capture build is checked against the final MSI; a replaced master or an
+installed-runtime mismatch blocks `dist`. `test_handgi_settings_capture.py` tests the
+capture on private fixtures. `check_setup_zip.py` and `check_setup_payload.py`
+validate existing package outputs. `Test-SetupStartup.ps1`
 performs actual isolated MSI installation/removal and needs its own authorized,
 visible administrator session; it is not part of a documentation check.
 

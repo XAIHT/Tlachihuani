@@ -42,8 +42,18 @@ internal static class ServiceReadiness
 {
     // One bounded confirmation of the whole service group. A failed observation is
     // retried, not reported as a failed Start. There is no second one-shot verdict.
-    internal static async Task<ServiceSnapshot> WaitAsync(Func<CancellationToken, Task<ServiceSnapshot>> observe,
+    internal static Task<ServiceSnapshot> WaitAsync(Func<CancellationToken, Task<ServiceSnapshot>> observe,
         TimeSpan budget, CancellationToken token, TimeSpan? retryDelay = null)
+        => ConfirmAsync(observe, budget, token, retryDelay, stopping: false);
+
+    // Windows can still return StopPending for a process whose handle is already
+    // signalled. Observe the transition without repeating Stop or ending a replacement.
+    internal static Task<ServiceSnapshot> WaitForStopAsync(Func<CancellationToken, Task<ServiceSnapshot>> observe,
+        TimeSpan budget, CancellationToken token, TimeSpan? retryDelay = null)
+        => ConfirmAsync(observe, budget, token, retryDelay, stopping: true);
+
+    private static async Task<ServiceSnapshot> ConfirmAsync(Func<CancellationToken, Task<ServiceSnapshot>> observe,
+        TimeSpan budget, CancellationToken token, TimeSpan? retryDelay, bool stopping)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(budget);
@@ -55,7 +65,7 @@ internal static class ServiceReadiness
             {
                 latest = await observe(deadline.Token);
                 deadline.Token.ThrowIfCancellationRequested();
-                if (latest.Ready) return latest;
+                if (stopping ? latest.Stopped : latest.Ready) return latest;
                 attempts.Enqueue(latest);
                 if (attempts.Count > 8) attempts.Dequeue();
                 await Task.Delay(retryDelay ?? TimeSpan.FromMilliseconds(400), deadline.Token);
@@ -63,6 +73,10 @@ internal static class ServiceReadiness
         }
         catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
         {
+            if (stopping)
+                throw new ServiceReadinessException($"Windows did not confirm shutdown within {budget.TotalSeconds:0.#} seconds. "
+                    + $"Tlachihuani {latest?.Main?.Service?.ScmState ?? "unknown"}, Jobs {latest?.Jobs?.State ?? "unknown"}, "
+                    + $"Remote-Controller {latest?.RemoteController?.State ?? "unknown"}.", latest, attempts.ToArray(), ex);
             throw new ServiceReadinessException($"Service readiness was not confirmed within {budget.TotalSeconds:0.#} seconds. "
                 + (latest?.Problem ?? "The first observation did not finish."), latest, attempts.ToArray(), ex);
         }
@@ -104,8 +118,11 @@ internal sealed record ServiceErrorReport(string Id, string Summary, string Text
         string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "XAIHT");
         foreach (string service in new[] { "Tlachihuani", "Tlachihuani.Jobs", "Tlachihuani.RemoteController" })
             text.AppendLine(Path.Combine(data, service, "logs"));
-        text.AppendLine().AppendLine("Next: inspect the first failed probe and its exception above. SCM Running alone does not prove API readiness.")
-            .AppendLine("Timeout means readiness was not confirmed; it does not prove the service stopped. Refresh before repeating an action.");
+        if (action is "stop-services" or "end-all-and-exit")
+            text.AppendLine().AppendLine("Refresh Services to check which components are still stopping. A stop_pending service is still shutting down.");
+        else
+            text.AppendLine().AppendLine("Next: inspect the first failed probe and its exception above. SCM Running alone does not prove API readiness.")
+                .AppendLine("Timeout means readiness was not confirmed; it does not prove the service stopped. Refresh before repeating an action.");
         return new(id, TraceLog.Redact(error.Message), TraceLog.Redact(text.ToString()));
     }
 

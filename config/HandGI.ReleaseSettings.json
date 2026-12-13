@@ -129,9 +129,9 @@
     "Gestures": [
       {
         "Id": "69181bd5-0311-4b38-85ae-ca1e8ca743e3",
-        "Name": "Close",
+        "Name": "Minimize Window",
         "Enabled": true,
-        "Action": 2,
+        "Action": 3,
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,

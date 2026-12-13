@@ -186,7 +186,12 @@ internal sealed class TrayContext : ApplicationContext
                 try
                 {
                     if (operation == "start-services") observation = await Task.Run(() => services.StartAsync(token), token);
-                    else if (operation == "stop-services") await Task.Run(() => services.StopAsync(token), token);
+                    else if (operation == "stop-services")
+                    {
+                        await Task.Run(() => services.StopAsync(token), token);
+                        observation = await Task.Run(() => ServiceReadiness.WaitForStopAsync(
+                            services.ObserveAsync, TimeSpan.FromSeconds(10), token), token);
+                    }
                     else
                     {
                         var result = await Task.Run(() => controller.ExecuteAsync(operation, token), token);
@@ -195,12 +200,9 @@ internal sealed class TrayContext : ApplicationContext
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested && ex is not OutOfMemoryException) { error = ex; }
             }
-            // Start already returned a confirmed snapshot. Do not replace its verdict
-            // with an extra, single short probe that can time out during normal work.
+            // Successful Start and Stop already returned a confirmed snapshot.
             observation ??= await Task.Run(() => services.ObserveAsync(token), token);
             last = observation.Main; jobs = observation.Jobs; remoteController = observation.RemoteController;
-            if (operation == "stop-services" && !Stopped)
-                error ??= new InvalidOperationException("Service shutdown could not be confirmed. See the observed SCM states in the report.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)

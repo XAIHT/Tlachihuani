@@ -29,7 +29,11 @@ internal static class WebFacade
         var replies = Channel.CreateBounded<string>(1);
         async Task<JsonObject> Exchange(JsonObject request, CancellationToken client)
         {
-            await exchange.WaitAsync(client);
+            // A slow response owns the next line from Jobs even if its HTTP
+            // client left. Reject queued reads promptly, before writing them,
+            // without abandoning that line or cutting short a mutation.
+            var wait = (string?)request["method"] == "GET" ? WorkerChannel.QueueBudget : Timeout.InfiniteTimeSpan;
+            if (!await exchange.WaitAsync(wait, client)) return WorkerChannel.BusyResponse();
             try
             {
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();

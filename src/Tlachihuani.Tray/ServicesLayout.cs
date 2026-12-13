@@ -209,30 +209,18 @@ internal sealed partial class ServicesForm
     // Every line says how its service is, in the same words and colors.
     private void PaintState()
     {
-        jobsLine.Show(host switch
+        jobsLine.Show(jobsState.Host switch
         {
+            "running" when jobsState.Problem is not null => (Mood.Busy, "Running   ·   " + jobsState.Problem),
             "running" => (Mood.On, "Running   ·   Tlachihuani.Jobs"),
             "stopped" => (Mood.Off, "Stopped"),
             "not_installed" => (Mood.Off, "Not installed"),
             "start_pending" => (Mood.Busy, "Starting…"),
             "stop_pending" => (Mood.Busy, "Stopping…"),
-            _ => (Mood.Problem, jobsProblem.Length > 0 ? "Status unavailable   ·   " + jobsProblem : "Status unavailable")
+            _ => (Mood.Problem, jobsState.Problem ?? "Status unavailable")
         });
-        engineLine.Show(host switch
-        {
-            "not_installed" => (Mood.Off, "Not installed   ·   comes with the Jobs host"),
-            "running" when !catalogAvailable => (Mood.Problem, "Not answering" + (jobsProblem.Length > 0 ? "   ·   " + jobsProblem : "")),
-            "running" when !enabled => (Mood.Off, "Stopped"),
-            "running" when engine => (Mood.On, "Ready   ·   " + Transfers()),
-            "running" => (Mood.Busy, "Getting ready…"),
-            "start_pending" => (Mood.Busy, "Waiting for the Jobs host…"),
-            "stopped" => (Mood.Off, "Stopped   ·   Start also starts the Jobs host"),
-            _ => (Mood.Off, "Stopped")
-        });
-        webLine.Show(web ? (Mood.On, "Ready   ·   127.0.0.1:12064")
-            : host == "running" && enabled ? (Mood.Busy, "Getting ready…")
-            : host == "not_installed" ? (Mood.Off, "Not installed   ·   comes with the Jobs host")
-            : (Mood.Off, "Off   ·   runs with the Torrent engine"));
+        engineLine.Show(jobsState.EngineLine);
+        webLine.Show(jobsState.WebLine);
         rcLine.Show(rcLook);
         flowLine.Show(flow.Running ? (Mood.On, "Open   ·   " + Flows(flow.Runs, " running", "no flows running")) : (Mood.Off, "Closed"));
         var h = hand;
@@ -254,9 +242,6 @@ internal sealed partial class ServicesForm
             : h.Answering ? (h.SignsInUse == 1 ? "1 sign in use" : $"{h.SignsInUse} signs in use") + (h.Camera.Length > 0 ? "   ·   " + h.Camera : "")
             : "Choose what each sign does and which camera to use");
     }
-
-    private string Transfers() => records == 0 ? "no transfers"
-        : active == 0 ? $"none active of {records} transfers" : $"{active} active of {records} transfers";
 
     private static string Flows(int count, string suffix, string none) => count switch
     {

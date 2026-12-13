@@ -12,10 +12,8 @@ internal sealed partial class ServicesForm : StudioForm
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
     private readonly SemaphoreSlim gate = new(1);
     private bool changing;
-    private string impact = "", jobsProblem = "";
-    private int active, records;
-    private bool enabled, engine, web, catalogAvailable;
-    private string host = "unknown", rcState = "unknown";
+    private JobsPanelState jobsState = new("unknown");
+    private string rcState = "unknown";
     private (Mood Mood, string Text) rcLook = (Mood.Busy, "Checking…");
     private (bool Running, int Runs) flow;
     private HandGIControl.State? hand;
@@ -42,8 +40,8 @@ internal sealed partial class ServicesForm : StudioForm
             if (!token.IsCancellationRequested)
             {
                 if (action is not null) ServiceDialogs.Failure(this, ServiceErrorReport.Create(actionName, ex,
-                    startedAt: startedAt, context: $"Action completed={actionCompleted}; last observed Jobs SCM={host}; "
-                        + $"catalog available={catalogAvailable}; enabled={enabled}; engine={engine}; web={web}; "
+                    startedAt: startedAt, context: $"Action completed={actionCompleted}; last observed Jobs SCM={jobsState.Host}; "
+                        + $"provider error={jobsState.Problem}; enabled={jobsState.Enabled}; engine={jobsState.Engine}; web={jobsState.Web}; busy={jobsState.Busy}; "
                         + $"Remote-Controller SCM={rcState}; Flow Pills open={flow.Running}; HandGI={hand?.Word ?? "unknown"}. "
                         + "These are the last panel observations and may be stale. "
                         + (actionCompleted ? "The action completed; the subsequent status refresh failed. Do not repeat the action based on this refresh failure." : "The action did not return successfully.")));
@@ -70,41 +68,19 @@ internal sealed partial class ServicesForm : StudioForm
     private async Task RefreshState()
     {
         var token = closing.Token;
-        var jobs = ObserveJobs(token);
+        var jobs = JobsPanelState.ObserveAsync(
+            () => Task.Run(() => ScmBackend.ForJobs().Query().State, token), Call, token);
         var remote = ObserveRemoteController(token);
         var gestures = HandGIControl.ObserveAsync(token);
         var pills = Task.Run(FlowPillsLauncher.Observe, token);
         try { await Task.WhenAll(jobs, remote, gestures, pills); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
         if (token.IsCancellationRequested) return;
+        jobsState = jobs.IsCompletedSuccessfully ? jobs.Result : new("unknown", "Status unavailable");
         (rcState, rcLook) = remote.IsCompletedSuccessfully ? remote.Result : ("unknown", (Mood.Problem, "Status unavailable"));
         hand = gestures.IsCompletedSuccessfully ? gestures.Result
             : new("unreachable", true, false, false, 0, "", gestures.Exception?.InnerException?.Message ?? "");
         flow = pills.IsCompletedSuccessfully ? pills.Result : (false, 0);
         PaintState(); FooterNote.Text = $"Observed {DateTime.Now:HH:mm:ss}";
-    }
-
-    private async Task ObserveJobs(CancellationToken token)
-    {
-        enabled = engine = web = catalogAvailable = false; impact = jobsProblem = ""; active = records = 0;
-        try
-        {
-            host = (await Task.Run(() => ScmBackend.ForJobs().Query(), token)).State;
-            if (host != "running") return;
-            var catalog = await Call(new() { ["op"] = "catalog" });
-            var result = catalog["providers"]!.AsArray().First(item => (string?)item?["provider"] == "torrenter")!;
-            catalogAvailable = true;
-            enabled = (bool?)result["enabled"] == true; engine = (bool?)result["engine"] == true; web = (bool?)result["web"] == true;
-            if (result["impact"] is JsonObject counts)
-            {
-                active = Count(counts["active"]); records = Count(counts["records"]);
-                impact = $"{counts["active"]} active transfers across {counts["records"]} records.";
-            }
-        }
-        catch (Exception ex) when (!token.IsCancellationRequested && ex is not OutOfMemoryException)
-        {
-            if (host == "unknown") host = "unavailable";
-            jobsProblem = ex is OperationCanceledException or TimeoutException ? "not answering" : ex.Message;
-        }
     }
 
     private static async Task<(string State, (Mood Mood, string Text) Look)> ObserveRemoteController(CancellationToken token)
@@ -141,14 +117,14 @@ internal sealed partial class ServicesForm : StudioForm
 
     private void UpdateActions()
     {
-        bool idle = !changing, jobsUp = host == "running";
-        buttons["jobs.start"].Enabled = idle && host == "stopped";
-        buttons["jobs.stop"].Enabled = idle && jobsUp;
-        buttons["engine.start"].Enabled = idle && (host == "stopped" || (jobsUp && catalogAvailable && !enabled));
-        buttons["engine.stop"].Enabled = buttons["engine.restart"].Enabled = buttons["web.restart"].Enabled = idle && jobsUp && enabled;
-        buttons["web.open"].Enabled = buttons["access.downloads"].Enabled = idle && web;
+        bool idle = !changing;
+        buttons["jobs.start"].Enabled = idle && jobsState.Host == "stopped";
+        buttons["jobs.stop"].Enabled = idle && jobsState.Host == "running";
+        buttons["engine.start"].Enabled = idle && jobsState.CanStart;
+        buttons["engine.stop"].Enabled = buttons["engine.restart"].Enabled = buttons["web.restart"].Enabled = idle && jobsState.CanRestart;
+        buttons["web.open"].Enabled = buttons["access.downloads"].Enabled = idle && jobsState.Web;
         foreach (string key in new[] { "access.erasure", "access.issue", "access.revoke" })
-            buttons[key].Enabled = idle && engine;
+            buttons[key].Enabled = idle && jobsState.Engine;
         buttons["rc.start"].Enabled = idle && rcState == "stopped";
         buttons["rc.stop"].Enabled = idle && rcState is "running" or "paused";
         buttons["flow.stop"].Enabled = idle && flow.Running;
@@ -169,7 +145,7 @@ internal sealed partial class ServicesForm : StudioForm
     // ---- Jobs host, Torrent engine and REST workspace --------------------------------------
     private async Task HostAction(string op)
     {
-        if (op == "stop" && !ServiceDialogs.Confirm(this, "Stop the Jobs host?", "Active transfers will be checkpointed. " + impact, "Stop Jobs")) return;
+        if (op == "stop" && !ServiceDialogs.Confirm(this, "Stop the Jobs host?", "Active transfers will be checkpointed. " + jobsState.Impact, "Stop Jobs")) return;
         if (op == "start") ForcedStop.CancelRestartGuards();
         jobsLine.Show(Mood.Busy, op == "stop" ? "Stopping…" : "Starting…");
         await Task.Run(async () => { var scm = ScmBackend.ForJobs(); scm.ValidateJobsInstallation(); await new Lifecycle(scm).ExecuteAsync(op, TimeSpan.FromSeconds(30), closing.Token); });
@@ -177,7 +153,7 @@ internal sealed partial class ServicesForm : StudioForm
     // The engine lives in the Jobs host, so Start brings the host up first when it is stopped.
     private async Task StartEngine()
     {
-        if (host != "running")
+        if (jobsState.Host != "running")
         {
             engineLine.Show(Mood.Busy, "Starting the Jobs host first…");
             await HostAction("start");
@@ -187,7 +163,7 @@ internal sealed partial class ServicesForm : StudioForm
     }
     private async Task Provider(string op)
     {
-        if (!ServiceDialogs.Confirm(this, op == "stop" ? "Stop Torrenter?" : "Restart Torrenter?", "Active transfers will be checkpointed. " + impact, op == "stop" ? "Stop provider" : "Restart provider")) return;
+        if (!ServiceDialogs.Confirm(this, op == "stop" ? "Stop Torrenter?" : "Restart Torrenter?", "Active transfers will be checkpointed. " + jobsState.Impact, op == "stop" ? "Stop provider" : "Restart provider")) return;
         engineLine.Show(Mood.Busy, op == "stop" ? "Stopping…" : "Restarting…");
         await Call(new() { ["op"] = op });
     }
@@ -202,7 +178,7 @@ internal sealed partial class ServicesForm : StudioForm
     // keeps the current login, as its Access-tab label says.
     private async Task OpenWorkspace(bool signIn)
     {
-        var current = await Call(new() { ["op"] = "status" });
+        var current = await Call(JobsPanelState.StatusRequest(false));
         if ((bool?)current["web"] != true) throw new InvalidOperationException("The workspace is offline.");
         Process.Start(new ProcessStartInfo(signIn ? "http://127.0.0.1:12064/?signin=1" : "http://127.0.0.1:12064/") { UseShellExecute = true });
     }

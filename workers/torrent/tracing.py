@@ -1,9 +1,9 @@
 """Verbose trace log of the Torrenter engine (torrent.log), the Python twin of TraceLog.
 
-Every line of the engine's own files (worker, api, engine, storage, delivery) is logged as
-it runs, with the call's arguments and the value it returns, plus every libtorrent alert
-and every request and reply exchanged with Jobs. A generator expression is logged as the
-statement that holds it, not once per item, and functions marked quiet are left out. The
+The engine traces its own files (worker, api, engine, storage, delivery), call arguments,
+return values, selected libtorrent alerts and requests and replies exchanged with Jobs.
+An overloaded or unavailable log reports missed entries when it recovers. A generator
+expression is logged as its containing statement, and functions marked quiet are left out. The
 format matches the C# trace lines, so XT copies them into Tlachihuani.log next to the
 services' own.
 
@@ -14,6 +14,7 @@ Secrets (computer keys, bearer tokens, passwords, one-time codes) are masked.
 
 import atexit
 import datetime
+import functools
 import linecache
 import os
 import queue
@@ -139,11 +140,39 @@ def _format(lvl, message, file="", line=0, member="", moment=None, tid=None):
     return f"{_stamp(moment)}  {_NAMES.get(lvl, 'ERROR')}  {_component}  [{_pid}:{tid}]  {where}{message}"
 
 
-def _put(text):
-    try:
-        _queue.put(text)
-    except Exception:
-        pass
+class _TraceQueue(queue.Queue):
+    """The engine and its request handler must never wait for disk or queue capacity."""
+
+    def __init__(self, maxsize=200000):
+        super().__init__(maxsize)
+        self._lost = 0
+        self._lock = threading.Lock()
+        self.closing = threading.Event()
+
+    def offer(self, entry):
+        try:
+            self.put_nowait(entry)
+        except queue.Full:
+            with self._lock:
+                self._lost += 1
+
+    def take_losses(self):
+        with self._lock:
+            lost, self._lost = self._lost, 0
+            return lost
+
+    def stop(self):
+        self.closing.set()
+        try:
+            self.put_nowait(None)
+        except queue.Full:
+            pass  # The writer is already awake and checks closing after each batch.
+
+
+def _put(entry):
+    pending = _queue
+    if pending is not None:
+        pending.offer(entry)
 
 
 # ---- Passes: idle loops write nothing (Angela, 21 November 2026) --------------------
@@ -154,7 +183,9 @@ def _put(text):
 # left out. While nothing changes, one line every ten minutes says how many were left out.
 # The C# side does the same (TraceLog.Pass).
 
-_SHAPE = re.compile(r"[\w.\-]*\d[\w.\-]*")
+# Start once per token. Retrying the greedy prefix at each character of a long
+# digit-free token made even the pass comparison block the request handler.
+_SHAPE = re.compile(r"(?<![\w.\-])[\w.\-]*\d[\w.\-]*")
 MAX_PASS_ENTRIES = 200000
 NOTE_EVERY = 600.0
 _current = threading.local()
@@ -175,10 +206,15 @@ def quiet(func):
     return func
 
 
+@functools.lru_cache(maxsize=4096)
+def _source(file, line):
+    return "· " + redact(linecache.getline(file, line).strip())
+
+
 def _render(entry):
     moment, tid, lvl, message, file, line, member, block_text = entry
     if message is None:
-        message = "· " + redact(linecache.getline(file, line).strip())
+        message = _source(file, line)
     lines = [_format(lvl, message, file, line, member, moment, tid)]
     if block_text is not None:
         lines.extend("    " + part for part in block_text.replace("\r\n", "\n").split("\n"))
@@ -186,7 +222,7 @@ def _render(entry):
 
 
 def _note(text):
-    _put(_format(INFO, text))
+    _put((_now(), threading.get_native_id(), INFO, text, "", 0, "", None))
 
 
 class PassScope:
@@ -221,8 +257,7 @@ class PassScope:
             # Too big to hold back: clearly busy. Write what it has and stream the rest.
             self.overflowed = True
             for held in self.entries:
-                for item in _render(held):
-                    _put(item)
+                _put(held)
             self.entries = []
             return False
         self.shape = hash((self.shape, kind, key, line, None if text is None else _SHAPE.sub("#", text)))
@@ -259,8 +294,7 @@ class PassScope:
                 _note(f"(no change) {self.name}: {known['repeats']} identical passes between {_clock(known['since'])} "
                       f"and {_clock(known['last'])} were not written; the next pass differs")
             for entry in self.entries:
-                for item in _render(entry):
-                    _put(item)
+                _put(entry)
             if self.shape in recent:
                 recent.remove(self.shape)
             recent = (recent + [self.shape])[-16:]
@@ -280,8 +314,7 @@ def _record(lvl, kind, message, file, line, member, key, text, block_text=None):
     current = getattr(_current, "pass_", None)
     if current is not None and current.add(entry, kind, key, line, text):
         return
-    for item in _render(entry):
-        _put(item)
+    _put(entry)
 
 
 def _caller(depth):
@@ -327,32 +360,54 @@ def block(lvl, header, text):
     _record(lvl, "B", head, file, line, member, file, head + body, body)
 
 
-def _write_loop(target):
-    stream = open(target, "ab")
-    size = stream.tell()
+def _append(target, data):
+    # Use a fresh handle per batch. If another Windows reader prevents a rename,
+    # the next attempt cannot accidentally write through a closed stream.
+    try:
+        size = os.path.getsize(target)
+    except FileNotFoundError:
+        size = 0
+    if size and size + len(data) > ROTATE_BYTES:
+        _rotate(target)
+    with open(target, "ab") as stream:
+        stream.write(data)
+
+
+def _write_loop(target, pending):
+    # Formatting timestamps and looking up source lines must not run on the thread
+    # servicing Jobs. Entries already contain the producer's time, thread and masked text.
+    missed = 0
+    retry_after = 0
     while True:
-        item = _queue.get()
-        batch = [item]
-        while len(batch) < 20000:
+        batch = [pending.get()]
+        while batch[-1] is not None and len(batch) < 1024:
             try:
-                batch.append(_queue.get_nowait())
+                batch.append(pending.get_nowait())
             except queue.Empty:
                 break
-        stop = None in batch
-        data = "".join(line + "\r\n" for line in batch if line is not None).encode("utf-8", "replace")
-        try:
-            if size + len(data) > ROTATE_BYTES and size > 0:
-                stream.close()
-                _rotate(target)
-                stream = open(target, "ab")
-                size = 0
-            stream.write(data)
-            stream.flush()
-            size += len(data)
-        except OSError:
-            pass
+        stop = batch[-1] is None
         if stop:
-            stream.close()
+            batch.pop()
+        elif pending.closing.is_set() and pending.empty():
+            stop = True
+        missed += pending.take_losses()
+        if not stop and time.monotonic() < retry_after:
+            missed += len(batch)
+            continue
+        try:
+            lines = []
+            if missed:
+                unit = "entry" if missed == 1 else "entries"
+                lines.append(_format(WARN, f"Trace omitted {missed} {unit} while the queue was full or the log unavailable."))
+            for entry in batch:
+                lines.extend(_render(entry))
+            if lines:
+                _append(target, ("\r\n".join(lines) + "\r\n").encode("utf-8", "replace"))
+            missed = 0
+        except (OSError, ValueError):
+            missed += len(batch)
+            retry_after = time.monotonic() + 1
+        if stop:
             return
 
 
@@ -431,8 +486,8 @@ def setup(component, fallback_folder):
     except OSError:
         return
     path = target
-    _queue = queue.Queue(maxsize=200000)
-    _writer = threading.Thread(target=_write_loop, args=(target,), name="torrent trace writer", daemon=True)
+    _queue = _TraceQueue()
+    _writer = threading.Thread(target=_write_loop, args=(target, _queue), name="torrent trace writer", daemon=True)
     _writer.start()
 
     previous_hook = sys.excepthook
@@ -466,10 +521,7 @@ def close(timeout=3.0):
     threading.settrace(None)
     info(f"process {_pid} closing the trace log")
     pending = _queue
-    try:
-        pending.put(None, timeout=timeout)
-    except Exception:
-        pass
+    _queue = None
+    pending.stop()
     if _writer is not None:
         _writer.join(timeout)
-    _queue = None

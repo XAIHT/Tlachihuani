@@ -1,6 +1,6 @@
-# Project files · 1.5.0
+# Project files · 1.5.1
 
-[**Tlachihuani 1.5.0**](releases/v1.5.0.md) was released on 12 December 2026. This inventory covers the source checkout on 12 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.5.1**](releases/v1.5.1.md) was released on 13 December 2026. This inventory covers the source checkout on 13 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -69,6 +69,7 @@ docs/releases/v1.3.0-preview.1.md
 docs/releases/v1.3.0.md
 docs/releases/v1.4.0.md
 docs/releases/v1.5.0.md
+docs/releases/v1.5.1.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -109,6 +110,7 @@ docs/verification/2026-12-06-handgi-recorded-close.md
 docs/verification/2026-12-06-handgi-stage-locking.md
 docs/verification/2026-12-06-installer-folder-release.md
 docs/verification/2026-12-11-handgi-claw-grab.md
+docs/verification/2026-12-13-torrenter.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -369,6 +371,7 @@ src/Tlachihuani.Tray/FlowPillsForm.cs
 src/Tlachihuani.Tray/FlowPillsHost.cs
 src/Tlachihuani.Tray/FlowPillsLauncher.cs
 src/Tlachihuani.Tray/HandGIControl.cs
+src/Tlachihuani.Tray/JobsPanelState.cs
 src/Tlachihuani.Tray/LogFileReader.cs
 src/Tlachihuani.Tray/LogHistorySearch.cs
 src/Tlachihuani.Tray/LogViewerForm.cs
@@ -423,6 +426,7 @@ tests/Tlachihuani.Checks/CompilerLifetimeChecks.cs
 tests/Tlachihuani.Checks/DesktopChecks.cs
 tests/Tlachihuani.Checks/DownloadAccessChecks.cs
 tests/Tlachihuani.Checks/FlowPillsChecks.cs
+tests/Tlachihuani.Checks/JobsBusyChecks.cs
 tests/Tlachihuani.Checks/LogViewerChecks.cs
 tests/Tlachihuani.Checks/Program.cs
 tests/Tlachihuani.Checks/RcBrokerChecks.cs
@@ -430,6 +434,7 @@ tests/Tlachihuani.Checks/RcLayoutChecks.cs
 tests/Tlachihuani.Checks/RcPermissionDialogChecks.cs
 tests/Tlachihuani.Checks/ServiceReadinessChecks.cs
 tests/Tlachihuani.Checks/ServiceStopChecks.cs
+tests/Tlachihuani.Checks/ServicesPanelChecks.cs
 tests/Tlachihuani.Checks/Tlachihuani.Checks.csproj
 tests/Tlachihuani.Checks/TraceNativeErrorChecks.cs
 tests/Tlachihuani.Checks/TrayLayoutChecks.cs
@@ -512,6 +517,7 @@ tests/integration/Test-SetupStartup.ps1
 tests/integration/check_setup_payload.py
 tests/integration/check_setup_zip.py
 tests/integration/jobs_swarm.py
+tests/integration/jobs_under_load.py
 tests/integration/rc_account_schema_checks.py
 tests/integration/rc_approval_browser.mjs
 tests/integration/rc_ask_execs_checks.py
@@ -558,6 +564,7 @@ tests/integration/test_handgi_settings_capture.py
 tests/integration/test_magnet_queue.py
 tests/integration/test_rc_contract_docs.py
 tests/integration/test_release_version.py
+tests/integration/test_torrent_tracing.py
 tests/integration/test_transfer_recovery.py
 tests/setup/Run-SetupUnitTests.ps1
 tests/setup/SetupTests.cs

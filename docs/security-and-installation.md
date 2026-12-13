@@ -1,6 +1,6 @@
 # Privileges, installation and ownership
 
-Tlachihuani **[1.5.0](releases/v1.5.0.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
+Tlachihuani **[1.5.1](releases/v1.5.1.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
 
 ## Hosted prompt integration · 23 November review
 
@@ -32,10 +32,10 @@ Named-pipe DACLs explicitly allow the appropriate service or user identities, ad
 **Implemented in the current source: XT's Stop Services.** Each Windows service grants
 the configured operator the right to end its own process when it starts
 (`OperatorProcessAccess.AllowOperatorStop`: query, terminate and wait only; no right to
-read or change the process). **Stop Services** asks every service to stop; one still
-running three seconds later is ended through the process the Service Control Manager
-names for it, after its executable is checked against the installation, never by image
-name or a remembered PID. A service started from a binary older than this change has
+read or change the process). **Stop Services** asks every service to stop.
+[Shutdown deadlines](lifecycle.md#deadlines-and-recovery) give Jobs extra time to save
+progress while stopping. XT can end a service only through a held handle to the process
+named by Windows after verifying its executable against the installation. A service started from a binary older than this change has
 not granted that right, so XT waits for it and names it; installing Tlachihuani again
 allows it. Per-user processes (HandGI and Flow Pills) are ended through the record each
 one published, whose PID, creation time and executable must all still match
@@ -46,7 +46,7 @@ server is the process HandGI's record names. A separate administrator consent he
 
 ## Installation, removal and reinstall
 
-**Current package:** HandGI ships in the `HandGI` folder beside the other parts, with its three hand models. It is not a service, so setup creates no service or account for it. Installing or repairing stops with a message while an installed HandGI is running: choose XT → **Stop Services**, then **Exit tray** ([setup](../packaging/setup/README.md)).
+**Current package:** HandGI ships in the `HandGI` folder beside the other parts, with its three hand models. It is not a service, so setup creates no service or account for it. Installing or repairing stops with a message while an installed HandGI is running: choose XT → **Stop Services**, then **Exit Tray…** → **End everything and exit** ([setup](../packaging/setup/README.md)). Installing or repairing also stops while any installed `Tlachihuani.Tray.exe` is still running (XT, even hidden, the Flow Pills window or the Remote-Controller panel) or while any of the three services is not stopped.
 
 The elevated setup transaction registers three own-process services as Manual and stopped. Start menu and Desktop shortcuts open the unelevated XT tray. Setup can also add an all-users sign-in shortcut. For a different wizard version, remove the installed product before installing the new one as the original operator.
 
@@ -54,7 +54,7 @@ Removal verifies the installed XT and HandGI processes, retains their handles an
 
 ## Storage and diagnostics
 
-XT writes `Tlachihuani.log` (256 MB per file, up to 40 files kept) in `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each Windows user; Services → See log shows it. Since 0.38.0 each service also writes a trace log under `%ProgramData%\XAIHT\<service>\logs`, which setup makes writable by the service and readable by the operator; XT copies those lines into Tlachihuani.log, and keys, tokens and passwords are masked. Since 0.37.0 XT can be connected to xaiht.org: it makes outgoing HTTPS requests only, with no listening port or firewall rule, and keeps one computer key in `xaiht-link.json`, protected with Windows DPAPI for that user. xaiht.org stores only the key's SHA-256. Diagnostic messages are logged and never executed. The separate typed prompt channel additionally requires explicit local account approval; its durable grants and receipts are in the RC service's ProgramData state. Prompts, answers and RC native frame contents are not written to XT's log. The website is a trusted HTTPS intermediary, not an end-to-end or PQ transport. See the [xaiht.org link](xaiht-link.md).
+XT writes `Tlachihuani.log` (256 MB per file; the current file plus up to 40 older files, about 10 GB) in `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each Windows user; Services → See log shows it. Since 0.38.0 each service also writes a trace log under `%ProgramData%\XAIHT\<service>\logs`, which setup makes writable by the service and readable by the operator; XT copies those lines into Tlachihuani.log, and keys, tokens and passwords are masked. Each service log also rotates at 256 MB and keeps 4 older files; the full copy is in Tlachihuani.log. Since 0.37.0 XT can be connected to xaiht.org: it makes outgoing HTTPS requests only, with no listening port or firewall rule, and keeps one computer key in `xaiht-link.json`, protected with Windows DPAPI for that user. xaiht.org stores only the key's SHA-256. Diagnostic messages are logged and never executed. The separate typed prompt channel additionally requires explicit local account approval; its durable grants and receipts are in the RC service's ProgramData state. Prompts, answers and RC native frame contents are not written to XT's log. The website is a trusted HTTPS intermediary, not an end-to-end or PQ transport. See the [xaiht.org link](xaiht-link.md).
 
 HandGI keeps its files in `%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI` for each Windows user: `service.json` (its running process, for XT), `settings.json` (camera and start choices) and `profiles\` (taught signs). The dynamic gesture library alternates between `gestures.library.json.slot-a` and `gestures.library.json.slot-b` in the same directory. Its log goes to that user's `Tlachihuani.log` as component `handgi`. It works only on this computer and never saves or sends pictures of the user ([HandGI](handgi.md)).
 

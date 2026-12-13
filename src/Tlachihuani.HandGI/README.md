@@ -1,10 +1,12 @@
 # HandGI
 
-In [Tlachihuani 1.5.0](../../docs/releases/v1.5.0.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and timed, one- or two-hand sequences to actions on the active window or Windows Start. **Ctrl+Alt+H** toggles live hand control. A **Move window** gesture whose finish stage has **Lock** grabs the active window with the claw and moves it with the hand, and **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
+In [Tlachihuani 1.5.1](../../docs/releases/v1.5.1.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and timed, one- or two-hand sequences to actions on the active window or Windows Start. **Ctrl+Alt+H** toggles live hand control. A **Move window** gesture whose finish stage has **Lock** grabs the active window with the claw and moves it with the hand, and **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
 
 - [Program.cs](Program.cs) reads the command line (`--service`, `--camera-off`,
   `--show signs|camera|try|expert`); a second launch hands over to the running HandGI
-  and leaves. [Tools.cs](Tools.cs) holds the engine tools: `selftest`, `gpus`,
+  and leaves. `--preview` starts with the camera off and runs only when
+  `TLACHIHUANI_USER_DIR` is set, as the preview package's `Start-HandGI-Preview.cmd`
+  does, so preview settings stay separate from installed HandGI. [Tools.cs](Tools.cs) holds the engine tools: `selftest`, `gpus`,
   `cameras`, `formats`, `inspect` and `run`.
 - [HandGIService.cs](HandGIService.cs) is the per-user process: its `service.json`
   record, the camera, the runtime update loop and the HandGI settings window. Closing settings keeps the installed process running.
@@ -16,6 +18,7 @@ In [Tlachihuani 1.5.0](../../docs/releases/v1.5.0.md), `Tlachihuani.HandGI.exe` 
   window design (`StudioForm.cs`, linked from `Tlachihuani.Tray`).
 - [GestureLibrary.cs](GestureLibrary.cs) validates definitions, manages import/export and saves alternating checksummed library snapshots. [MoveWindowForm.cs](MoveWindowForm.cs) and [GestureGraphCanvas.cs](GestureGraphCanvas.cs) implement the paired-stage editor and its diagram.
 - [GestureRuntime.cs](GestureRuntime.cs) matches classified observations against the enabled graphs. [GestureCoordinator.cs](GestureCoordinator.cs) connects recognition to the foreground action, and [WindowGestureActions.cs](WindowGestureActions.cs) sends native desktop input. [GesturePracticeForm.cs](GesturePracticeForm.cs) exercises the gesture against a sample window. [GestureOsd.cs](GestureOsd.cs) shows live feedback without moving focus.
+- [GestureGrab.cs](GestureGrab.cs) keeps a **Lock** grab while the locked sign is held, and [WindowGestureGrab.cs](WindowGestureGrab.cs) moves the active window with it, restoring a maximized or minimized window first. [CameraReach.cs](CameraReach.cs) maps the camera's usable edges to the screen's edges and glides the window at an edge. [GrabIndicator.cs](GrabIndicator.cs) draws the bracket and the camera map from shapes only; the camera's picture is never drawn. [HandSignWatch.cs](HandSignWatch.cs) settles what each hand shows for the **Try it** list, and [SignIcons.cs](SignIcons.cs) draws each sign's picture. [HandGIReleaseDefaults.cs](HandGIReleaseDefaults.cs) applies the release's first-use settings and gestures once per user.
 - [HotkeyWindow.cs](HotkeyWindow.cs) owns Ctrl+Alt+H; [LogBridge.cs](LogBridge.cs)
   writes HandGI's messages to Tlachihuani.log as component `handgi`;
   [LegacyImport.cs](LegacyImport.cs) copies a standalone HandGI's settings and signs

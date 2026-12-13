@@ -19,6 +19,7 @@ never opened `.fpmt` files.
 
 - **XT tray → Flow Pills…**, or **Show panel → Services… → Runtime → Flow Pills → Open**.
 - From a command line: `Tlachihuani.Tray.exe --flow-pills [file.flw] [file.fpmt] …`
+- Drop `.flw` or `.fpmt` files onto the window.
 
 Flow Pills runs in your Windows session, not as a Session 0 service: Tlamatini's agents
 need your desktop, your profile and your models. There is one window per Windows user. A
@@ -41,16 +42,17 @@ records, or after 30 seconds, and XT ends it if it is still open 10 seconds late
 | Area | What it shows |
 | :--- | :--- |
 | Header | **Open…**, **Run**, **Pause** / **Resume**, **Stop** (**Stop now** while stopping), **Fit** |
-| FLOWS | Every open flow, its nodes and each node's settings. Right-click a flow to run, reload, show it in its folder or close it. |
+| FLOWS | Every open flow, its nodes and each node's settings. Right-click a flow to run, reload, show it in its folder or close it. Right-click a setting value to copy it. |
 | INSPECTOR | The selected flow or node: file, kind, nodes, wires, runs, and a node's state in the run you follow. It refreshes while flows run. |
 | Drawing | One tab per flow. Agents keep the Agentic Control Panel's colors, connectors and wires; pills keep the Prompt Flow Panel's shapes, Yes/No outputs and comment bubbles. The followed run colors it live. **Ctrl+wheel** zooms, dragging or the wheel pans, a double-click fits, a click selects a node. |
 | RUNS | Every run: number, flow, state, status, elapsed time, busy agents, peak memory and kind. Right-click to pause, resume, stop, open its folders or remove it from the list. |
-| LOGS | The selected run's **Run events**, a pill's **Transcript**, and every agent's log, each followed on its own. **Follow the end** keeps the newest line visible; **Open file** opens the file itself. |
+| LOGS | The selected run's **Run events**, a pill's **Transcript**, and every agent's log, each followed on its own. **Follow the end** keeps the newest line visible; **Open file** shows the log file in File Explorer, selected. |
 | Reply bar | Appears when a pill asks something: type an answer and press **Enter**, or choose **Yes** / **No** for a decision. |
 | Footer | Flows running and waiting, the limit, free memory, what stays free for Windows, and the Tlamatini agents in use. **Runs folder** opens the records. |
 
 Keyboard: **Ctrl+O** opens files, **F5** runs the selected flow, **Shift+F5** stops the
-followed run, **Ctrl+Tab** and **Ctrl+Shift+Tab** move between flows.
+followed run, **Ctrl+Tab** and **Ctrl+Shift+Tab** move between flows. On the drawing,
+**+**/**−** zoom, **0** fits, the arrow keys pan and **Shift+wheel** pans sideways.
 
 ## Agentic flows
 
@@ -62,9 +64,11 @@ agents start one another exactly as they do under Tlamatini.
   **Resume** starts them again, and they keep their logs and state.
 - **Stop** runs the flow's **Ender**, as Tlamatini's Stop button does, and after at most
   20 seconds ends whatever is left. **Stop now** ends everything at once.
-- The agents come from the Tlamatini that publishes itself in
-  `HKCU\Software\XAIHT\Tlamatini`, run under that Tlamatini's Python, and read its
-  `config.json`. Drives are never scanned.
+- Flow Pills uses the first of these that holds Tlamatini's agents: `agents_root` in
+  settings.json, the `TLAMATINI_AGENTS_DIR` variable, the `AgentsRoot`, `SourceAgentsRoot`
+  or `InstallLocation\agents` values in `HKCU\Software\XAIHT\Tlamatini`, then
+  `<system drive>\Tlamatini\agents`. The agents run under that Tlamatini's Python and read
+  the `config.json` in the folder above the agents folder. Drives are never scanned.
 
 Every run owns its processes: the compiler and each agent start inside the run's own Windows job, so
 whatever it starts stays there too. Stopping a run ends exactly that run's processes.
@@ -91,7 +95,8 @@ operations, delays that count only active time, absolute scheduled times,
 
 ## How many run at once
 
-- At most **256** flows run at once; more wait in line, and each waiting run says why.
+- By default at most **256** flows run at once (`max_runs`, 1–4096, see below); more wait
+  in line, and each waiting run says why.
 - The first flow always starts. Pills wait only for the count limit: their models run in
   Ollama.
 - Each additional agentic flow starts only while free memory covers **192 MB** for its
@@ -99,7 +104,9 @@ operations, delays that count only active time, absolute scheduled times,
   2 GB.
 
 `%LOCALAPPDATA%\XAIHT\Tlachihuani\FlowPills\settings.json` can set these. Every value is
-optional, and a value written there is obeyed exactly:
+optional. A whole number inside its range is obeyed exactly, even one that is bad for the
+machine. A value out of range or not a whole number is ignored, and a file over 64 KB or
+not valid JSON is ignored entirely.
 
 ```json
 {
@@ -110,8 +117,8 @@ optional, and a value written there is obeyed exactly:
 }
 ```
 
-`max_runs` accepts 1–4096. `python` and `agents_root` choose another Tlamatini
-interpreter and agents folder.
+`max_runs` accepts 1–4096 and `reserve_mb` 0–1,048,576. `python` and `agents_root`
+choose another Tlamatini interpreter and agents folder.
 
 ## Closing the window
 

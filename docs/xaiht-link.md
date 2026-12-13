@@ -1,6 +1,6 @@
 # xaiht.org link, remote prompts and Tlachihuani.log
 
-Latest version: **[1.5.0](releases/v1.5.0.md)**. Requested by Angela López Mendoza
+Latest version: **[1.5.1](releases/v1.5.1.md)**. Requested by Angela López Mendoza
 on 19 November 2026.
 
 A signed-in user of **xaiht.org** opens **Tlamatini-RC**, selects her computer
@@ -73,8 +73,8 @@ starts or reconnects answers at once, so XT and the page show Online together.
    another person's email address does not grant access. Open **Tlamatini-RC**,
    type a name under **Add a computer** and choose
    **Create key**. The key starts with `xrc_` and is shown only once.
-2. In XT open **Services… → xaiht.org → Connect…**. Leave the website as
-   `https://xaiht.org`, paste the key and choose **Connect**.
+2. In XT choose **Show panel → Services… → xaiht.org → Connect…**. Leave the
+   website as `https://xaiht.org`, paste the key and choose **Connect**.
 3. The xaiht.org tab shows **Online** with the computer's name, and the page
    shows the computer online with its Windows name, XT version and address.
 
@@ -102,10 +102,12 @@ the local account grant in **Accounts…** to withdraw that grant's authority.
    sign in to the account you want to use, such as **angela**.
 2. In Tlamatini open **Panels → Tlachihuani · Remote-Controller** and enable
    that account using its existing account-consent screen.
-3. In **XT → Services → xaiht.org → Accounts…**, check that exact account and
+3. In **XT → Show panel → Services… → xaiht.org → Accounts…** (enabled once the
+   tab shows **Online**), check that exact account and
    choose **Save account access**. English and Spanish accounts have separate
    immutable bindings, even when their display names match. Nothing is selected
-   automatically. This approval grants chat and monitoring only.
+   automatically. This approval grants chat and monitoring only. One website
+   connection can allow at most 16 accounts.
 4. On the phone, refresh the account list, choose the computer and account, then
    send the prompt. The application must remain running and connected.
 5. Review any execution request before choosing **Proceed** or **Deny**. A normal
@@ -236,7 +238,8 @@ unreachable website is logged once, not on every retry. XT's log rotation is
 256 MB per file with a retention setting of 40 files; older files are numbered
 `Tlachihuani.1.log`, `Tlachihuani.2.log`, and so on.
 
-**Services → See log** opens the log in XT. The updated viewer pauses when you
+**XT → Show panel → Services… → See log** opens the log in XT.
+The updated viewer pauses when you
 scroll or select text, offers **Older / Newer**, retained-file selection and
 cancellable parallel search through all retained logs. **Search all log files**
 is enabled by default and can be cleared for a single-file search. The view
@@ -270,7 +273,9 @@ boundary before expecting these controls in an older installed binary.
 
 - **XT** (this repository): [TlachihuaniLog.cs](../src/Tlachihuani.Tray/TlachihuaniLog.cs),
   [LogViewerForm.cs](../src/Tlachihuani.Tray/LogViewerForm.cs),
-  [XaihtLink.cs](../src/Tlachihuani.Tray/XaihtLink.cs), the xaiht.org tab in
+  [XaihtLink.cs](../src/Tlachihuani.Tray/XaihtLink.cs),
+  [XaihtLinkAccess.cs](../src/Tlachihuani.Tray/XaihtLinkAccess.cs)
+  (website access rejections), the xaiht.org tab in
   [ServicesLayout.cs](../src/Tlachihuani.Tray/ServicesLayout.cs) and the Connect
   dialog in [ServiceDialogs.cs](../src/Tlachihuani.Tray/ServiceDialogs.cs). The
   link starts with XT in [TrayContext.cs](../src/Tlachihuani.Tray/TrayContext.cs).
@@ -279,11 +284,15 @@ boundary before expecting these controls in an older installed binary.
   [XaihtAccountsForm.cs](../src/Tlachihuani.Tray/XaihtAccountsForm.cs),
   [XaihtNative.cs](../src/Tlachihuani.RC.Server/XaihtNative.cs) and
   [XaihtAccess.cs](../src/Tlachihuani.RC/XaihtAccess.cs).
-- **xaiht.org** (the XAIHT `web-app` repository): `api/rc/` (poll and receipt
-  routes, keys, storage), `api/rc-router.ts` (the page's operations),
-  `contracts/rc.ts` (the JSON message), `src/pages/TlamatiniRC.tsx` and the
-  `rc_computers` and `rc_messages` tables in `db/schema.ts`. The website creates
-  both tables on first use, with the same columns `drizzle-kit push` would, so a
+- **xaiht.org** (the XAIHT `web-app` repository): `api/rc/` (poll, receipt and
+  command routes, keys, storage, access policy), `api/rc-router.ts` (the page's
+  operations), `api/rc-command-router.ts` (typed commands),
+  `api/rc-access-router.ts` (administrator approval), `contracts/rc.ts` and
+  `contracts/rc-command.ts`, `src/pages/TlamatiniRC.tsx`,
+  `src/components/RemoteChat.tsx`, and the `rc_computers`, `rc_messages`,
+  `rc_commands`, `rc_access_members`, `rc_computer_access` and
+  `rc_access_policy` tables in `db/schema.ts`. The website creates all six
+  tables on first use, with the same columns `drizzle-kit push` would, so a
   deploy needs no manual database step.
 
 ## Troubleshooting
@@ -291,11 +300,12 @@ boundary before expecting these controls in an older installed binary.
 | XT shows | Meaning and what to do |
 |---|---|
 | Not connected | No key saved. Use **Connect…**. |
+| Waiting for XT | A key is saved but XT has not started the link yet. Wait a few seconds; if it stays, restart XT or use **Connect…** again. |
 | Connecting… | XT is making its first request. |
 | Offline / retrying | xaiht.org could not be reached; XT retries every 2 to 60 seconds. Check the network. **See log** names the cause. |
 | Access not accepted · key | The computer was removed on xaiht.org or the key is wrong. Create a new key and connect again. |
 | Access not accepted · waiting for approval | Sign in with the intended Google account and ask the website administrator to approve RC access. The key and local account approvals are kept and work again after approval. |
-| Access not accepted · start Remote-Controller | The website revoked this connection and XT is waiting for Remote-Controller to revoke its local grants. Start **Services… → Remote-Controller…**; XT then continues. |
+| Access not accepted · start Remote-Controller | The website revoked this connection and XT is waiting for Remote-Controller to revoke its local grants. Start Remote-Controller (**XT → Remote-Controller… → Start server**, or **Show panel → Services… → Runtime → Remote-Controller → Start**); XT then continues. |
 | Access not accepted · revoked | Account access or this computer's authorization was revoked. After account approval is restored, replace the computer entry/key, reconnect XT and approve the intended local accounts again. |
 | Key unreadable | The saved key cannot be read by this Windows user. Connect again. |
 

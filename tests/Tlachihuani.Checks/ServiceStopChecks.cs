@@ -33,6 +33,21 @@ internal static class ServiceStopChecks
         Require(process.Terminations == 0 && backend.Actions.SequenceEqual(["stop"]), "A service that stopped on its own was ended");
     }
 
+    internal static async Task JobsDrain()
+    {
+        var process = new FakeProcess(Image, canTerminate: true);
+        var backend = new StopBackend { Obeys = false };
+        backend.OnStop = () => backend.State = "stop_pending";
+        backend.OnQuery = () =>
+        {
+            if (backend.State == "stop_pending") process.HasExited = true;
+        };
+        var outcome = await ForcedStop.ServiceAsync(JobsEndpoint.ServiceName, backend, () => Image,
+            _ => process, TimeSpan.Zero, Denied, CancellationToken.None);
+        Require(outcome.Result == "stopped" && process.Terminations == 0, "Jobs was killed while checkpointing");
+        Require(backend.Actions.SequenceEqual(["stop"]), "Jobs received a duplicate stop");
+    }
+
     internal static async Task Ended()
     {
         foreach (bool refuses in new[] { false, true })
@@ -404,9 +419,9 @@ internal sealed class StopBackend : IServiceBackend
 {
     public string State = "running";
     public bool Obeys = true, Refuses;
-    public Action? OnStop;
+    public Action? OnStop, OnQuery;
     public List<string> Actions { get; } = [];
-    public NativeStatus Query() => new(State, State == "running" ? 4242 : 0);
+    public NativeStatus Query() { OnQuery?.Invoke(); return new(State, State == "running" ? 4242 : 0); }
     public void Start() { Actions.Add("start"); State = "running"; }
     public void Stop()
     {

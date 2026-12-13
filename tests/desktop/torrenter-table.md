@@ -1,7 +1,7 @@
 # Torrenter table regression checks
 
 Referenced by **[1.0.0](../../docs/releases/v1.0.0.md)**; the latest version is
-**[1.5.0](../../docs/releases/v1.5.0.md)**. The
+**[1.5.1](../../docs/releases/v1.5.1.md)**. The
 [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md)
 reports 48 passing headed checks, 24 per edition.
 
@@ -53,3 +53,6 @@ The canonical assets live in `src/Tlachihuani.Jobs/wwwroot`. Keep the five files
 to both editions' `Tlamatini/agent/torrenter_workspace` copies. Both Django asset
 allowlists and `build_runtime_assets.py` must include every script. Each edition's
 normal `npm run lint` now includes this directory.
+Known difference: the Tlamatini copies of `workspace.js` carry an `operationKey()`
+fallback for a workspace opened over plain HTTP from a LAN address, which the
+canonical file lacks.

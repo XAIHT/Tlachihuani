@@ -31,6 +31,36 @@ internal static class ServiceReadinessChecks
     private static Task<JobsState> Probe(HttpClient http, Func<JsonObject, CancellationToken, Task<JsonObject>>? call = null) =>
         ServiceProbes.JobsAsync(() => Running, call ?? ((_, _) => Task.FromResult(Provider())), http, default);
 
+    internal static async Task Shutdown()
+    {
+        var pending = new ServiceSnapshot(Main with { Service = Main.Service! with { ScmState = "stopped", Pid = null } },
+            new("stop_pending", false, 4242), new("stopped"));
+        var stopped = pending with { Jobs = new("stopped") };
+        int calls = 0;
+        var confirmed = await ServiceReadiness.WaitForStopAsync(_ => Task.FromResult(++calls <= 3 ? pending : stopped),
+            TimeSpan.FromSeconds(2), default, TimeSpan.FromMilliseconds(5));
+        Require(confirmed.Stopped && calls == 4, "A transient stop_pending became a false failure or early success");
+        try
+        {
+            await ServiceReadiness.WaitForStopAsync(_ => Task.FromResult(pending), TimeSpan.FromMilliseconds(160),
+                default, TimeSpan.FromMilliseconds(10));
+            throw new InvalidOperationException("A stuck service was reported stopped");
+        }
+        catch (ServiceReadinessException ex)
+        {
+            Require(ex.Snapshot == pending && ex.Message.Contains("Jobs stop_pending") && ex.Attempts.Count is > 0 and <= 8,
+                "The shutdown timeout lost the last Windows state");
+        }
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        try
+        {
+            await ServiceReadiness.WaitForStopAsync(_ => Task.FromResult(stopped), TimeSpan.FromSeconds(2), cancel.Token);
+            throw new InvalidOperationException("The caller's cancellation was ignored");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+    }
+
     internal static int Run(string directory)
     {
         int exit = 1;

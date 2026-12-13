@@ -7,8 +7,8 @@ namespace Tlachihuani.Jobs;
 
 // Exactly one request is written at a time. One reader per engine process copies its
 // replies into a queue and is never cancelled, so a reply is never cut in half. A caller
-// that stops waiting leaves its reply owed; the next caller discards owed replies before
-// it writes, so no caller can consume another caller's reply.
+// that stops waiting leaves its reply owed. New callers get a busy response until
+// the late reply can be discarded. No caller can consume another caller's reply.
 //
 // A busy engine is not a dead one (Angela, 26 November 2026). The first tick after a start
 // can outlast one request's budget; closing the engine then only started the same slow tick
@@ -17,11 +17,15 @@ namespace Tlachihuani.Jobs;
 internal sealed class WorkerChannel : IDisposable
 {
     internal static readonly TimeSpan RequestBudget = TimeSpan.FromSeconds(15);
+    // Bound the queue for reads and status probes so a slow command cannot
+    // strand every refresh. Writes keep their existing total request budget.
+    internal static readonly TimeSpan QueueBudget = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan ImpactBudget = TimeSpan.FromSeconds(1);
     // Waits only for READY and returns as soon as it arrives or the engine exits. A modest
     // computer can need many seconds to load Python and libtorrent from a slow disk.
     internal static readonly TimeSpan StartupBudget = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan HungAfter = TimeSpan.FromMinutes(3);
-    private Process? process;
+    private volatile Process? process;
     private Channel<string>? replies;
     private int owed;
     private long owedSince;
@@ -79,15 +83,19 @@ internal sealed class WorkerChannel : IDisposable
         catch { CloseProcess(); throw; }
         finally { gate.Release(); }
     }
-    public async Task<JsonObject> Request(JsonObject command, CancellationToken token)
+    internal static JsonObject BusyResponse() => new()
+    {
+        ["code"] = 503,
+        ["body"] = new JsonObject { ["error"] = "The Torrenter engine is busy or restarting. Try again shortly." }
+    };
+
+    public async Task<JsonObject> Request(JsonObject command, CancellationToken token, bool probe = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(RequestBudget);
-        try { await gate.WaitAsync(deadline.Token); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException($"The Torrenter engine is busy: another request held it for {RequestBudget.TotalSeconds:0} seconds.");
-        }
+        var queueBudget = probe || (string?)command["method"] == "GET" ? QueueBudget : RequestBudget;
+        if (!await gate.WaitAsync(queueBudget, token))
+            throw new TimeoutException("The Torrenter engine is busy with another request.");
         try
         {
             var proc = process;
@@ -95,9 +103,11 @@ internal sealed class WorkerChannel : IDisposable
             if (proc is null || lines is null || proc.HasExited) throw new IOException("Torrent engine unavailable.");
             // The reader may already have received this reply while no caller was waiting.
             // Age alone describes an unconsumed reply, not an unresponsive engine.
-            if (owed > 0 && !lines.Reader.TryPeek(out _) && Stopwatch.GetElapsedTime(owedSince) > HungAfter)
+            if (owed > 0 && !lines.Reader.TryPeek(out _))
             {
-                Tlachihuani.Contracts.TraceLog.W($"engine has not answered for {Stopwatch.GetElapsedTime(owedSince).TotalSeconds:0} seconds; closing it");
+                if (!lines.Reader.Completion.IsCompleted && Stopwatch.GetElapsedTime(owedSince) <= HungAfter)
+                    throw new TimeoutException("The Torrenter engine has not finished its previous request.");
+                Tlachihuani.Contracts.TraceLog.W($"engine output closed or unanswered for {Stopwatch.GetElapsedTime(owedSince).TotalSeconds:0} seconds; closing it");
                 CloseProcess();
                 throw new IOException("Torrent engine stopped answering.");
             }
@@ -113,10 +123,14 @@ internal sealed class WorkerChannel : IDisposable
                     Tlachihuani.Contracts.TraceLog.T("engine ⇒ late reply discarded; its caller had stopped waiting");
                 }
                 Tlachihuani.Contracts.TraceLog.T($"engine ⇐ {Tlachihuani.Contracts.TraceLog.Json(command)}");
+                deadline.Token.ThrowIfCancellationRequested();
                 writing = true;
                 await proc.StandardInput.WriteLineAsync(command.ToJsonString().AsMemory(), deadline.Token);
                 writing = false;
                 owed = 1; owedSince = Stopwatch.GetTimestamp();
+                // Only shorten the wait for optional transfer counts once a
+                // complete line is on the wire. Never interrupt a probe write.
+                if (probe) deadline.CancelAfter(ImpactBudget);
                 var line = await lines.Reader.ReadAsync(deadline.Token);
                 owed = 0;
                 var reply = JsonNode.Parse(line)!.AsObject();
@@ -134,8 +148,9 @@ internal sealed class WorkerChannel : IDisposable
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                Tlachihuani.Contracts.TraceLog.W($"engine busy: no reply within {RequestBudget.TotalSeconds:0} seconds; it keeps running and its late reply will be discarded");
-                throw new TimeoutException($"The Torrenter engine is busy and did not answer within {RequestBudget.TotalSeconds:0} seconds.");
+                var budget = probe ? ImpactBudget : RequestBudget;
+                Tlachihuani.Contracts.TraceLog.W($"engine busy: no reply within {budget.TotalSeconds:0} s; it keeps running and its late reply will be discarded");
+                throw new TimeoutException($"The Torrenter engine is busy and did not answer within {budget.TotalSeconds:0} s.");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
