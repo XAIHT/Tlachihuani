@@ -1,6 +1,10 @@
-# Implementation status · 1.5.2
+# Implementation status · 1.6.0
 
-Latest version: **[1.5.2](releases/v1.5.2.md)**, released 13 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.6.0](releases/v1.6.0.md)**, released 15 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.6.0 · HandGI static signs, lock and page keys · 15 December 2026
+
+[HandGI](handgi.md) Statics lists eight ready-made signs: Thumb up, Thumb down and Peace and love (mute or unmute) start on; Open hand, Back of the hand, Closed fist, Claw open and Claw closed start off with no action. Any sign can press Page Up or Page Down. A sign that an enabled Dynamics gesture uses is locked in Statics. Back of the hand is told apart from Open hand by which side of the hand faces the camera, and is a sign choice in Dynamics. Statics and Dynamics share the Gestures page evenly. On 15 December the source built with 0 errors and 0 warnings, and eight HandGI check groups passed with the camera off (decisions, gesture graphs, optional hands, coordinator, runtime, notifications, gesture library and engine), as did the visible layout check of HandGI's windows. This record does not cover the Windows package or live camera use. [1.6.0 notes](releases/v1.6.0.md)
 
 ## 1.5.2 · Saved HandGI configuration · 13 December 2026
 
@@ -30,7 +34,7 @@ The [1.3.0 release notes](releases/v1.3.0.md) collect the release changes.
 
 **Setup and removal.** The installer and uninstaller show Windows Installer progress and report the transaction result. Before removal, maintenance verifies and stops the installed XT and HandGI processes. MSI can roll back installation changes. Applications that already exited during preparation remain stopped after a cancellation or rollback. On 6 December the initial isolated QA package passed 97/97 checks across ten cases and 629/629 setup unit checks. The final folder-release unit checks passed 658 checks for each wizard. Two isolated install/removal cycles exercised both the wizard and registered MSI routes, preserved identity files and removed the QA product directories without a reboot. Those runs used QA services and camera fixtures. [Installer folder-release verification](verification/2026-12-06-installer-folder-release.md)
 
-**HandGI.** In addition to thumb volume signs, Gestures supports independently enabled sequences of up to 100 paired stages. The editor supports either hand alone, both hands together, independent per-hand holds, confidence and a total deadline. The Dynamics menu includes the right-hand Open hand → Closed fist preset. Practice previews the action. Armed Close sends Alt+F4 to the active visible window. A compact on-screen display continues to show hand observations, stage progress and dispatch results after Settings closes. [Using HandGI](handgi.md)
+**HandGI.** In addition to static signs (volume, mute, Page Up and Page Down; signs used by an enabled gesture are locked there), Gestures supports independently enabled sequences of up to 100 paired stages. The editor supports either hand alone, both hands together, independent per-hand holds, confidence and a total deadline. The Dynamics menu includes the right-hand Open hand → Closed fist preset. Practice previews the action. Armed Close sends Alt+F4 to the active visible window. A compact on-screen display continues to show hand observations, stage progress and dispatch results after Settings closes. [Using HandGI](handgi.md)
 
 **Recognition evidence.** Five recorded performances each passed 100 full-pixel replays, yielding 500 expected Close completions. The measured observations passed 735 timing variations. In five separate tests, replayed observations closed a real disposable Explorer window with Settings and Practice closed. The camera stayed off during those checks. This verifies those recordings and the Windows dispatch path. Recognition across other users and live cameras requires separate evidence. [Recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 
@@ -222,7 +226,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.5.2](releases/v1.5.2.md)**. The 0.3.3 documentation was
+Latest version: **[1.6.0](releases/v1.6.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -236,7 +240,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.5.2. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.6.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -313,7 +317,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.5.2 feature inventory.
+historical list as the current 1.6.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

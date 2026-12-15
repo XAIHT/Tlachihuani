@@ -195,6 +195,7 @@ internal sealed partial class AppController
     public void SetProfile(GestureProfile profile)
     {
         Profile = profile;
+        ApplySignLocks(notify: false); // a sign an enabled gesture uses stays locked in the new profile too
         Engine?.SetProfile(profile);
         ProfileChanged?.Invoke();
     }
@@ -202,6 +203,7 @@ internal sealed partial class AppController
     /// <summary>Call after editing the current profile (classes, samples, weights, decision rules).</summary>
     public void ProfileEdited()
     {
+        ApplySignLocks(notify: false); // a new taught replacement of a locked sign is locked with it
         Engine?.SetProfile(Profile);
         ProfileChanged?.Invoke();
     }

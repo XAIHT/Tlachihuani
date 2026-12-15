@@ -1,4 +1,5 @@
 // HandGI engine (Angela López Mendoza · XAIHT), part of Tlachihuani. tlachihuani:trace-off (runs on every camera frame and in tight GPU and training loops; its own messages reach Tlachihuani.log through the HandGI log bridge)
+using HandGI.Core.Gestures;
 using HandGI.Core.Vision;
 
 namespace HandGI.Core.Engine;
@@ -69,6 +70,10 @@ public sealed class HandFrame
     public bool OpenShape;
     /// <summary>The landmarks alone show the four fingers folded (a fist or a thumb sign). Never changes SignName.</summary>
     public bool FistShape;
+    /// <summary>The joints and the hand's side show its back to the camera (BackOfHandEvidence); an open hand is then "Back of the hand".</summary>
+    public bool BackFacing;
+    /// <summary>The joints and the hand's side show its palm to the camera. Neither flag: edge-on or unknown.</summary>
+    public bool PalmFacing;
     /// <summary>Thumb tip to index fingertip over the hand's length (see ClawEvidence); NaN when it cannot be measured.</summary>
     public float PinchRatio = float.NaN;
     /// <summary>The joints alone show a closed claw: thumb tip on the index fingertip, other fingers up. Never changes SignName.</summary>
@@ -99,7 +104,7 @@ public sealed class HandFrame
         TrackId = 0;
         SignName = null;
         Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
-        OpenShape = FistShape = false;
+        OpenShape = FistShape = BackFacing = PalmFacing = false;
         PinchRatio = float.NaN;
         ClawClosed = ClawOpen = ClawClosedHeld = ClawOpenHeld = false;
         ClawRoom = HandRoom = null;
@@ -118,6 +123,8 @@ public sealed class HandFrame
         destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
         destination.OpenShape = OpenShape;
         destination.FistShape = FistShape;
+        destination.BackFacing = BackFacing;
+        destination.PalmFacing = PalmFacing;
         destination.PinchRatio = PinchRatio;
         destination.ClawClosed = ClawClosed;
         destination.ClawOpen = ClawOpen;
@@ -135,7 +142,8 @@ public sealed class HandFrame
         Ready.CopyTo(destination.Ready, 0);
     }
 
-    internal void Set(HandObservation observation, int width, int height)
+    /// <param name="side">The anatomical hand of this lane: 0 = left, 1 = right, -1 = unknown (no face of the hand is then decided).</param>
+    internal void Set(HandObservation observation, int width, int height, int side = -1)
     {
         Clear();
         if (!observation.HasHand || observation.TrackId <= 0) return;
@@ -184,6 +192,31 @@ public sealed class HandFrame
         ClawRoom = FrameRoom.ForClaw(observation.Landmarks, width, height);
         HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
         NamedSign = NamedWinner(Ready, out NamedScore);
+        // The classifier's open hand does not say which face the camera sees; the joints and the hand's side do.
+        int facing = present ? BackOfHandEvidence.Facing(observation, side) : 0;
+        BackFacing = facing > 0;
+        PalmFacing = facing < 0;
+        if (BackFacing)
+        {
+            if (SignName == "Open hand") SignName = BackOfHand;
+            if (NamedSign == "Open hand") NamedSign = BackOfHand;
+        }
+    }
+
+    /// <summary>The sign name of an open hand that shows its back to the camera.</summary>
+    public const string BackOfHand = "Back of the hand";
+
+    /// <summary>
+    /// The joints' view of one hand for the ready-made static signs that are not classifier rows, measured with
+    /// the same rules as <see cref="Set"/>: which face the camera sees and the two claws.
+    /// </summary>
+    internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
+    {
+        if (!observation.HasHand || observation.Presence is not (>= .90f and <= 1f)) return default;
+        bool open = OpenPalmEvidence.Shape(observation, width, height) > 0;
+        bool fist = !open && FistEvidence.Shape(observation, width, height);
+        var claw = ClawEvidence.Measure(observation, width, height);
+        return new HandShapeSignals(BackOfHandEvidence.Facing(observation, side) > 0, claw.Open && !fist, claw.Closed && !fist && !open);
     }
 
     internal static string? SequenceSign(float[]? ready, out float confidence)

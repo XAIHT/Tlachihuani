@@ -51,6 +51,7 @@ internal sealed partial class AppController
         gestureRuntime.Configure(definitions);
         enabledGestureCount = definitions.Count(item => item.Enabled);
         ConfigureSequenceSignReservations();
+        ApplySignLocks();
         WindowActions.Cancel("The gesture library changed. Start again.");
         if (practiceId is Guid id)
         {
@@ -74,6 +75,45 @@ internal sealed partial class AppController
     }
 
     internal bool HasSequenceVolumeReservations { get; private set; }
+
+    /// <summary>A sign in the Statics list is locked because an enabled gesture uses it.</summary>
+    internal bool HasSignLocks => Profile.Classes.Any(c => c.Locked);
+
+    /// <summary>
+    /// The security lock between the two parts of the Gestures page: a sign that an enabled dynamic gesture
+    /// uses (either hand, any stage) is locked in the Statics list, so it works only inside that gesture and
+    /// never also changes the sound or presses a key. A taught sign that replaces it is locked with it. The
+    /// user's own On choice is kept and comes back when no enabled gesture uses the sign any more.
+    /// </summary>
+    /// <param name="notify">Hand the new locks to the engine and the windows at once (false: the caller does).</param>
+    internal void ApplySignLocks(bool notify = true)
+    {
+        var users = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var item in GestureLibrary.Items.Where(item => item.Enabled))
+            foreach (var stage in item.Sequence.States)
+                foreach (string? sign in new[] { stage.LeftSign, stage.RightSign })
+                {
+                    if (!GestureHandCondition.IsSign(sign)) continue;
+                    if (!users.TryGetValue(sign!, out var names)) users[sign!] = names = [];
+                    if (!names.Contains(item.Name)) names.Add(item.Name);
+                }
+        bool changed = false;
+        foreach (var sign in Profile.Classes)
+        {
+            string? name = (sign.IsReadyMade ? sign.Ready : ReadyGestures.Find(sign.ReadyMadeId))?.Name;
+            string by = name is not null && users.TryGetValue(name, out var names) ? string.Join(", ", names.Select(n => $"\"{n}\"")) : "";
+            if (sign.Locked == by.Length > 0 && sign.LockedBy == by) continue;
+            sign.Locked = by.Length > 0;
+            sign.LockedBy = by;
+            changed = true;
+        }
+        if (!changed || !notify) return;
+        Log.Info(HasSignLocks
+            ? "Static signs locked by enabled gestures: " + string.Join("; ", Profile.Classes.Where(c => c.Locked).Select(c => $"{c.Name} ({c.LockedBy})"))
+            : "No static sign is locked by a gesture.");
+        Engine?.SetProfile(Profile);
+        ProfileChanged?.Invoke();
+    }
 
     private void ResetGestureDelivery()
     {
@@ -421,7 +461,7 @@ internal sealed partial class AppController
             // Volume steps and mute produce an Action in this same engine update. Use
             // that result once instead of showing both Started and Action notifications.
             if (!value.DryRun && value.Action is not (GestureAction.None or GestureAction.VolumeLever)) return;
-            string message = value.DryRun ? "Hand control is paused. No sound action was performed."
+            string message = value.DryRun ? PausedText(value.Action)
                 : value.Action == GestureAction.None ? "No action is assigned to this gesture."
                 : "Move your hand to adjust the sound volume.";
             GestureNotificationReady?.Invoke(new(Guid.NewGuid(), value.ClassName, message,
@@ -433,10 +473,18 @@ internal sealed partial class AppController
             staticNotificationClass = value.ClassIndex;
             staticActionNotified = true;
             GestureNotificationReady?.Invoke(new(Guid.NewGuid(), value.ClassName,
-                value.DryRun ? "Hand control is paused. No sound action was performed." : $"Sound action requested: {value.Description}",
+                value.DryRun ? PausedText(value.Action)
+                    : PressesKey(value.Action) ? value.Description : $"Sound action requested: {value.Description}",
                 value.DryRun ? GestureNotificationKind.Paused : GestureNotificationKind.Success));
         }
     }
+
+    /// <summary>Page Up and Page Down press a key instead of changing the sound.</summary>
+    internal static bool PressesKey(GestureAction action) => action is GestureAction.PageUp or GestureAction.PageDown;
+
+    private static string PausedText(GestureAction action) => PressesKey(action)
+        ? "Hand control is paused. No key was pressed."
+        : "Hand control is paused. No sound action was performed.";
 
     private void RememberActionMessage(string message)
     {
@@ -448,6 +496,7 @@ internal sealed partial class AppController
         hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY)
     {
         LandmarkCorroborated = hand.LandmarkCorroborated, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
+        BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
         NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
         PinchRatio = hand.Visible ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,

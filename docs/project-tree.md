@@ -1,6 +1,6 @@
-# Project files · 1.5.2
+# Project files · 1.6.0
 
-[**Tlachihuani 1.5.2**](releases/v1.5.2.md) was released on 13 December 2026. This inventory covers the source checkout on 13 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.6.0**](releases/v1.6.0.md) was released on 15 December 2026. This inventory covers the source checkout on 15 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -71,6 +71,7 @@ docs/releases/v1.4.0.md
 docs/releases/v1.5.0.md
 docs/releases/v1.5.1.md
 docs/releases/v1.5.2.md
+docs/releases/v1.6.0.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -221,6 +222,7 @@ src/Tlachihuani.HandGI.Core/Gestures/GestureProfile.cs
 src/Tlachihuani.HandGI.Core/Gestures/MediaPipeGestures.cs
 src/Tlachihuani.HandGI.Core/Gpu/GpuCatalog.cs
 src/Tlachihuani.HandGI.Core/Gpu/OrtFactory.cs
+src/Tlachihuani.HandGI.Core/Input/PageKeys.cs
 src/Tlachihuani.HandGI.Core/Onnx/OnnxGraph.cs
 src/Tlachihuani.HandGI.Core/Onnx/OnnxModel.cs
 src/Tlachihuani.HandGI.Core/Onnx/Proto.cs
@@ -236,6 +238,7 @@ src/Tlachihuani.HandGI.Core/Util/AppPaths.cs
 src/Tlachihuani.HandGI.Core/Util/Log.cs
 src/Tlachihuani.HandGI.Core/Util/Native.cs
 src/Tlachihuani.HandGI.Core/Util/QpcClock.cs
+src/Tlachihuani.HandGI.Core/Vision/BackOfHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/ClawEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FistEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameLayout.cs

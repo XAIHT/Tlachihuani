@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using HandGI.Core.Audio;
 using HandGI.Core.Capture;
 using HandGI.Core.Gestures;
+using HandGI.Core.Input;
 using HandGI.Core.Util;
 using HandGI.Core.Vision;
 
@@ -28,6 +29,8 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly MediaPipeGestureModel _gestures;
     private readonly IVolumeSink _volume;
     private readonly ILog _log;
+    /// <summary>Page Up and Page Down for the signs that press them (sent off the processing thread).</summary>
+    private readonly IKeySink _keys;
     private readonly object _stateGate = new();
     private readonly object _reportGate = new();
     private readonly GestureObservationBuffer _gestureObservations = new();
@@ -98,12 +101,25 @@ public sealed class GestureEngine : IAsyncDisposable
         _gestures = gestures;
         _volume = volume;
         _log = log;
+        _keys = new PageKeys(log);
         _profile = profile ?? GestureProfile.CreateDefault();
         _active = _profile.RuntimeCopy();
     }
 
     /// <summary>Classes of the own-gesture head the GPU must score: "not one of yours" + your learned gestures.</summary>
     private static int HeadClasses(GestureProfile profile) => profile.IsTrained ? profile.MineCount + 1 : 1;
+
+    /// <summary>
+    /// The static hand's joints, for the ready-made signs that are not classifier rows (the back of the hand
+    /// and the claws). Its side is its lane's when the tracker placed it, else the hand model's own reading.
+    /// </summary>
+    private HandShapeSignals StaticShape(FrameLayout layout)
+    {
+        int side = _rightHand.HasHand && !_leftHand.HasHand ? 1
+            : _leftHand.HasHand && !_rightHand.HasHand ? 0
+            : TwoHandIdentityTracker.AnatomicalSide(_obs.Handedness);
+        return HandFrame.Shape(_obs, layout.Width, layout.Height, side);
+    }
 
     /// <summary>Raised on whichever thread changed the state (UI code must marshal).</summary>
     public event Action<EngineState, string>? StateChanged;
@@ -253,7 +269,7 @@ public sealed class GestureEngine : IAsyncDisposable
             var profile = _profile.RuntimeCopy();
             _active = profile;
             _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
-            _decider = new GestureDecider(profile, _volume, ActionsArmed);
+            _decider = new GestureDecider(profile, _volume, ActionsArmed, _keys);
             Volatile.Write(ref _pendingProfile, null);
             _slot = new LatestFrameSlot();
             _stop = false;
@@ -598,7 +614,7 @@ public sealed class GestureEngine : IAsyncDisposable
         // Your gestures first, then Google's ready-made ones with whatever share yours leave.
         var active = _active;
         bool staticHand = _obs.HasHand && !(_leftHand.HasHand && _rightHand.HasHand) && !SequenceOwnsStaticSign();
-        if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused);
+        if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused, StaticShape(layout));
         else Array.Clear(_fused);
 
         double cameraMs = CameraLatency(frame.CameraTime100ns, afterGpu);
@@ -619,8 +635,8 @@ public sealed class GestureEngine : IAsyncDisposable
         var r = _reportBack;
         r.Sequence = frame.Sequence;
         r.Timestamp100ns = frame.ArrivedTime100ns;
-        r.LeftHand.Set(_leftHand, layout.Width, layout.Height);
-        r.RightHand.Set(_rightHand, layout.Width, layout.Height);
+        r.LeftHand.Set(_leftHand, layout.Width, layout.Height, side: 0);
+        r.RightHand.Set(_rightHand, layout.Width, layout.Height, side: 1);
         r.HandPresenceUncertain = tracker.HasUnassignedHand;
         r.Width = layout.Width;
         r.Height = layout.Height;
@@ -728,8 +744,8 @@ public sealed class GestureEngine : IAsyncDisposable
         _active = profile;
         // Keep model output indices and action mappings on the same profile for every frame.
         _tracker?.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
-        _decider = new GestureDecider(profile, _volume, ActionsArmed);
-        int readyOn = profile.Classes.Count(c => c.IsReadyMade && c.Enabled);
+        _decider = new GestureDecider(profile, _volume, ActionsArmed, _keys);
+        int readyOn = profile.Classes.Count(c => c.IsReadyMade && c.Enabled && !c.Locked);
         string mine = profile.MineCount == 0 ? "none of your own"
             : $"{profile.MineCount} of your own ({(profile.IsTrained ? "learned" : "not learned yet")})";
         _log.Info($"Profile '{profile.Name}' active: {readyOn} ready-made gestures on, {mine}.");

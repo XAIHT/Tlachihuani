@@ -9,6 +9,9 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     /// <summary>Landmark shapes and the strongest named class, for the gesture lock only; never the reported sign.</summary>
     public bool OpenShape { get; init; }
     public bool FistShape { get; init; }
+    /// <summary>Which face of the hand the camera sees (from the joints and the hand's side); neither: edge-on or unknown.</summary>
+    public bool BackFacing { get; init; }
+    public bool PalmFacing { get; init; }
     public string? NamedSign { get; init; }
     public float NamedScore { get; init; }
     /// <summary>Claw facts from the finger joints (ClawEvidence); the gap is NaN when it cannot be measured.</summary>
@@ -25,6 +28,7 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
         hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0)
     {
         OpenShape = hand.OpenShape, FistShape = hand.FistShape, NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+        BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
         PinchRatio = hand.HasHand ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
         ClawRoom = hand.HasHand ? hand.ClawRoom : null, HandRoom = hand.HasHand ? hand.HandRoom : null,

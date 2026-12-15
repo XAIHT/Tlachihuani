@@ -4,6 +4,12 @@ using HandGI.Core.Vision;
 namespace HandGI.Core.Gestures;
 
 /// <summary>
+/// What the hand's joints show in one frame, for the ready-made signs that are not a classifier row:
+/// which face of the hand the camera sees (from the joints and the hand's side) and the two claws.
+/// </summary>
+public readonly record struct HandShapeSignals(bool BackFacing, bool ClawOpen, bool ClawClosed);
+
+/// <summary>
 /// Turns the GPU's answers for one frame into one probability per gesture of the profile, the way
 /// MediaPipe combines a custom and the canned classifier: your own gestures are asked first, and
 /// whatever they leave goes to Google's ready-made gestures. A switched-off (or replaced) gesture
@@ -26,7 +32,9 @@ public sealed class GestureFusion
     /// <summary>Cosine similarity of this frame to the centre of each of your gestures (by your-gesture position), for the hand it resembles more.</summary>
     public float[] Similarity { get; } = new float[HandGraphs.MaxOwnGestures];
 
-    public void Fuse(GestureProfile profile, MediaPipeGestureModel model, ReadOnlySpan<float> ready, ReadOnlySpan<float> own, ReadOnlySpan<float> embedding, Span<float> fused)
+    /// <param name="shape">The joints' view of this hand; the default (nothing seen) leaves the back of the hand and the claws at 0.</param>
+    public void Fuse(GestureProfile profile, MediaPipeGestureModel model, ReadOnlySpan<float> ready, ReadOnlySpan<float> own, ReadOnlySpan<float> embedding, Span<float> fused,
+        HandShapeSignals shape = default)
     {
         fused.Clear();
         Array.Clear(Similarity);
@@ -57,7 +65,7 @@ public sealed class GestureFusion
                     }
                 }
                 Similarity[j] = similarity;
-                if (!classes[mine[j]].Enabled) continue;
+                if (!classes[mine[j]].Enabled || classes[mine[j]].Locked) continue;
                 float gate = Math.Clamp(margin / GateRamp, 0f, 1f);
                 float p = own[j + 1] * gate;
                 fused[mine[j]] = p;
@@ -69,11 +77,27 @@ public sealed class GestureFusion
         for (int i = 0; i < classes.Count && i < fused.Length; i++)
         {
             var c = classes[i];
-            if (!c.IsReadyMade || !c.Enabled || c.Ready is not { } r) continue;
-            fused[i] = rest * ready[r.Label];
+            if (!c.IsReadyMade || !c.Enabled || c.Locked || c.Ready is not { } r) continue;
+            fused[i] = rest * ReadyScore(r, ready, shape);
         }
         OwnShare = ownShare;
     }
+
+    /// <summary>
+    /// One ready-made sign's evidence in this frame. The classifier's open-hand row belongs to Open hand while
+    /// the palm (or an unknown face) is toward the camera, and to Back of the hand while its back is.
+    /// </summary>
+    public static float ReadyScore(ReadyGesture sign, ReadOnlySpan<float> ready, HandShapeSignals shape) => sign.Source switch
+    {
+        ReadySignSource.Classifier => sign.Label == ReadyGestures.OpenPalmLabel && shape.BackFacing ? 0f : Row(ready, sign.Label),
+        ReadySignSource.BackOfHand => shape.BackFacing ? Row(ready, sign.Label) : 0f,
+        ReadySignSource.ClawOpen => shape.ClawOpen ? 1f : 0f,
+        ReadySignSource.ClawClosed => shape.ClawClosed ? 1f : 0f,
+        _ => 0f,
+    };
+
+    // A shorter classifier buffer has no evidence for the rows it lacks.
+    private static float Row(ReadOnlySpan<float> ready, int label) => label >= 0 && label < ready.Length ? ready[label] : 0f;
 
     /// <summary>Cosine similarity of the whitened frame to one unit-length centre.</summary>
     private float Cosine(float[] centres, int offset, double norm)

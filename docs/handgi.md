@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls sound volume with thumb signs and performs desktop actions with user-defined gestures in [Tlachihuani 1.5.2](releases/v1.5.2.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions with user-defined gestures in [Tlachihuani 1.6.0](releases/v1.6.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -10,29 +10,62 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 |---|---|
 | **Start** / **Stop** | Starts or stops installed HandGI. Closing its settings window keeps it running; the separate preview launcher exits when its main window closes. |
 | **Pause** / **Turn on** | Pauses hand control (HandGI still watches and shows what it sees, but changes nothing) or turns it back on. **Ctrl+Alt+H** does the same. |
-| **Signs…** | Opens the **Gestures** tab. **Statics** assigns sound actions to the thumb signs and signs you teach. **Dynamics** creates, edits, enables and practices desktop gestures. |
+| **Signs…** | Opens the **Gestures** tab. **Statics** switches the ready-made signs and the signs you teach on or off and gives each one an action: a sound action, or Page Up or Page Down. **Dynamics** creates, edits, enables and practices desktop gestures. |
 | **Camera…** | Which camera, mirror the picture, the volume display and gesture banner, start paused, or turn the camera off. |
 | **Try it…** | Lists what each hand shows as you make it: every sign, and when a hand comes into view or leaves. |
 
-**Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. These lines name the hand and show a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a sound sign acts, the list also says what it did, as `<sign> · <action>`, or `<sign> · would do: <action> (hand control paused)` while hand control is paused; a sign you taught is listed as `<sign> · seen`. These lines name no hand. Holding a sign repeats its action, but the same action is listed at most once every 2 seconds. The list keeps the last 14 lines.
+**Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. These lines name the hand and show a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a static sign acts, the list also says what it did, as `<sign> · <action>`, or `<sign> · would do: <action> (hand control paused)` while hand control is paused; a sign you taught is listed as `<sign> · seen`. These lines name no hand. Holding a sign repeats its action, but the same action is listed at most once every 2 seconds. The list keeps the last 14 lines.
 
-The built-in static volume signs are **Thumb up**, which turns the volume up, and **Thumb down**, which
-turns it down. HandGI works only on this computer; it never saves or sends
-pictures of you. The expert view (from HandGI settings) opens the full engine tools and turns
-the camera on.
+**Statics** starts with eight ready-made signs. Three are switched on: **Thumb up** turns the
+volume up, **Thumb down** turns it down and **Peace and love** (the V sign) mutes or unmutes.
+The other five start switched off with no action; to use one, switch it on and choose its action.
+HandGI works only on this computer; it never saves or sends pictures of you. The expert view
+(from HandGI settings) opens the full engine tools and turns the camera on.
 
-Statics keeps exactly **Thumb up** and **Thumb down**, plus independently taught signs. Dynamics
-uses seven signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**, **Open hand**,
-**Peace and love**, **Claw open** and **Claw closed**, plus the hand conditions **Present**, **Not present** and **Indifferent**.
-The two claw signs are measured from the hand's landmarks; see [Grab a window with the claw](#grab-a-window-with-the-claw). CPU and GPU classifiers expose the other five signs plus None; the original model
-bundle remains unchanged for provenance and hash verification. Two tracked hands suppress static
-volume actions, so a thumb used inside a two-hand sequence does not also change the volume.
-An enabled sequence that uses a thumb sign while the other hand shows no sign (**Present**,
-**Not present** or **Indifferent**) reserves that thumb sign on its assigned hand for the sequence. It does not also change volume. Disabling
-that sequence releases the reservation unless another enabled sequence uses it.
+| Sign in Statics | Starts | Action |
+|---|---|---|
+| **Thumb up** | On | Turns the volume up |
+| **Thumb down** | On | Turns the volume down |
+| **Peace and love** | On | Mutes or unmutes |
+| **Open hand** | Off | None |
+| **Back of the hand** | Off | None |
+| **Closed fist** | Off | None |
+| **Claw open** | Off | None |
+| **Claw closed** | Off | None |
 
-The Gestures page gives each sign's name and hint the lines they need and scrolls when the window
-is small, so nothing is cut off. The volume display appears at the bottom of the main screen and
+Each sign, ready-made or taught, can do one of these: nothing, turn the volume up or down,
+mute or unmute, work as a **Volume lever** (raise or lower the hand to set the volume), or press
+**Page Up (Re Pág)** or **Page Down (Av Pág)**. No sign has Page Up or Page Down until you choose it.
+A page key is pressed once when the sign is recognized and, after a short pause, repeats while you
+hold the sign, at the same pace as the volume signs. HandGI never presses it while Shift, Ctrl, Alt
+or the Windows key is held down, so it cannot turn into a shortcut. Page keys go to the program you
+are using and do not show the volume display; the gesture banner shows the key that was pressed.
+Settings from an earlier version keep their choices and taught signs and gain the new signs with
+the starting values above.
+
+**Locked signs (🔒).** A sign that an enabled gesture in **Dynamics** uses, with either hand, is
+locked in Statics: its switch shows 🔒 and cannot be ticked, its row names the gestures that use it,
+and it does nothing there. That gesture alone uses the sign, so making the gesture never also
+changes the sound or presses a key. A sign you taught to replace a ready-made sign is locked with
+it. Your own on or off choice is kept, and it applies again once no enabled gesture uses the sign:
+switching that gesture off, or changing its signs, unlocks it. Two tracked hands also suppress
+static actions, so a sign shown inside a two-hand sequence does not act in Statics.
+
+Dynamics uses eight signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**,
+**Open hand**, **Back of the hand**, **Peace and love**, **Claw open** and **Claw closed**, plus
+the hand conditions **Present**, **Not present** and **Indifferent**.
+The two claw signs are measured from the hand's landmarks; see [Grab a window with the claw](#grab-a-window-with-the-claw).
+**Open hand** and **Back of the hand** are the same open shape: HandGI tells them apart by which side
+of the hand faces the camera, measured from the hand's joints together with whether it is the left
+or the right hand. The palm toward the camera is **Open hand**; the back of the hand toward the
+camera is **Back of the hand**. A hand held almost edge-on, where the side is unclear, counts as
+**Open hand**. A hand cannot show both at once. CPU and GPU classifiers expose the five model signs
+(**Thumb up**, **Thumb down**, **Closed fist**, **Open hand** and **Peace and love**) plus None; the
+original model bundle remains unchanged for provenance and hash verification.
+
+On the Gestures page, Statics and Dynamics each take half of the height. Each sign's name and hint get the
+lines they need, Statics always shows at least its first two signs in full, and the page scrolls when the
+window is small, so nothing is cut off. The volume display appears at the bottom of the main screen and
 never takes the keyboard from the program you are using.
 
 In **Camera**, use **Show the gesture and FPS banner** to turn the banner on or off. The setting takes effect immediately and is saved for your next session. It controls live hand feedback and gesture notifications independently of the volume display. Gestures continue working with the banner hidden.
@@ -54,7 +87,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.5.2 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 13 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.6.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 13 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -78,7 +111,7 @@ gesture you made earlier keeps working: it gets the 150 ms lock time, and holdin
 no longer uses up its timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.5.2 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.6.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -226,17 +259,20 @@ model reports; they only decide whether a stage is held.
 
 - **Weaker evidence keeps a lock, but never starts one.** A locked sign still counts as
   seen while the hand's own finger joints show it (all fingers straight for
-  **Open hand**, the four fingers folded for **Closed fist**), or while the model still
+  **Open hand**, all fingers straight with the back of the hand toward the camera for
+  **Back of the hand**, the four fingers folded for **Closed fist**), or while the model still
   ranks it first among the named signs with at least half the gesture's confidence.
   This never applies while the hand clearly shows a different sign.
 - **The finger joints can overrule the model.** A reading of **Open hand** while the four
   fingers are folded or the joints show a closed claw (the thumb tip on the index
   fingertip while the other fingers stay up), or of **Closed fist**, **Thumb up** or
-  **Thumb down** while every finger is straight, is ignored. The claw signs come from the
+  **Thumb down** while every finger is straight, is ignored. **Back of the hand** is ignored in the
+  same cases as **Open hand**, and also while the palm faces the camera; **Open hand** is
+  ignored while the back of the hand faces the camera. The claw signs come from the
   joints alone: **Claw open** does not count while the four fingers are folded or the claw
   is closed, and **Claw closed** does not count while the four fingers are folded or every
   finger is straight. An open claw never overrules a model sign, so one open hand can show
-  **Open hand** and **Claw open** together.
+  **Open hand** and **Claw open** together, or **Back of the hand** and **Claw open**.
 
 Choose the lock time from how noisy your camera is. In the recorded tests of
 8 December 2026 the model lost a held open hand for 32–128 ms, while every sign was
@@ -411,7 +447,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.5.2 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.6.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

@@ -10,6 +10,10 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     internal bool OpenShape { get; init; }
     /// <summary>The landmarks alone show the four fingers folded (a fist, or a thumb sign).</summary>
     internal bool FistShape { get; init; }
+    /// <summary>The joints and the hand's side show its back to the camera; neither this nor PalmFacing: edge-on or unknown.</summary>
+    internal bool BackFacing { get; init; }
+    /// <summary>The joints and the hand's side show its palm to the camera.</summary>
+    internal bool PalmFacing { get; init; }
     /// <summary>The classifier's strongest named sign ignoring "None", and its raw score.</summary>
     internal string? NamedSign { get; init; }
     internal float NamedScore { get; init; }

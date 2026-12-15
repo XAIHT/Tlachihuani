@@ -17,7 +17,7 @@ internal static class GestureDecisionChecks
         Directory.CreateDirectory(outputDirectory);
         var cases = new (string Name, Action Run)[]
         {
-            ("only thumb up and thumb down are built in", SupportedBuiltIns),
+            ("the ready-made signs: thumbs and V on, the others off and unassigned", SupportedBuiltIns),
             ("retained classifier rows drive the correct thumb actions", ThumbOutputMappings),
             ("legacy built-ins migrate without changing taught gestures", () => LegacyBuiltIns(outputDirectory)),
             ("removed built-ins stay inert in stale profiles", RemovedBuiltInsStayInert),
@@ -64,22 +64,32 @@ internal static class GestureDecisionChecks
     private static void SupportedBuiltIns()
     {
         var profile = GestureProfile.CreateDefault();
-        Require(profile.Classes.Count == 2 && profile.MineCount == 0 && profile.IsUsable,
-            "A new profile must contain exactly two usable built-in gestures.");
-        Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(new[] { "Thumb_Up", "Thumb_Down" }),
-            "The built-in gesture list contains an unsupported entry or changes the visible order.");
-        Require(profile.Classes[0].Action == GestureAction.VolumeUp && profile.Classes[1].Action == GestureAction.VolumeDown,
-            "The remaining default actions changed.");
-        Require(ReadyGestures.All.Count == 2 && ReadyGestures.Find("Thumb_Up")?.Label == 2 && ReadyGestures.Find("Thumb_Down")?.Label == 1,
-            "Thumb gestures do not retain their classifier indices.");
-        Require(RemovedIds.All(id => ReadyGestures.Find(id) is null), "A removed built-in is still in the recognition catalog.");
+        string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed"];
+        Require(profile.Classes.Count == ids.Length && profile.MineCount == 0 && profile.IsUsable,
+            "A new profile must contain exactly the ready-made signs.");
+        Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(ids),
+            "The ready-made sign list contains an unsupported entry or changes the visible order.");
+        Require(profile.Classes[0].Action == GestureAction.VolumeUp && profile.Classes[1].Action == GestureAction.VolumeDown &&
+            profile.Classes[2].Action == GestureAction.MuteToggle && profile.Classes.Take(3).All(c => c.Enabled),
+            "Thumb up, Thumb down and the V must start on: volume up, volume down, mute or unmute.");
+        Require(profile.Classes.Skip(3).All(c => !c.Enabled && c.Action == GestureAction.None),
+            "The other ready-made signs must start off and do nothing.");
+        Require(ReadyGestures.All.Count == HandGraphs.ReadyMadeCount && ReadyGestures.Find("Thumb_Up")?.Label == 2 && ReadyGestures.Find("Thumb_Down")?.Label == 1 &&
+            ReadyGestures.Find("Peace_Sign")?.Label == 5 && ReadyGestures.Find("Open_Hand")?.Label == 4 && ReadyGestures.Find("Fist_Sign")?.Label == 3,
+            "Classifier signs do not retain their classifier indices.");
+        Require(ReadyGestures.All.Select(r => r.Name).SequenceEqual(ReadyGestures.All.Select(r => r.Name).Distinct()) &&
+            ReadyGestures.All.All(r => HandGI.App.GestureStateMachine.Signs.Contains(r.Name)) &&
+            HandGI.App.GestureStateMachine.Signs.All(s => ReadyGestures.All.Any(r => r.Name == s)),
+            "Every sign of the gesture editor needs exactly one ready-made sign of the same name, or its lock cannot be found.");
+        Require(RemovedIds.All(id => ReadyGestures.Find(id) is null),
+            "A retired classifier id is in the catalog again: settings saved with it long ago would come back.");
         Require(MediaPipeGestureModel.ClassCount == 6 && HandGraphs.ReadyCount == 6 &&
             MediaPipeGestureModel.Labels.SequenceEqual(new[] { "None", "Thumb_Down", "Thumb_Up", "Closed_Fist", "Open_Palm", "Victory" }),
             "The paired-hand sequence classifier must expose the five editor signs and None.");
         Require(new FrameReport().Ready.Length == 6 && new HandObservation().Ready.Length == 6,
             "Frame and tracker buffers must hold all five sequence signs and None.");
-        Require(HandGraphs.MaxGestures == 2 + HandGraphs.MaxOwnGestures && HandGraphs.MaxOwnGestures == 7 && HandGraphs.MaxClasses == 8,
-            "Removing built-ins changed the capacity of the independent custom-gesture classifier.");
+        Require(HandGraphs.MaxGestures == HandGraphs.ReadyMadeCount + HandGraphs.MaxOwnGestures && HandGraphs.MaxOwnGestures == 7 && HandGraphs.MaxClasses == 8,
+            "The ready-made signs changed the capacity of the independent custom-gesture classifier.");
     }
 
     private static void ThumbOutputMappings()
@@ -144,15 +154,16 @@ internal static class GestureDecisionChecks
         File.WriteAllText(path, original);
         var loaded = GestureProfile.Load(path);
         Require(File.ReadAllText(path) == original, "Loading a legacy profile rewrote the user's file.");
-        Require(loaded.Classes.Count == 4 && loaded.Classes.Take(2).All(c => c.IsReadyMade) &&
-            loaded.Classes.Take(2).Select(c => c.ReadyMadeId).SequenceEqual(new[] { "Thumb_Up", "Thumb_Down" }),
+        int ready = ReadyGestures.All.Count;
+        Require(loaded.Classes.Count == ready + 2 && loaded.Classes.Take(ready).All(c => c.IsReadyMade) &&
+            loaded.Classes.Take(ready).Select(c => c.ReadyMadeId).SequenceEqual(ReadyGestures.All.Select(r => r.Id)),
             "Migration did not remove exactly the five retired built-ins.");
         Require(loaded.Classes[0].Name == "My up label" && loaded.Classes[0].Hint == "Saved up hint" &&
             loaded.Classes[0].Action == GestureAction.MuteToggle && !loaded.Classes[0].Enabled &&
             loaded.Classes[1].Action == GestureAction.VolumeLever && loaded.Classes[1].Enabled,
             "Migration reset an existing thumb assignment, label or On state.");
         Require(JsonSerializer.Serialize(loaded.Classes.Where(c => !c.IsReadyMade)) == customBefore &&
-            loaded.MineIndices.SequenceEqual(new[] { 2, 3 }) && loaded.MineOrdinal(2) == 0 && loaded.MineOrdinal(3) == 1,
+            loaded.MineIndices.SequenceEqual(new[] { ready, ready + 1 }) && loaded.MineOrdinal(ready) == 0 && loaded.MineOrdinal(ready + 1) == 1,
             "Migration lost, renamed or reordered taught gestures, including a replacement of a retired built-in.");
         Require(loaded.Samples.Data == dataBefore && loaded.Samples.Labels.SequenceEqual(labelsBefore),
             "Migration changed recorded custom samples or their ordinal labels.");
@@ -160,14 +171,14 @@ internal static class GestureDecisionChecks
             JsonSerializer.Serialize(loaded.Training) == trainingBefore && JsonSerializer.Serialize(loaded.Decision) == decisionBefore,
             "Migration discarded learned weights, training evidence or decision settings.");
         var runtime = legacy.RuntimeCopy();
-        Require(runtime.Classes.Count == 4 && runtime.IsTrained &&
+        Require(runtime.Classes.Count == ready + 2 && runtime.IsTrained &&
             JsonSerializer.Serialize(runtime.Classes.Where(c => !c.IsReadyMade)) == customBefore,
             "A stale in-memory profile did not produce a normalized runtime copy with its taught gestures intact.");
         loaded.Save(path);
         loaded = GestureProfile.Load(path);
-        Require(loaded.Classes.Count == 4 && loaded.IsTrained && loaded.Samples.Data == dataBefore &&
+        Require(loaded.Classes.Count == ready + 2 && loaded.IsTrained && loaded.Samples.Data == dataBefore &&
             JsonSerializer.Serialize(loaded.Weights) == weightsBefore, "Saving and reloading the migrated profile changed custom recognition.");
-        loaded.RemoveMine(2);
+        loaded.RemoveMine(ready);
         Require(!loaded.Classes.Any(c => c.IsReadyMade && RemovedIds.Contains(c.ReadyMadeId!)) && loaded.MineCount == 1,
             "Removing a custom replacement resurrected a retired built-in.");
         Require(loaded.Samples.Count == 1 && loaded.Samples.Labels[0] == 0 && loaded.Samples.Features[0][0] == .2f,
@@ -193,7 +204,7 @@ internal static class GestureDecisionChecks
             "An unsupported stale built-in started a gesture or wrote audio.");
         profile.Classes[0].Enabled = true;
         Require(profile.IsUsable, "The direct decision guard fixture must have an enabled supported gesture.");
-        for (int removed = 2; removed < profile.Classes.Count; removed++)
+        for (int removed = ReadyGestures.All.Count; removed < profile.Classes.Count; removed++)
         {
             Array.Clear(fused);
             fused[removed] = 1; // A stale producer must not bypass the supported-built-in guard.

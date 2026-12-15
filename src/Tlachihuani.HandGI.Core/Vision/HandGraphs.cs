@@ -28,13 +28,15 @@ public static class HandGraphs
     /// <summary>One recorded sample: the 21 landmarks in MediaPipe's object-normalised form (x, y, z).</summary>
     public const int GestureInputCount = 63;
     public const int EmbeddingSize = 128;
-    /// <summary>Shape classifier outputs: None + five signs; only the two thumbs are static actions.</summary>
+    /// <summary>Shape classifier outputs: None + five signs, each also a ready-made static sign.</summary>
     public const int ReadyCount = MediaPipeGestureModel.ClassCount;
     /// <summary>Own-gesture head outputs: "not one of mine" + up to 7 gestures you taught HandGI.</summary>
     public const int MaxClasses = 8;
     public const int MaxOwnGestures = MaxClasses - 1;
-    /// <summary>All gestures of a profile: the two ready-made thumb gestures plus yours.</summary>
-    public const int MaxGestures = 2 + MaxOwnGestures;
+    /// <summary>The ready-made static signs (<see cref="Gestures.ReadyGestures.All"/>): the classifier's five, the back of the hand and the two claws.</summary>
+    public const int ReadyMadeCount = 8;
+    /// <summary>All gestures of a profile: the ready-made signs plus yours.</summary>
+    public const int MaxGestures = ReadyMadeCount + MaxOwnGestures;
     public const int Hidden1 = 64;
     public const int Hidden2 = 32;
 

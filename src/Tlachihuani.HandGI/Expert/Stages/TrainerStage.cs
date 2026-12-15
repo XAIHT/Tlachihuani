@@ -58,6 +58,8 @@ internal sealed class TrainerStage : StageBase
         _action.Items.Add(new Choice<GestureAction>(GestureAction.VolumeDown, "Volume down (one step, repeats while held)"));
         _action.Items.Add(new Choice<GestureAction>(GestureAction.MuteToggle, "Mute / unmute"));
         _action.Items.Add(new Choice<GestureAction>(GestureAction.VolumeLever, "Lever: raise or lower the hand to set the volume"));
+        _action.Items.Add(new Choice<GestureAction>(GestureAction.PageUp, "Page Up (Re Pág): once, repeats while held"));
+        _action.Items.Add(new Choice<GestureAction>(GestureAction.PageDown, "Page Down (Av Pág): once, repeats while held"));
 
         _classes = new ListView
         {
@@ -715,7 +717,7 @@ internal sealed class TrainerStage : StageBase
         foreach (var l in result.Lookalikes)
         {
             if (l.ReadyLabel == 0 || l.MeanProbability < 0.5f || l.MineOrdinal >= mine.Length) continue;
-            var ready = ReadyGestures.All.FirstOrDefault(r => r.Label == l.ReadyLabel);
+            var ready = ReadyGestures.All.FirstOrDefault(r => r.Source == ReadySignSource.Classifier && r.Label == l.ReadyLabel);
             var own = p.Classes[mine[l.MineOrdinal]];
             if (ready is null || own.ReadyMadeId == ready.Id) continue;
             notes.Add($"Google sees your \"{own.Name}\" as its \"{ready.Name}\" ({l.MeanProbability:P0}): yours wins when you show it");

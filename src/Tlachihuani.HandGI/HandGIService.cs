@@ -327,7 +327,8 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         while (engine.TryDequeueEvent(out var ev))
         {
             app.NotifyStaticGesture(ev);
-            if (ev.Kind == GestureEventKind.Action && !ev.DryRun && app.Settings.ShowOsd)
+            // The volume display is for the sound; a sign that presses Page Up or Page Down does not show it.
+            if (ev.Kind == GestureEventKind.Action && !ev.DryRun && app.Settings.ShowOsd && !AppController.PressesKey(ev.Action))
             {
                 bool muted = ev.Action == GestureAction.MuteToggle ? ev.Description == "Mute" : app.Volume.Muted;
                 osd.ShowLevel(ev.Volume, muted, $"{ev.ClassName} · {ev.Description}");

@@ -1,6 +1,6 @@
 # Verification plan
 
-Use this matrix with the **[1.5.2 release](releases/v1.5.2.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.6.0 release](releases/v1.6.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
 - [HandGI claw grab](verification/2026-12-11-handgi-claw-grab.md) covers the 1.5.0 claw signs, Lock, grab tracking, the Try it list and release-settings loading, all with the camera off.

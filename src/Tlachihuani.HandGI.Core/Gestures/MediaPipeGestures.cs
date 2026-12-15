@@ -5,16 +5,49 @@ using HandGI.Core.Onnx;
 
 namespace HandGI.Core.Gestures;
 
-/// <summary>One of the two thumb gestures supported by HandGI's built-in classifier.</summary>
-public sealed record ReadyGesture(int Label, string Id, string Name, string Emoji, GestureAction DefaultAction, string Hint);
+/// <summary>Where a ready-made sign's evidence comes from.</summary>
+public enum ReadySignSource
+{
+    /// <summary>One of the classifier's rows (<see cref="ReadyGesture.Label"/>).</summary>
+    Classifier,
+    /// <summary>The classifier's open-hand row while the back of the hand faces the camera (from the joints).</summary>
+    BackOfHand,
+    /// <summary>The finger joints: thumb apart from the index fingertip, other fingers up.</summary>
+    ClawOpen,
+    /// <summary>The finger joints: thumb tip on the index fingertip, other fingers up.</summary>
+    ClawClosed,
+}
 
-/// <summary>The ready-made gestures in the order HandGI lists them, with their default actions.</summary>
+/// <summary>
+/// One ready-made sign of the Statics list: it works at once, nothing to record. Its name is the name the
+/// gesture editor uses for the same sign, so a sign a gesture uses can be locked here.
+/// </summary>
+public sealed record ReadyGesture(int Label, string Id, string Name, string Emoji, GestureAction DefaultAction, string Hint,
+    bool DefaultEnabled = true, ReadySignSource Source = ReadySignSource.Classifier);
+
+/// <summary>The ready-made signs in the order HandGI lists them, with their default actions and On states.</summary>
 public static class ReadyGestures
 {
+    /// <summary>The classifier's open-hand row: Open hand with the palm to the camera, Back of the hand with its back.</summary>
+    public const int OpenPalmLabel = 4;
+
+    // The ids are HandGI's own. The classifier names Closed_Fist, Open_Palm and Victory were retired from this
+    // list once; profiles saved back then may still hold them with old actions, and those stay inert.
     public static readonly IReadOnlyList<ReadyGesture> All = new[]
     {
         new ReadyGesture(2, "Thumb_Up", "Thumb up", "\U0001F44D", GestureAction.VolumeUp, "Make a fist and point your thumb up."),
         new ReadyGesture(1, "Thumb_Down", "Thumb down", "\U0001F44E", GestureAction.VolumeDown, "Make a fist and point your thumb down."),
+        new ReadyGesture(5, "Peace_Sign", "Peace and love", "\U0000270C\U0000FE0F", GestureAction.MuteToggle, "Index and middle fingers up in a V."),
+        new ReadyGesture(OpenPalmLabel, "Open_Hand", "Open hand", "\U0000270B", GestureAction.None,
+            "Every finger straight, palm to the camera.", DefaultEnabled: false),
+        new ReadyGesture(OpenPalmLabel, "Back_Of_Hand", "Back of the hand", "\U0001F91A", GestureAction.None,
+            "Every finger straight, the back of the hand to the camera.", DefaultEnabled: false, Source: ReadySignSource.BackOfHand),
+        new ReadyGesture(3, "Fist_Sign", "Closed fist", "\U0000270A", GestureAction.None,
+            "Every finger folded into the palm.", DefaultEnabled: false),
+        new ReadyGesture(-1, "Claw_Open", "Claw open", "\U0001F90F", GestureAction.None,
+            "Thumb apart from the index fingertip, other fingers up.", DefaultEnabled: false, Source: ReadySignSource.ClawOpen),
+        new ReadyGesture(-1, "Claw_Closed", "Claw closed", "\U0001F44C", GestureAction.None,
+            "Thumb tip on the index fingertip, other fingers up.", DefaultEnabled: false, Source: ReadySignSource.ClawClosed),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);

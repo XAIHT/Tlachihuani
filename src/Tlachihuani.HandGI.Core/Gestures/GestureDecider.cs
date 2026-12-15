@@ -1,5 +1,6 @@
 // HandGI engine (Angela López Mendoza · XAIHT), part of Tlachihuani. tlachihuani:trace-off (runs on every camera frame and in tight GPU and training loops; its own messages reach Tlachihuani.log through the HandGI log bridge)
 using HandGI.Core.Audio;
+using HandGI.Core.Input;
 using HandGI.Core.Vision;
 
 namespace HandGI.Core.Gestures;
@@ -31,6 +32,7 @@ public sealed class GestureDecider
 {
     private readonly GestureProfile _profile;
     private readonly IVolumeSink _volume;
+    private readonly IKeySink? _keys;
     private readonly Func<bool> _armed;
     private readonly float[] _smoothed = new float[HandGraphs.MaxGestures];
     private int _active = -1;
@@ -43,11 +45,13 @@ public sealed class GestureDecider
     private float _leverStartY;
     private float _leverLastSet = -1f;
 
-    public GestureDecider(GestureProfile profile, IVolumeSink volume, Func<bool> armed)
+    /// <param name="keys">Where Page Up and Page Down go; without one those actions are only reported.</param>
+    public GestureDecider(GestureProfile profile, IVolumeSink volume, Func<bool> armed, IKeySink? keys = null)
     {
         _profile = profile;
         _volume = volume;
         _armed = armed;
+        _keys = keys;
     }
 
     public int ActiveClass => _active;
@@ -160,6 +164,12 @@ public sealed class GestureDecider
                 _leverStartY = wristY;
                 _leverLastSet = _leverStartVolume;
                 break;
+            case GestureAction.PageUp:
+            case GestureAction.PageDown:
+                // Like a held key: one page now, then a pause before it repeats.
+                PressPage(cls, latencyMs, events);
+                _nextRepeatMs = nowMs + Math.Max(_profile.Decision.AccelerateAfterMs, _profile.Decision.RepeatMs);
+                break;
         }
     }
 
@@ -191,7 +201,26 @@ public sealed class GestureDecider
                 }
                 break;
             }
+            case GestureAction.PageUp:
+            case GestureAction.PageDown:
+                if (nowMs >= _nextRepeatMs)
+                {
+                    PressPage(_active, latencyMs, events);
+                    _nextRepeatMs += d.RepeatMs;
+                    if (_nextRepeatMs < nowMs) _nextRepeatMs = nowMs + d.RepeatMs;
+                }
+                break;
         }
+    }
+
+    private void PressPage(int cls, double latencyMs, List<GestureEvent> events)
+    {
+        var c = _profile.Classes[cls];
+        bool dry = !_armed();
+        string key = c.Action == GestureAction.PageUp ? "Page Up" : "Page Down";
+        string? problem = dry ? null : _keys is null ? "no keyboard is attached" : _keys.Press(c.Action);
+        string description = problem is null ? $"Pressed {key}" : $"{key} not pressed: {problem}";
+        events.Add(new GestureEvent(GestureEventKind.Action, cls, c.Name, c.Action, description, _volume.Level, dry, latencyMs, DateTime.Now));
     }
 
     private void Step(int cls, float delta, double latencyMs, List<GestureEvent> events)

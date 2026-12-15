@@ -99,6 +99,7 @@ internal static class SignIcons
         "Thumb down" => "Fist with the thumb pointing down",
         "Closed fist" => "Every finger folded into the palm",
         "Open hand" => "Every finger straight, palm to the camera",
+        GestureHandCondition.BackOfHand => "Every finger straight, the back of the hand to the camera",
         GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
         GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
         GestureHandCondition.Present => "This hand in view, with any sign",
@@ -149,6 +150,11 @@ internal static class SignIcons
             case GestureHandCondition.ClawClosed:
                 DrawHand(g, ClawClosedHand, box, mirror, Skin);
                 GripSpark(g, box, mirror, accent);
+                break;
+            case GestureHandCondition.BackOfHand:
+                // The open hand turned round: its thumb on the other side, its nails and knuckles to the camera.
+                DrawHand(g, OpenHand, box, !mirror, Skin);
+                BackMarks(g, box, !mirror, accent);
                 break;
             case GestureHandCondition.Present:
                 Viewfinder(g, box, accent);
@@ -230,6 +236,32 @@ internal static class SignIcons
             if (shadowOnly) continue;
             limbFill.Width = limb.Width * scale;
             g.DrawPath(limbFill, path);
+        }
+    }
+
+    // Back of the hand: a nail on every fingertip and the four knuckles in the lane colour, which only the back shows.
+    private static void BackMarks(Graphics g, RectangleF box, bool mirror, Color accent)
+    {
+        float scale = box.Width / 100f;
+        float width = Math.Max(1f, 4.6f * scale), outline = Math.Max(1f, 1.5f * scale);
+        using var edge = new Pen(SkinEdge, width + outline) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var nail = new Pen(Color.FromArgb(255, 246, 238), width) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        foreach (var limb in OpenHand.Limbs)
+        {
+            PointF tip = limb.Points[^1], before = limb.Points[^2];
+            float dx = before.X - tip.X, dy = before.Y - tip.Y, length = MathF.Sqrt(dx * dx + dy * dy);
+            if (!(length > 0)) continue;
+            var from = Map(P(tip.X + dx / length * 1.8f, tip.Y + dy / length * 1.8f), box, mirror);
+            var to = Map(P(tip.X + dx / length * 5.8f, tip.Y + dy / length * 5.8f), box, mirror);
+            g.DrawLine(edge, from, to);
+            g.DrawLine(nail, from, to);
+        }
+        using var knuckle = new SolidBrush(accent);
+        float r = Math.Max(1f, 2.4f * scale);
+        foreach (var point in new[] { P(41, 54), P(51, 51), P(60, 53), P(67.5, 58) })
+        {
+            var at = Map(point, box, mirror);
+            g.FillEllipse(knuckle, at.X - r, at.Y - r, r * 2, r * 2);
         }
     }
 

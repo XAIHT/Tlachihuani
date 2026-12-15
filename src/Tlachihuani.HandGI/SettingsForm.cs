@@ -15,7 +15,8 @@ namespace HandGI.App;
 internal sealed class SettingsForm : StudioForm
 {
     internal static readonly GestureAction[] Choices =
-        [GestureAction.None, GestureAction.VolumeUp, GestureAction.VolumeDown, GestureAction.MuteToggle, GestureAction.VolumeLever];
+        [GestureAction.None, GestureAction.VolumeUp, GestureAction.VolumeDown, GestureAction.MuteToggle, GestureAction.VolumeLever,
+         GestureAction.PageUp, GestureAction.PageDown];
 
     internal static string Describe(GestureAction action) => action switch
     {
@@ -23,8 +24,14 @@ internal sealed class SettingsForm : StudioForm
         GestureAction.VolumeDown => "Turns the volume down",
         GestureAction.MuteToggle => "Mutes or unmutes",
         GestureAction.VolumeLever => "Volume lever",
+        GestureAction.PageUp => "Page Up (Re Pág)",
+        GestureAction.PageDown => "Page Down (Av Pág)",
         _ => "Does nothing",
     };
+
+    /// <summary>Why a locked sign does nothing here, in the words its row shows.</summary>
+    internal static string LockText(GestureClass sign) =>
+        $"\U0001F512 Locked: {(sign.LockedBy.Contains(", ") ? "the gestures" : "the gesture")} {sign.LockedBy} in Dynamics {(sign.LockedBy.Contains(", ") ? "use" : "uses")} this sign, so here it does nothing.";
 
     private static readonly Font EmojiFont = new("Segoe UI Emoji", 15f);
 
@@ -36,6 +43,7 @@ internal sealed class SettingsForm : StudioForm
     private readonly GestureLibraryView gestureLibrary;
     private TableLayoutPanel? gestureSections, gesturePage;
     private Panel? gesturesScroll;
+    private int staticsMinimum;
     private readonly PreviewView preview = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Label seeing = Studio.Label("", Studio.Strong, Studio.Text);
     private readonly StudioButton signsTab = new("Gestures", ButtonTone.Tab), cameraTab = new("Camera", ButtonTone.Tab), tryTab = new("Try it", ButtonTone.Tab);
@@ -219,7 +227,8 @@ internal sealed class SettingsForm : StudioForm
         var page = Studio.Grid([-1], [-1, 10, 36, 40]);
         gesturePage = page;
         signScroll.Controls.Add(signList);
-        var sections = Studio.Grid([-1], [26 + 2 * SignRowHeight + 12, 10, -1]);
+        // Statics and Dynamics share the height evenly: one half each, with a 10-unit gap.
+        var sections = Studio.Grid([-1], [-1, 10, -1]);
         gestureSections = sections;
         var statics = Studio.Grid([-1], [26, -1]);
         statics.AccessibleName = "Statics";
@@ -285,7 +294,8 @@ internal sealed class SettingsForm : StudioForm
         row.Controls.Add(emoji, 0, 0);
         var names = Studio.Grid([-1], [-1, 22, 19, -1]);
         var name = Studio.Label(sign.Name, Studio.Strong, Studio.Text);
-        string about = mine ? (profile.IsTrained ? "Taught by you" : "Taught by you · not learned yet") : sign.Hint;
+        string about = sign.Locked ? LockText(sign)
+            : mine ? (profile.IsTrained ? "Taught by you" : "Taught by you · not learned yet") : sign.Hint;
         var hint = Studio.Label(about, Studio.Small, Studio.Muted);
         // Never cut short: FitSigns gives them the lines they need.
         name.AutoEllipsis = hint.AutoEllipsis = false;
@@ -298,9 +308,11 @@ internal sealed class SettingsForm : StudioForm
         action.SelectedIndex = Math.Max(0, Array.IndexOf(Choices, sign.Action));
         action.SelectionChangeCommitted += (_, _) => SetAction(index, Choices[action.SelectedIndex]);
         row.Controls.Add(action, 2, 0);
-        var on = Option("On");
-        on.Checked = sign.Enabled;
-        on.AccessibleName = $"{sign.Name} on";
+        // A locked sign cannot be switched on here; the user's own choice comes back when the lock goes.
+        var on = Option(sign.Locked ? "\U0001F512" : "On");
+        on.Checked = sign.Enabled && !sign.Locked;
+        on.Enabled = !sign.Locked;
+        on.AccessibleName = sign.Locked ? $"{sign.Name} locked by a gesture" : $"{sign.Name} on";
         on.CheckedChanged += (_, _) => SetEnabled(index, on.Checked);
         row.Controls.Add(on, 3, 0);
         if (mine)
@@ -340,11 +352,9 @@ internal sealed class SettingsForm : StudioForm
         }
         if (gestureSections is not null)
         {
-            // Ready-made rows have no Remove button. Keep both thumb gestures visible after
-            // their hints wrap at a narrow width; extra taught signs retain the inner scrollbar.
-            float height = LogicalToDeviceUnits(38) + signList.RowStyles.Cast<RowStyle>().Take(2).Sum(style => style.Height);
-            if (Math.Abs(gestureSections.RowStyles[0].Height - height) > .5f)
-                gestureSections.RowStyles[0].Height = height;
+            // Statics must always show its first two signs in full, even after their hints wrap
+            // at a narrow width; the other signs scroll inside it.
+            staticsMinimum = LogicalToDeviceUnits(38) + (int)Math.Ceiling(signList.RowStyles.Cast<RowStyle>().Take(2).Sum(style => style.Height));
             FitGesturePage();
         }
     }
@@ -352,8 +362,10 @@ internal sealed class SettingsForm : StudioForm
     private void FitGesturePage()
     {
         if (gestureSections is null || gesturePage is null || gesturesScroll is null) return;
-        int extra = Math.Max(0, (int)Math.Ceiling(gestureSections.RowStyles[0].Height) - LogicalToDeviceUnits(130));
-        gesturePage.Height = Math.Max(LogicalToDeviceUnits(490) + extra, gesturesScroll.ClientSize.Height);
+        // Statics and Dynamics are equal halves, so each half needs the room Statics needs.
+        // Below that height the page scrolls as a whole instead of squeezing either half.
+        int needed = 2 * staticsMinimum + LogicalToDeviceUnits(10 + 10 + 36 + 40);
+        gesturePage.Height = Math.Max(Math.Max(LogicalToDeviceUnits(490), needed), gesturesScroll.ClientSize.Height);
     }
 
     // Once Windows has finished resizing the list.
@@ -738,9 +750,9 @@ internal sealed class SettingsForm : StudioForm
             : "The camera is off.";
         FooterNote.Text = notice.Length > 0 && DateTime.UtcNow < noticeUntil ? notice : status;
         tryHint.Text = on
-            ? app.HasSequenceVolumeReservations
-                ? "Hand control is on. Thumb signs assigned to an enabled one-hand sequence are reserved for that sequence on that hand; they do not also change volume."
-                : "Hand control is on. Enabled static signs control sound; enabled dynamic gestures act on the active window. Use Practice to try a sequence."
+            ? app.HasSignLocks || app.HasSequenceVolumeReservations
+                ? "Hand control is on. Signs that an enabled gesture uses are locked (\U0001F512) in Statics: they work only in that gesture and never also change the sound or press a key."
+                : "Hand control is on. Enabled static signs control sound or press keys; enabled dynamic gestures act on the active window. Use Practice to try a sequence."
             : "Hand control is paused: HandGI shows what it sees and changes nothing. Turn it on with the button below, or press Ctrl+Alt+H.";
         if (!running)
         {

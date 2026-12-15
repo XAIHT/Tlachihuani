@@ -15,6 +15,11 @@ internal static class GestureHandCondition
     internal const string ClawOpen = "Claw open";
     /// <summary>Thumb tip on the index fingertip, other fingers up: the grip. Read from the joints.</summary>
     internal const string ClawClosed = "Claw closed";
+    /// <summary>
+    /// Every finger straight with the back of the hand to the camera: the classifier's open hand, turned. Which
+    /// face the camera sees comes from the joints and the hand's side, so it never also counts as Open hand.
+    /// </summary>
+    internal const string BackOfHand = global::HandGI.Core.Engine.HandFrame.BackOfHand;
 
     internal static bool IsSign(string? condition) => condition is not null && GestureStateMachine.Signs.Contains(condition);
     /// <summary>Claw signs come from the finger joints (ClawEvidence), never from the sign classifier.</summary>
@@ -30,6 +35,7 @@ internal static class GestureHandCondition
         Indifferent => "This hand is ignored, whether visible or absent.",
         ClawOpen => "Hold the thumb apart from the index fingertip, other fingers up, ready to grip.",
         ClawClosed => "Touch the thumb tip to the index fingertip, other fingers up: the grip.",
+        BackOfHand => "Show the back of the hand to the camera, every finger straight.",
         null => "Choose a sign or hand condition.",
         _ => "Show this sign clearly and hold it briefly."
     };
@@ -60,8 +66,9 @@ internal static class GestureHandCondition
     /// </summary>
     internal static bool Contradicted(GestureHandSample hand, string? condition) => condition switch
     {
-        // A thumb resting on the index fingertip is a grip, not an open hand.
-        "Open hand" => hand.FistShape || hand.ClawClosed,
+        // A thumb resting on the index fingertip is a grip, not an open hand; nor is the back of the hand.
+        "Open hand" => hand.FistShape || hand.ClawClosed || hand.BackFacing,
+        BackOfHand => hand.FistShape || hand.ClawClosed || hand.PalmFacing,
         "Closed fist" or "Thumb up" or "Thumb down" => hand.OpenShape,
         ClawOpen => hand.FistShape || hand.ClawClosed,
         ClawClosed => hand.FistShape || hand.OpenShape,
@@ -81,7 +88,8 @@ internal static class GestureHandCondition
         // A held claw is kept by the looser of its two joint thresholds; the classifier's sign does not compete with it.
         if (IsJointSign(condition)) return condition == ClawClosed ? hand.ClawClosedHeld : hand.ClawOpenHeld;
         if (IsSign(hand.Sign) && hand.Sign != condition && hand.Confidence >= minimumConfidence) return false;
-        return (condition == "Open hand" && hand.OpenShape) || (condition == "Closed fist" && hand.FistShape) ||
+        return (condition == "Open hand" && hand.OpenShape) || (condition == BackOfHand && hand.OpenShape && hand.BackFacing) ||
+            (condition == "Closed fist" && hand.FistShape) ||
             (hand.NamedSign == condition && float.IsFinite(hand.NamedScore) &&
              hand.NamedScore >= minimumConfidence * GestureRuntime.KeepConfidenceRatio);
     }
@@ -98,13 +106,14 @@ internal static class GestureHandCondition
 
     /// <summary>
     /// One camera frame can satisfy both conditions. Present is satisfied by every sign. Claw open is
-    /// measured from the joints while Open hand comes from the classifier, so one open hand can show both.
+    /// measured from the joints while Open hand and Back of the hand come from the classifier, so one open
+    /// hand can show a claw too. Open hand and Back of the hand never overlap: the camera sees one face.
     /// </summary>
     internal static bool Overlaps(string? first, string? second) =>
         IsCondition(first) && IsCondition(second) &&
         (first == Indifferent || second == Indifferent || first == second ||
          (first == Present && IsSign(second)) || (second == Present && IsSign(first)) ||
-         (first, second) is (ClawOpen, "Open hand") or ("Open hand", ClawOpen));
+         (first, second) is (ClawOpen, "Open hand") or ("Open hand", ClawOpen) or (ClawOpen, BackOfHand) or (BackOfHand, ClawOpen));
 
     internal static bool Overlaps(GestureState first, GestureState second) =>
         Overlaps(first.LeftSign, second.LeftSign) && Overlaps(first.RightSign, second.RightSign);

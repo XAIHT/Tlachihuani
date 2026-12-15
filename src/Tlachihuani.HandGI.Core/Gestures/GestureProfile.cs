@@ -21,6 +21,10 @@ public enum GestureAction
     MuteToggle,
     /// <summary>Continuous: while held, moving the hand up or down sets the volume like a lever.</summary>
     VolumeLever,
+    /// <summary>Presses Page Up (Re Pág) once on entry; held, it repeats like the key does.</summary>
+    PageUp,
+    /// <summary>Presses Page Down (Av Pág) once on entry; held, it repeats like the key does.</summary>
+    PageDown,
 }
 
 /// <summary>Where a gesture comes from.</summary>
@@ -39,10 +43,17 @@ public sealed class GestureClass
     public GestureAction Action { get; set; }
     public string Hint { get; set; } = "";
     public GestureSource Source { get; set; } = GestureSource.Mine;
-    /// <summary>Ready-made: Google's label (e.g. "Thumb_Up"). Yours: the ready-made gesture it replaces, if any.</summary>
+    /// <summary>Ready-made: its catalog id (e.g. "Thumb_Up"). Yours: the ready-made gesture it replaces, if any.</summary>
     public string? ReadyMadeId { get; set; }
     /// <summary>A switched-off gesture is never recognised (a replaced ready-made gesture is switched off).</summary>
     public bool Enabled { get; set; } = true;
+    /// <summary>
+    /// An enabled dynamic gesture uses this sign, so here it is never recognised, whatever <see cref="Enabled"/>
+    /// says; it works only inside that gesture. Worked out from the gesture library, never saved.
+    /// </summary>
+    [JsonIgnore] public bool Locked { get; set; }
+    /// <summary>The gestures that lock this sign, for the window to name them.</summary>
+    [JsonIgnore] public string LockedBy { get; set; } = "";
 
     public GestureClass() { }
 
@@ -249,7 +260,7 @@ public sealed class TrainingSummary
 }
 
 /// <summary>
-/// A named set of gestures: the two ready-made thumb gestures (each can do something, nothing, or be
+/// A named set of gestures: the ready-made signs (each can do something, nothing, be switched off or be
 /// replaced) and your own ones with their recorded examples, the learned weights and the decision rules.
 /// </summary>
 public sealed class GestureProfile
@@ -287,7 +298,7 @@ public sealed class GestureProfile
     public bool IsTrained => MineCount > 0 && Weights is not null && Weights.IsValid() && Weights.ClassCount == MineCount + 1;
 
     [JsonIgnore]
-    public bool HasReadyMade => Classes.Any(c => c.IsReadyMade && c.Enabled && c.Ready is not null);
+    public bool HasReadyMade => Classes.Any(c => c.IsReadyMade && c.Enabled && !c.Locked && c.Ready is not null);
 
     /// <summary>Something can be recognised: an enabled ready-made gesture or your learned ones.</summary>
     [JsonIgnore]
@@ -304,7 +315,7 @@ public sealed class GestureProfile
     {
         var profile = new GestureProfile { Name = "My gestures" };
         foreach (var r in ReadyGestures.All)
-            profile.Classes.Add(new GestureClass(r.Name, r.DefaultAction, r.Hint, GestureSource.ReadyMade, r.Id));
+            profile.Classes.Add(new GestureClass(r.Name, r.DefaultAction, r.Hint, GestureSource.ReadyMade, r.Id) { Enabled = r.DefaultEnabled });
         return profile;
     }
 
@@ -355,7 +366,8 @@ public sealed class GestureProfile
         Version = Version,
         Name = Name,
         Classes = Classes.Where(c => !c.IsReadyMade || c.Ready is not null)
-            .Select(c => new GestureClass(c.Name, c.Action, c.Hint, c.Source, c.ReadyMadeId) { Enabled = c.Enabled }).ToList(),
+            .Select(c => new GestureClass(c.Name, c.Action, c.Hint, c.Source, c.ReadyMadeId)
+                { Enabled = c.Enabled, Locked = c.Locked, LockedBy = c.LockedBy }).ToList(),
         Weights = Weights,
         Training = Training,
         Decision = Decision,
@@ -369,6 +381,8 @@ public sealed class GestureProfile
         GestureAction.VolumeDown => "Volume down",
         GestureAction.MuteToggle => "Mute / unmute",
         GestureAction.VolumeLever => "Volume lever",
+        GestureAction.PageUp => "Page Up (Re Pág)",
+        GestureAction.PageDown => "Page Down (Av Pág)",
         _ => "Nothing",
     };
 
@@ -425,7 +439,10 @@ public sealed class GestureProfile
             throw new InvalidDataException("Gesture profile contains invalid action thresholds, timing or volume limits.");
     }
 
-    /// <summary>Keep only supported built-ins, exactly once and first; preserve all custom-gesture ordinals.</summary>
+    /// <summary>
+    /// Keep only supported built-ins, exactly once and first; preserve all custom-gesture ordinals. A built-in
+    /// the file does not have yet (one added after it was saved) starts with its own default action and On state.
+    /// </summary>
     private void EnsureReadyMade()
     {
         var mine = Classes.Where(c => !c.IsReadyMade).ToList();
@@ -433,7 +450,7 @@ public sealed class GestureProfile
         foreach (var r in ReadyGestures.All)
         {
             var existing = Classes.FirstOrDefault(c => c.IsReadyMade && c.ReadyMadeId == r.Id);
-            ready.Add(existing ?? new GestureClass(r.Name, GestureAction.None, r.Hint, GestureSource.ReadyMade, r.Id));
+            ready.Add(existing ?? new GestureClass(r.Name, r.DefaultAction, r.Hint, GestureSource.ReadyMade, r.Id) { Enabled = r.DefaultEnabled });
         }
         Classes = ready.Concat(mine).ToList();
     }
@@ -484,8 +501,8 @@ public sealed class GestureProfile
         }
         profile.Weights = null;
         profile.MigrationNote = kept == 0
-            ? "This profile was upgraded: it now starts with Thumb up and Thumb down (it had no recorded examples to keep)."
-            : $"This profile was upgraded: Thumb up and Thumb down were added and {kept} gesture(s) of yours with {samples} examples were kept. Learn them again in the Trainer.";
+            ? "This profile was upgraded: it now starts with the ready-made signs (it had no recorded examples to keep)."
+            : $"This profile was upgraded: the ready-made signs were added and {kept} gesture(s) of yours with {samples} examples were kept. Learn them again in the Trainer.";
         return profile;
     }
 

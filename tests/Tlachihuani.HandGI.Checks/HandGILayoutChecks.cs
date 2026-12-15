@@ -138,7 +138,8 @@ internal static class HandGILayoutChecks
             settings.ShowPage("signs"); Pump(200);
 
             // Removing a sign of the user's own asks first; the check answers Cancel.
-            var taughtRow = list.GetControlFromPosition(0, 2) ?? throw new Exception("The first taught sign is missing.");
+            // Taught signs follow every ready-made sign in the list.
+            var taughtRow = list.GetControlFromPosition(0, app.Profile.MineIndices.First()) ?? throw new Exception("The first taught sign is missing.");
             signViewport.ScrollControlIntoView(taughtRow); Pump(120);
             Modal("handgi-remove-sign", () => Press(taughtRow, "Remove"));
             if (app.Profile.MineCount != 2) throw new Exception("Cancel in the Remove question removed the sign anyway.");

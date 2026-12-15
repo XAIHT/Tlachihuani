@@ -24,7 +24,7 @@ internal sealed class GestureStateMachine
     internal const int MaximumLockMilliseconds = 5_000;
     internal static IReadOnlyList<string> Signs { get; } = Array.AsReadOnly(new[]
     {
-        "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
+        "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand", GestureHandCondition.BackOfHand,
         GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(

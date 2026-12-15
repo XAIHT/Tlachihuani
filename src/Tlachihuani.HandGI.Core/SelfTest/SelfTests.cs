@@ -555,12 +555,15 @@ public static class SelfTests
     {
         var errors = new List<string>();
         var p = GestureProfile.CreateDefault();
-        if (p.Classes.Count != 2 || ReadyGestures.All.Count != 2 || p.MineCount != 0)
-            errors.Add($"a new profile has {p.Classes.Count} gestures ({p.MineCount} of your own); expected Google's {ReadyGestures.All.Count}");
+        if (p.Classes.Count != ReadyGestures.All.Count || ReadyGestures.All.Count != HandGraphs.ReadyMadeCount || p.MineCount != 0)
+            errors.Add($"a new profile has {p.Classes.Count} gestures ({p.MineCount} of your own); expected the {ReadyGestures.All.Count} ready-made signs");
         if (!p.IsUsable || p.NeedsTraining) errors.Add("a new profile cannot be used without training");
         GestureAction ActionOf(string id) => p.Classes.First(c => c.IsReadyMade && c.ReadyMadeId == id).Action;
         if (ActionOf("Thumb_Up") != GestureAction.VolumeUp || ActionOf("Thumb_Down") != GestureAction.VolumeDown)
             errors.Add("the starting actions are not thumb up = volume up and thumb down = volume down");
+        if (ActionOf("Peace_Sign") != GestureAction.MuteToggle) errors.Add("the V sign does not mute or unmute from the start");
+        if (p.Classes.Any(c => c.ReadyMadeId is not ("Thumb_Up" or "Thumb_Down" or "Peace_Sign") && (c.Enabled || c.Action != GestureAction.None)))
+            errors.Add("a ready-made sign other than the thumbs and the V starts switched on or with an action");
         int up = p.Classes.FindIndex(c => c.IsReadyMade && c.ReadyMadeId == "Thumb_Up");
 
         int pinky = p.AddMine("Little finger up", GestureAction.None);
@@ -1539,7 +1542,9 @@ public static class SelfTests
     /// <summary>Non-static poses pass through the real CPU classifier, fusion and decision path without an action.</summary>
     private static (SelfTestOutcome, string) RemovedGesturesCheck(MediaPipeGestureModel model)
     {
-        string[] removed = ["Closed_Fist", "Open_Palm", "Pointing_Up", "Victory", "ILoveYou"];
+        // Pointing up and I love you are not static signs; the fist and the open palm are, but start switched off.
+        // The V (Victory) is not here: it mutes or unmutes from the start.
+        string[] removed = ["Closed_Fist", "Open_Palm", "Pointing_Up", "ILoveYou"];
         var cases = LoadGestureCases();
         var errors = new List<string>();
         int checkedHands = 0;
@@ -1570,7 +1575,7 @@ public static class SelfTests
                 checkedHands++;
             }
         }
-        string detail = $"All five non-static shapes covered by {checkedHands} synthetic references; 90 frames each through the six-output classifier, fusion and armed decision layer with an inert audio sink. Highest thumb probability {highestThumb:0.000}; no recognition events or audio writes.";
+        string detail = $"All {removed.Length} shapes that are not static signs or start switched off covered by {checkedHands} synthetic references; 90 frames each through the six-output classifier, fusion and armed decision layer with an inert audio sink. Highest thumb probability {highestThumb:0.000}; no recognition events or audio writes.";
         return errors.Count == 0 ? (SelfTestOutcome.Pass, detail) : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
