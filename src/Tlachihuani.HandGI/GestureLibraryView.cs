@@ -115,6 +115,9 @@ internal sealed class GestureLibraryView : UserControl
         RefreshRows();
     }
 
+    /// <summary>The height that still shows the commands, the search, one gesture in full and the status lines.</summary>
+    internal int SmallestHeight => LogicalToDeviceUnits(36 + 34 + 54) + grid.ColumnHeadersHeight + grid.RowTemplate.Height + 2;
+
     private Guid? SelectedId => grid.CurrentRow?.Tag is Guid id ? id : null;
 
     private void OnLibraryChanged()

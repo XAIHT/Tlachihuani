@@ -113,6 +113,7 @@ docs/verification/2026-12-06-handgi-stage-locking.md
 docs/verification/2026-12-06-installer-folder-release.md
 docs/verification/2026-12-11-handgi-claw-grab.md
 docs/verification/2026-12-13-torrenter.md
+docs/verification/2026-12-15-handgi-response-noise-devices.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -211,6 +212,7 @@ src/Tlachihuani.FlowPills/packages.lock.json
 src/Tlachihuani.HandGI.Core/Audio/VolumeController.cs
 src/Tlachihuani.HandGI.Core/Capture/CameraCapture.cs
 src/Tlachihuani.HandGI.Core/Engine/AppSettings.cs
+src/Tlachihuani.HandGI.Core/Engine/ChipTrial.cs
 src/Tlachihuani.HandGI.Core/Engine/EngineTypes.cs
 src/Tlachihuani.HandGI.Core/Engine/FrameSlot.cs
 src/Tlachihuani.HandGI.Core/Engine/GestureEngine.cs
@@ -291,6 +293,7 @@ src/Tlachihuani.HandGI/MoveWindowForm.cs
 src/Tlachihuani.HandGI/Program.cs
 src/Tlachihuani.HandGI/README.md
 src/Tlachihuani.HandGI/ReleaseSettings.cs
+src/Tlachihuani.HandGI/ScaledWindow.cs
 src/Tlachihuani.HandGI/SettingsForm.cs
 src/Tlachihuani.HandGI/SignIcons.cs
 src/Tlachihuani.HandGI/SignLearning.cs
@@ -452,6 +455,7 @@ tests/Tlachihuani.Checks/XaihtCommandChecks.cs
 tests/Tlachihuani.Checks/XaihtRelayChecks.cs
 tests/Tlachihuani.Checks/packages.lock.json
 tests/Tlachihuani.HandGI.Checks/BackgroundGestureServiceChecks.cs
+tests/Tlachihuani.HandGI.Checks/CameraNoise.cs
 tests/Tlachihuani.HandGI.Checks/ChromeGestureCloseChecks.cs
 tests/Tlachihuani.HandGI.Checks/ClawGrabChecks.cs
 tests/Tlachihuani.HandGI.Checks/ControlPipeChecks.cs

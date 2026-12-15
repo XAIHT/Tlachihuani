@@ -6,18 +6,18 @@ The capture and inference engine behind [HandGI in 1.6.0](../../docs/handgi.md).
 - **Vision**: palm detection and 21 hand landmarks, with [two-hand track identity](Vision/TwoHandIdentityTracker.cs). [OpenPalmEvidence](Vision/OpenPalmEvidence.cs) tests finger extension when the open-palm and unclassified model scores compete. [ClawEvidence](Vision/ClawEvidence.cs) measures **Claw open** and **Claw closed** from the joints alone, and [FrameRoom](Vision/FrameRoom.cs) measures how far a hand can move before the camera stops seeing what a held sign needs; both read the hand model’s joints, never the camera picture.
 - **Gestures**: classification of the five model signs, taught static signs and static audio decisions. Sequence stages use seven signs: those five plus the two claw signs from ClawEvidence. The engine reports each tracked hand’s identity, sign and confidence. A stage can also require a hand to be present or absent, or ignore it. The app’s sequence matcher evaluates those conditions.
 - **Audio**: the sound volume and mute ([VolumeController.cs](Audio/VolumeController.cs)).
-- **Gpu**: ONNX Runtime on the chosen graphics card through DirectML
-  ([OrtFactory.cs](Gpu/OrtFactory.cs)). Without a CPU fallback the runtime refuses to
-  run any part of a model on the processor, so "GPU only" is enforced, not just
-  promised. [GpuCatalog.cs](Gpu/GpuCatalog.cs) names the supported cards: NVIDIA
-  GTX 1060 or newer (DirectX 12), with no CUDA installation. The opt-in CPU
-  compatibility mode is slower, uses at most four threads and always leaves one
-  processor core for the window.
+- **Gpu**: ONNX Runtime on a graphics chip through DirectML, or on the processor
+  ([OrtFactory.cs](Gpu/OrtFactory.cs)). On a chip the runtime refuses to run any part of a
+  model on the processor, so "GPU only" is enforced, not just promised.
+  [GpuCatalog.cs](Gpu/GpuCatalog.cs) chooses: an NVIDIA GTX 1060 or newer first, then any
+  other DirectX 12 chip; no CUDA installation is needed. A chip of another maker first proves
+  itself while the processor already reads the camera ([ChipTrial.cs](Engine/ChipTrial.cs)).
+  The processor uses at most four threads and always leaves one for the window.
 - **Engine**: the frame loop, the [ordered observation buffer](Engine/GestureObservationBuffer.cs), the settings and the pinned models
   ([ModelCatalog.cs](Engine/ModelCatalog.cs)). The files, their licenses and their
   hashes are listed in [assets/handgi](../../assets/handgi/README.md).
 - **Onnx** and **Training**: reading ONNX and TensorFlow Lite models, and training the
-  signs a user teaches on the GPU.
+  signs a user teaches.
 - **SelfTest**: `Tlachihuani.HandGI.exe selftest`.
 - **Util**: HandGI's per-user folder, its log and the [performance-counter clock](Util/QpcClock.cs) used for capture timestamps.
 

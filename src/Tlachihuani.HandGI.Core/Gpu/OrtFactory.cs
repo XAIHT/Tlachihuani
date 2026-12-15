@@ -7,15 +7,15 @@ namespace HandGI.Core.Gpu;
 /// Creates ONNX Runtime sessions that run on the chosen GPU through DirectML.
 /// With <c>session.disable_cpu_ep_fallback = 1</c> ONNX Runtime refuses to create the session if even
 /// one node would run on the CPU: "exclusively GPU" is enforced by the runtime, not just promised.
-/// DirectML runs on every DirectX 12 NVIDIA GPU (GTX 10 series and newer) with no CUDA install.
-/// A negative adapter index is the explicit, opt-in CPU compatibility mode for machines without one.
+/// DirectML runs on every DirectX 12 graphics chip (NVIDIA, AMD, Intel) with no CUDA install.
+/// A negative adapter index runs the same models on the processor, for computers without such a chip.
 /// </summary>
 public static class OrtFactory
 {
-    /// <summary>Adapter index meaning "CPU compatibility mode" (no GPU at all; chosen by the user).</summary>
+    /// <summary>Adapter index meaning "the processor does the work": no graphics chip is needed.</summary>
     public const int CpuAdapter = -1;
 
-    /// <summary>CPU threads used in compatibility mode: one core is always left for the window.</summary>
+    /// <summary>Threads used when the processor does the work: one is always left for the window.</summary>
     public static int CpuThreads => Math.Clamp(Environment.ProcessorCount - 1, 1, 4);
 
     public static InferenceSession CreateSession(byte[] model, int dxgiIndex, bool allowCpuFallback, string label)
@@ -32,7 +32,7 @@ public static class OrtFactory
         try
         {
             // The CPU thread pool must not spin: on the GPU path it only feeds the DirectML queue,
-            // and in compatibility mode spinning would steal the core the window needs.
+            // and on the processor spinning would steal the core the window needs.
             options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
             options.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
             if (dxgiIndex >= 0)

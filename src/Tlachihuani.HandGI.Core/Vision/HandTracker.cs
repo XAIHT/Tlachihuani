@@ -8,6 +8,21 @@ namespace HandGI.Core.Vision;
 
 internal delegate void HandCandidateProbe(string decision, long trackId, RotatedRect crop, HandObservation? hand, float palmScore);
 
+/// <summary>
+/// How many points of the camera picture are averaged for one pixel of a model, per direction: for the picture
+/// that finds palms and for the crop that reads a hand. Averaging removes the grain of a dim or noisy camera,
+/// which hid hands from the palm detector when it saw one point in forty-four.
+/// </summary>
+public readonly record struct PictureSampling(int Palm, int Hand, bool Interpolated)
+{
+    /// <summary>No averaging: one interpolated point. Only tests compare with it.</summary>
+    public static readonly PictureSampling SinglePoint = new(1, 1, true);
+    /// <summary>Interpolated points, for a fast graphics card.</summary>
+    public static readonly PictureSampling Fine = new(3, 2, true);
+    /// <summary>Single pixels, for the processor and small graphics chips: nearly as good, and no slower than one interpolated point.</summary>
+    public static readonly PictureSampling Light = new(4, 2, false);
+}
+
 public sealed class HandTrackerOptions
 {
     public int DxgiIndex { get; init; }
@@ -15,6 +30,9 @@ public sealed class HandTrackerOptions
     public YuvRange Range { get; init; } = YuvRange.Limited;
     public float PalmThreshold { get; init; } = 0.5f;
     public float PresenceThreshold { get; init; } = 0.5f;
+    /// <summary>Null chooses by the device: fine on a graphics card, light on the processor.</summary>
+    public PictureSampling? Sampling { get; init; }
+    internal PictureSampling UsedSampling => Sampling ?? (DxgiIndex < 0 ? PictureSampling.Light : PictureSampling.Fine);
 }
 
 /// <summary>What the tracker saw in one frame. Owned by the caller and reused frame after frame.</summary>
@@ -154,8 +172,8 @@ public sealed class HandTracker : IDisposable
         DisposeSessions();
         var t0 = QpcClock.Now100ns();
 
-        _palm = OrtFactory.CreateSession(HandGraphs.BuildPalm(_palmModel, layout, _options.Range), _options.DxgiIndex, _options.AllowCpuFallback, "palm");
-        _hand = OrtFactory.CreateSession(HandGraphs.BuildHand(_handModel, layout, _options.Range, _gestures), _options.DxgiIndex, _options.AllowCpuFallback, "hand");
+        _palm = OrtFactory.CreateSession(HandGraphs.BuildPalm(_palmModel, layout, _options.Range, _options.UsedSampling), _options.DxgiIndex, _options.AllowCpuFallback, "palm");
+        _hand = OrtFactory.CreateSession(HandGraphs.BuildHand(_handModel, layout, _options.Range, _gestures, _options.UsedSampling), _options.DxgiIndex, _options.AllowCpuFallback, "hand");
 
         // ONNX Runtime copies a CPU input to the GPU at the moment it is bound, so every input is filled
         // before it is bound and bound again whenever it changes (see RunHand and ApplyPendingClassifier).
@@ -188,7 +206,8 @@ public sealed class HandTracker : IDisposable
         ResetTracking();
         lock (_pendingGate) _hasPending = true; // bind the classifier weights to the new session on the next frame
         LastBuildMs = QpcClock.MsSince(t0);
-        _log.Info($"GPU graphs ready for {layout} in {LastBuildMs:0} ms (palm + hand, DirectML adapter {_options.DxgiIndex}).");
+        _log.Info($"Hand models ready for {layout} in {LastBuildMs:0} ms ({(_options.DxgiIndex < 0 ? "processor" : $"DirectML adapter {_options.DxgiIndex}")}; " +
+                  $"{_options.UsedSampling.Palm}x{_options.UsedSampling.Palm} and {_options.UsedSampling.Hand}x{_options.UsedSampling.Hand} {(_options.UsedSampling.Interpolated ? "interpolated points" : "pixels")} averaged).");
     }
 
     /// <summary>Queues new classifier weights; applied at the start of the next frame (thread-safe).</summary>
@@ -208,10 +227,20 @@ public sealed class HandTracker : IDisposable
         _previousLeft.Clear();
         _previousRight.Clear();
         _primaryTrackId = 0;
+        _picturesSinceSearch = 0;
+        _searchUncertain = false;
     }
 
     /// <summary>A detected hand could not be assigned confidently to an anatomical lane.</summary>
     public bool HasUnassignedHand { get; private set; }
+
+    /// <summary>
+    /// While one hand is tracked, every Nth picture is searched for a second one (1 = each picture). A slow
+    /// computer searches less often; with no tracked hand, every picture is searched.
+    /// </summary>
+    public int SecondHandEvery { get; set; } = 1;
+    private int _picturesSinceSearch;
+    private bool _searchUncertain;
 
     // Offline replay attaches this observer. Production never creates candidate records.
     internal HandCandidateProbe? CandidateProbe { get; set; }
@@ -263,8 +292,10 @@ public sealed class HandTracker : IDisposable
 
         // Reacquire a missing hand immediately. Detection continues while there is only one
         // hand, so a newly raised second hand never waits for the first track to be lost.
-        if (count < 2)
+        bool search = count == 0 || count == 1 && ++_picturesSinceSearch >= SecondHandEvery;
+        if (search)
         {
+            _picturesSinceSearch = 0;
             // Reset the detector's affine after a previous frame used the context retry.
             SetPalmContext(1f);
             long t0 = QpcClock.Now100ns();
@@ -331,6 +362,9 @@ public sealed class HandTracker : IDisposable
 
         _identities.Update(_candidates, count, _layout.Width, _layout.Height, left, right, CandidateProbe);
         HasUnassignedHand |= count > (left.HasHand ? 1 : 0) + (right.HasHand ? 1 : 0);
+        // A picture without a search proves nothing about a second hand: the last search's doubt stands.
+        if (search || count == 2) _searchUncertain = HasUnassignedHand;
+        else HasUnassignedHand |= _searchUncertain;
         left.CopyTo(_previousLeft);
         right.CopyTo(_previousRight);
         HandObservation? selected = left.HasHand && left.TrackId == _primaryTrackId ? left
@@ -343,6 +377,29 @@ public sealed class HandTracker : IDisposable
         primary.GpuRuns = runs;
         primary.Detected = detected;
         if (detected) primary.PalmScore = palmScore;
+    }
+
+    /// <summary>
+    /// What both models say about one picture, without any tracking: the palm scores, then the hand read from the
+    /// middle of the picture (joints as shares of that square, presence, side, signs, and the direction of the
+    /// numbers that describe its shape). Two devices that work correctly give the same numbers.
+    /// </summary>
+    internal float[] Answers(OrtValue frame)
+    {
+        if (_layout is null || _palm is null || _hand is null) throw new InvalidOperationException("Call Prepare first.");
+        ApplyPendingClassifier();
+        SetPalmContext(1f);
+        _palmBinding!.BindInput(HandGraphs.Frame, frame);
+        _palm.RunWithBinding(_run, _palmBinding);
+        float side = Math.Min(_layout.Width, _layout.Height);
+        RunHandCrop(frame, new RotatedRect(_layout.Width / 2f, _layout.Height / 2f, side, side, 0), _refinedCrop);
+        var answers = new List<float>();
+        for (int i = 0; i < HandGraphs.Candidates; i++) answers.Add(_palmOut.B[i * HandGraphs.CandidateStride]);
+        for (int i = 0; i < HandGraphs.LandmarkCount; i++) answers.AddRange([_landmarks.B[i * 3] / side, _landmarks.B[i * 3 + 1] / side]);
+        answers.AddRange([_presence.B[0], _handedness.B[0], .. _ready.B]);
+        float length = MathF.Sqrt(_embedding.B.Sum(value => value * value));
+        answers.AddRange(_embedding.B.Select(value => value / length));
+        return answers.ToArray();
     }
 
     private void FlagUncertainPresence(float presence)

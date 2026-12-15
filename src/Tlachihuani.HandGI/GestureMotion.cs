@@ -9,6 +9,24 @@ internal static class GestureMotion
         (!GestureHandCondition.IsSign(completion.LeftSign) || frame.Left.TrackId == completion.LeftTrackId) &&
         (!GestureHandCondition.IsSign(completion.RightSign) || frame.Right.TrackId == completion.RightTrackId);
 
+    /// <summary>
+    /// The finish still stands on this frame, judged as the recognizer judges a held sign: the same hands, each
+    /// sign shown clearly or kept by the weaker evidence that keeps a lock. A gesture may finish on that weaker
+    /// evidence, so a stricter test before the action would refuse a gesture already accepted as correct.
+    /// Another sign clearly shown, another hand, or a hand on a side that must be empty still refuses it.
+    /// </summary>
+    internal static bool StillFinishes(GestureCompletion completion, GestureFrame frame) =>
+        (!frame.HandPresenceUncertain ||
+            (completion.LeftSign != GestureHandCondition.NotPresent && completion.RightSign != GestureHandCondition.NotPresent)) &&
+        Stands(frame.Left, completion.LeftSign, completion.LeftTrackId, completion.MinimumConfidence) &&
+        Stands(frame.Right, completion.RightSign, completion.RightTrackId, completion.MinimumConfidence) &&
+        (!GestureHandCondition.NeedsHand(completion.LeftSign) || !GestureHandCondition.NeedsHand(completion.RightSign) ||
+            frame.Left.TrackId != frame.Right.TrackId);
+
+    private static bool Stands(GestureHandSample hand, string condition, long track, float confidence) =>
+        (GestureHandCondition.Matches(hand, condition, confidence) || GestureHandCondition.Sustains(hand, condition, confidence)) &&
+        (!GestureHandCondition.IsSign(condition) || hand.TrackId == track);
+
     // Only hands explicitly assigned a sign participate. An ignored hand cannot pull the window.
     internal static bool TryCenter(GestureFrame frame, string leftCondition, string rightCondition,
         out (float X, float Y) center)

@@ -351,6 +351,118 @@
             }
           ]
         }
+      },
+      {
+        "Id": "6753f698-74f5-4cb9-88c2-bf6a7a70e20d",
+        "Name": "Next Page",
+        "Enabled": false,
+        "Action": 8,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.5,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
+          "States": [
+            {
+              "Id": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
+              "LeftSign": "Indifferent",
+              "RightSign": "Present",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "77d995e5-0d33-4b44-92bc-c431a3186503",
+              "LeftSign": "Indifferent",
+              "RightSign": "Back of the hand",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": false
+            },
+            {
+              "Id": "352247df-03cf-4f2c-b774-57a99fc3e45f",
+              "LeftSign": "Indifferent",
+              "RightSign": "Open hand",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 224,
+              "IsFinish": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
+              "To": "77d995e5-0d33-4b44-92bc-c431a3186503"
+            },
+            {
+              "From": "77d995e5-0d33-4b44-92bc-c431a3186503",
+              "To": "352247df-03cf-4f2c-b774-57a99fc3e45f"
+            }
+          ]
+        }
+      },
+      {
+        "Id": "03d81743-5e0e-40c9-969a-e8d58da1c64b",
+        "Name": "Prev Page",
+        "Enabled": true,
+        "Action": 7,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.5,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
+          "States": [
+            {
+              "Id": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
+              "LeftSign": "Present",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "fd42b4fb-c2aa-4cf5-a579-354cac085056",
+              "LeftSign": "Back of the hand",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": false
+            },
+            {
+              "Id": "be9f8393-6a12-417a-b359-e622c0f79c55",
+              "LeftSign": "Open hand",
+              "RightSign": "Indifferent",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 200,
+              "X": 0,
+              "Y": 224,
+              "IsFinish": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
+              "To": "fd42b4fb-c2aa-4cf5-a579-354cac085056"
+            },
+            {
+              "From": "fd42b4fb-c2aa-4cf5-a579-354cac085056",
+              "To": "be9f8393-6a12-417a-b359-e622c0f79c55"
+            }
+          ]
+        }
       }
     ],
     "Models": {}

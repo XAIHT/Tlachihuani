@@ -98,7 +98,7 @@ internal sealed class MainForm : Form
         var title = new Label { Text = "HandGI", Font = Theme.Title, ForeColor = Theme.Text, AutoSize = true, Location = new Point(18, 6) };
         var subtitle = new Label
         {
-            Text = "Hand gestures → system volume · runs on the GPU · expert view of Tlachihuani's HandGI service",
+            Text = "Hand gestures → system volume · expert view of Tlachihuani's HandGI service",
             Font = Theme.Small,
             ForeColor = Theme.Muted,
             AutoSize = true,
@@ -218,13 +218,6 @@ internal sealed class MainForm : Form
             _preview.Invalidate();
             return;
         }
-        var (adapter, _, note) = _app.ResolveAdapter();
-        if (adapter == AppController.NoAdapter)
-        {
-            _preview.Placeholder = note;
-            _preview.Invalidate();
-            return;
-        }
         await _setup.AutoStartAsync();
     }
 
@@ -274,7 +267,7 @@ internal sealed class MainForm : Form
         _stateChip.Text = state switch
         {
             EngineState.Running => "● Running",
-            EngineState.Preparing => "◌ Preparing GPU",
+            EngineState.Preparing => "◌ Getting ready",
             EngineState.Starting => "◌ Starting",
             EngineState.Faulted => "✕ Error",
             _ => "○ Stopped",
@@ -319,10 +312,11 @@ internal sealed class MainForm : Form
 
     private void SlowTick()
     {
-        var (adapter, name, _) = _app.ResolveAdapter();
-        _gpuChip.Text = adapter == AppController.NoAdapter ? "GPU: none supported" : adapter < 0 ? "CPU compatibility mode" : $"GPU · {Shorten(name, 28)}";
-        _gpuChip.ForeColor = adapter == AppController.NoAdapter ? Theme.Warn : Theme.Text;
         var engine = _app.Engine;
+        var (adapter, name, _) = _app.ResolveAdapter();
+        if (engine is { IsRunning: true, Device: { } used }) (adapter, name) = (used.Adapter, used.Name); // what the camera's first picture settled
+        _gpuChip.Text = adapter < 0 ? "Processor" : $"GPU · {Shorten(name, 28)}";
+        _gpuChip.ForeColor = Theme.Text;
         _cameraChip.Text = engine?.IsRunning == true && engine.ActiveCameraText() is { Length: > 0 } cam ? cam : "Camera off";
         _volumeChip.Text = !_app.Volume.Available ? "No audio device" : _app.Volume.Muted ? "Muted" : $"Volume {_app.Volume.Level:P0}";
         UpdateArm();
@@ -333,7 +327,7 @@ internal sealed class MainForm : Form
             var l = engine.GetLatency();
             _latency.Text = double.IsNaN(l.P50)
                 ? $"{l.Fps:0.0} fps"
-                : $"{l.Fps:0.0} fps   ·   {(l.CameraClock ? "capture" : "arrival")} → decision  p50 {l.P50:0.0} ms   p95 {l.P95:0.0} ms   ·   GPU {l.GpuP50:0.0} ms";
+                : $"{l.Fps:0.0} fps   ·   {(l.CameraClock ? "capture" : "arrival")} → decision  p50 {l.P50:0.0} ms   p95 {l.P95:0.0} ms   ·   models {l.GpuP50:0.0} ms";
         }
         else
         {

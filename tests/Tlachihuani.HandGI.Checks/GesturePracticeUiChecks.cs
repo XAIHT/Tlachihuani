@@ -3,6 +3,7 @@
 using System.Drawing.Imaging;
 using System.Security.Cryptography;
 using HandGI.App;
+using HandGI.Core.Engine;
 using HandGI.Core.Util;
 using Tlachihuani.Tray;
 using Tlachihuani.Windows;
@@ -208,6 +209,41 @@ internal static class GesturePracticeUiChecks
                             Check(started.Status == GestureRuntimeStatus.Holding && !sample.ShowsResult,
                                 "Starting the next attempt brings the sample window back without Try again");
 
+                            // Every action leaves a result of its own, also the ones that do not change the window's size.
+                            string idle = Fingerprint(sample);
+                            var results = new HashSet<string>();
+                            foreach (var action in Enum.GetValues<GestureDesktopAction>())
+                            {
+                                sample.Complete(action, completedFrame);
+                                Check(sample.ShowsResult && results.Add(sample.Title) && Fingerprint(sample) != idle,
+                                    $"{action}: the sample window shows its own result (\"{sample.Title}\")");
+                                sample.Restore();
+                                Check(!sample.ShowsResult && Fingerprint(sample) == idle, $"{action}: the sample window comes back unchanged");
+                            }
+
+                            // Angela, 15 Dec: "correct" on screen, but the sample window did nothing. The camera delivers more
+                            // frames than the window draws, so a newer frame often follows the one that finished the gesture.
+                            bool covered = false;
+                            foreach (int parity in new[] { 0, 1 })
+                            {
+                                Button(seen, "Try again").PerformClick();
+                                long origin = QpcClock.Now100ns();
+                                int observed = 0;
+                                GestureObservation Seen(int ms) => new(++observed, origin + ms * 10_000L,
+                                    new(true, 1, ms < 800 ? first.LeftSign : last.LeftSign, .95f, .4f, .5f, false),
+                                    new(true, 2, first.RightSign, .95f, .6f, .5f, false), true, false, false, 30, 0);
+                                int until = 0;
+                                if (parity == 1) { app.ConsumeGestureObservations([Seen(0)], false, false, origin); until = 50; }
+                                for (; until < 1600; until += 100)
+                                    app.ConsumeGestureObservations([Seen(until), Seen(until + 50)], false, false, origin + (until + 50) * 10_000L);
+                                covered |= app.PracticeFeedback is { Status: GestureRuntimeStatus.Correct, Completion: null };
+                                seen.ShowCompletions();
+                                seen.RenderRecognition(app.PracticeFeedback, app.LatestGestureFrame, true, last.LeftSign, last.RightSign);
+                                Check(banner.Text == "READY — YOUR GESTURE IS CORRECT!" && sample.ShowsResult,
+                                    "A gesture that finished before the newest camera frame still acts on the sample window");
+                            }
+                            Check(covered, "The replay covers a finish that the newest camera frame no longer carries");
+
                             Button(seen, "Try again").PerformClick();
                             var timeoutDefinition = fixture.Clone(); timeoutDefinition.Sequence.TimeWindowSeconds = 1;
                             var timeoutReplay = new GestureRuntime(); timeoutReplay.Configure([timeoutDefinition]);
@@ -285,6 +321,27 @@ internal static class GesturePracticeUiChecks
                                 label.Text.StartsWith("RIGHT HAND", StringComparison.Ordinal) && label.Text.Contains("Not in view", StringComparison.Ordinal) &&
                                 label.ForeColor.ToArgb() == Color.Khaki.ToArgb()),
                                 "A hand out of view fails Present with the corrective banner and color");
+                            // A gesture that starts with Present: after it finishes, the hand still in view is no new attempt.
+                            Button(seen, "Try again").PerformClick();
+                            presentReplay.Reset();
+                            long at = 6000;
+                            GestureRuntimeResult Show(string? sign, int until)
+                            {
+                                GestureRuntimeResult shown = presentReplay.LastResult;
+                                for (long end = at + until; at < end; at += 33)
+                                {
+                                    var now = new GestureFrame(at, at, noHand, new GestureHandSample(true, 2, sign, sign is null ? 0 : .9f, .7f, .5f));
+                                    shown = presentReplay.Process(now);
+                                    seen.RenderRecognition(shown, now, true, "Indifferent", sign is null ? "Present" : "Open hand");
+                                }
+                                return shown;
+                            }
+                            Show(null, 300);
+                            Check(Show("Open hand", 300).Status == GestureRuntimeStatus.Correct && sample.ShowsResult, "A gesture that starts with Present shows its result");
+                            Check(Show(null, 700) is { Status: GestureRuntimeStatus.Holding or GestureRuntimeStatus.Progress } && sample.ShowsResult,
+                                "A hand that only stays in view does not take the result away");
+                            Check(Show("Open hand", 40).Status == GestureRuntimeStatus.Holding && !sample.ShowsResult,
+                                "The first sign of the next attempt brings the sample window back");
                             Check(app.Engine is null && host.StartCalls == 0, "Present indicators never start a camera");
                             CaptureImmediate(seen, "fixture-present-camera-off.png");
                             Button(seen, "Done").PerformClick();

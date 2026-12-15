@@ -364,8 +364,14 @@ internal sealed class SettingsForm : StudioForm
         if (gestureSections is null || gesturePage is null || gesturesScroll is null) return;
         // Statics and Dynamics are equal halves, so each half needs the room Statics needs.
         // Below that height the page scrolls as a whole instead of squeezing either half.
-        int needed = 2 * staticsMinimum + LogicalToDeviceUnits(10 + 10 + 36 + 40);
-        gesturePage.Height = Math.Max(Math.Max(LogicalToDeviceUnits(490), needed), gesturesScroll.ClientSize.Height);
+        int others = LogicalToDeviceUnits(10 + 10 + 36 + 40), viewport = gesturesScroll.ClientSize.Height;
+        int smallest = Math.Max(LogicalToDeviceUnits(490), 2 * staticsMinimum + others);
+        // A page that scrolls anyway also leaves each half the room for one gesture in full below its commands.
+        int dynamicsMinimum = LogicalToDeviceUnits(38) + gestureLibrary.SmallestHeight;
+        gesturePage.Height = viewport >= smallest ? viewport : Math.Max(smallest, 2 * dynamicsMinimum + others);
+        // The scroll bar appears while the panel measures itself. A page that grows right then is not measured
+        // again by itself, and its last lines could not be scrolled into view.
+        if (gesturesScroll.DisplayRectangle.Height < gesturePage.Height) gesturesScroll.PerformLayout();
     }
 
     // Once Windows has finished resizing the list.

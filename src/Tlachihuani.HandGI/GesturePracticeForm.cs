@@ -129,12 +129,34 @@ internal sealed class GesturePracticeForm : StudioForm
         var first = definition.Sequence.States.FirstOrDefault(state => state.Id == definition.Sequence.StartStateId);
         string? nextLeft = result.ExpectedLeft ?? first?.LeftSign, nextRight = result.ExpectedRight ?? first?.RightSign;
         bool fresh = frame is not null && HandGI.Core.Util.QpcClock.Now100ns() - frame.Timestamp100ns <= GestureRuntime.MaximumFrameGapMilliseconds * 10_000L;
-        if (running) RenderRecognition(result, frame, fresh, nextLeft, nextRight);
+        if (running)
+        {
+            ShowCompletions();
+            RenderRecognition(result, frame, fresh, nextLeft, nextRight);
+        }
         else
         {
             RenderProgress(result);
             expected.Text = $"NEXT STAGE\nLeft: {ExpectedText(nextLeft)}\nRight: {ExpectedText(nextRight)}";
         }
+    }
+
+    /// <summary>
+    /// Performs every gesture finished since the last drawing on the sample window. The newest result tells
+    /// only about the newest camera frame, and often a frame or two follow the one that finished the gesture.
+    /// </summary>
+    internal void ShowCompletions()
+    {
+        while (app.TakePracticeCompletion() is { } done) ShowCompletion(done.Completion, done.Frame);
+    }
+
+    private void ShowCompletion(GestureCompletion completion, GestureFrame? frame)
+    {
+        if (completion.Token == shownCompletion) return;
+        shownCompletion = completion.Token;
+        successUntil = Environment.TickCount64 + 1800;
+        demo.Complete(definition.Action, frame, completion);
+        app.Log.Info($"Practice {completion.Name}: recognized; the sample window shows \"{demo.Title}\".");
     }
 
     internal void RenderRecognition(GestureRuntimeResult result, GestureFrame? frame, bool fresh, string? nextLeft, string? nextRight)
@@ -145,16 +167,14 @@ internal sealed class GesturePracticeForm : StudioForm
         bool uncertain = fresh && frame?.HandPresenceUncertain == true;
         RenderHand(left, "LEFT HAND", fresh ? frame?.Left : null, nextLeft, waitingForNext, uncertain);
         RenderHand(right, "RIGHT HAND", fresh ? frame?.Right : null, nextRight, waitingForNext, uncertain);
-        if (result.Completion is { } completion && completion.Token != shownCompletion)
-        {
-            shownCompletion = completion.Token;
-            successUntil = Environment.TickCount64 + 1800;
-            demo.Complete(definition.Action, frame, completion);
-        }
+        if (result.Completion is { } completion) ShowCompletion(completion, frame);
         if (result.Status is GestureRuntimeStatus.Holding or GestureRuntimeStatus.Progress or GestureRuntimeStatus.Cancelled)
         {
-            successUntil = 0; // A new attempt or timeout must replace the previous success banner immediately,
-            demo.Restore();   // and bring the sample window back, so the next success has a window to act on.
+            successUntil = 0; // A new attempt or timeout must replace the previous success banner immediately.
+            // It also brings the sample window back, so the next success has a window to act on. Present alone is
+            // not an attempt (its timer has not started): any hand in view meets it, so it would take the result
+            // away while the user is still looking at it.
+            if (result.Status == GestureRuntimeStatus.Cancelled || result.RemainingMilliseconds is not null) demo.Restore();
         }
         bool success = Environment.TickCount64 < successUntil || result.Status == GestureRuntimeStatus.Correct;
         bool mismatch = !success && fresh && result.Status == GestureRuntimeStatus.Idle && frame is not null &&
@@ -259,6 +279,7 @@ internal sealed class GesturePracticeForm : StudioForm
 internal sealed class GestureActionPreview : Control
 {
     private GestureDesktopAction action;
+    private bool completed;
     private GestureFrame? origin;
     private GestureCompletion? heldCompletion;
     private float offsetX, offsetY;
@@ -280,12 +301,34 @@ internal sealed class GestureActionPreview : Control
     }
     internal void Reset()
     {
-        action = GestureDesktopAction.None; origin = null; heldCompletion = null; offsetX = offsetY = 0;
+        action = GestureDesktopAction.None; completed = false; origin = null; heldCompletion = null; offsetX = offsetY = 0;
         map = null; camera = null; followedAt = -1;
         grab = null; look = GrabIndicator.Look.Hidden; Invalidate();
     }
-    /// <summary>The sample window shows a completed action (closed, maximized, minimized, moved…).</summary>
-    internal bool ShowsResult => action != GestureDesktopAction.None;
+    /// <summary>The sample window shows a completed gesture (closed, maximized, minimized, moved…).</summary>
+    internal bool ShowsResult => completed;
+    /// <summary>What the sample window says: its own name, or what the completed gesture did to it.</summary>
+    internal string Title => !completed ? "Sample window" : action switch
+    {
+        GestureDesktopAction.CloseWindow => "Sample window closed ✓",
+        GestureDesktopAction.MinimizeWindow => "Minimized ✓",
+        GestureDesktopAction.MaximizeWindow => "Maximized ✓",
+        GestureDesktopAction.RestoreWindow => "Restored ✓",
+        GestureDesktopAction.OpenStart => "Start menu opened ✓",
+        GestureDesktopAction.PageUp => "Page Up pressed ✓",
+        GestureDesktopAction.PageDown => "Page Down pressed ✓",
+        GestureDesktopAction.MoveWindow when heldCompletion?.Holds != true =>
+            origin is null ? "Moved ✓" : "Moving ✓ · keep the sign and move your hand",
+        GestureDesktopAction.MoveWindow => grab is null ? "Placed ✓" : look switch
+        {
+            GrabIndicator.Look.Slipping => "Letting go…",
+            GrabIndicator.Look.Lost when camera is { Exited: not CameraEdge.None } => "Your hand left the camera · bring it back",
+            GrabIndicator.Look.Lost => "Waiting for your hand",
+            _ when camera is { Pushing: not CameraEdge.None } => "Gliding · your hand is at the camera's edge",
+            _ => "Held · move your hand, then let go",
+        },
+        _ => "Recognized ✓ · no action assigned",
+    };
     /// <summary>The sample window is held by a locked sign (Practice of a grab).</summary>
     internal bool Holding => grab is not null;
     internal GrabIndicator.Look GripLook => look;
@@ -297,7 +340,7 @@ internal sealed class GestureActionPreview : Control
     internal void Restore() { if (ShowsResult && grab is null) Reset(); }
     internal void Complete(GestureDesktopAction value, GestureFrame? frame, GestureCompletion? completion = null)
     {
-        action = value; origin = frame;
+        action = value; completed = true; origin = frame;
         heldCompletion = completion ?? (frame is null ? null : new GestureCompletion(Guid.NewGuid(), Guid.Empty, "Practice", value,
             Guid.Empty, frame.Left.Sign ?? GestureHandCondition.NotPresent, frame.Right.Sign ?? GestureHandCondition.NotPresent,
             frame.Left.TrackId, frame.Right.TrackId));
@@ -395,25 +438,13 @@ internal sealed class GestureActionPreview : Control
         window.Offset((int)(offsetX * area.Width), (int)(offsetY * area.Height));
         window.X = Math.Clamp(window.X, area.Left, Math.Max(area.Left, area.Right - window.Width));
         window.Y = Math.Clamp(window.Y, area.Top, Math.Max(area.Top, area.Bottom - window.Height));
-        string title = "Sample window";
-        if (action == GestureDesktopAction.CloseWindow) { title = "Sample window closed ✓"; window = area; }
-        else if (action == GestureDesktopAction.MinimizeWindow) { title = "Minimized ✓"; window = new Rectangle(area.Left, area.Bottom - 32, area.Width / 2, 32); }
-        else if (action == GestureDesktopAction.OpenStart) { title = "Start menu opened ✓"; window = area; }
-        else if (action == GestureDesktopAction.PageUp) title = "Page Up pressed ✓";
-        else if (action == GestureDesktopAction.PageDown) title = "Page Down pressed ✓";
-        else if (action == GestureDesktopAction.MoveWindow && heldCompletion?.Holds == true)
-            title = grab is not null ? look switch
-            {
-                GrabIndicator.Look.Slipping => "Letting go…",
-                GrabIndicator.Look.Lost when camera is { Exited: not CameraEdge.None } => "Your hand left the camera · bring it back",
-                GrabIndicator.Look.Lost => "Waiting for your hand",
-                _ when camera is { Pushing: not CameraEdge.None } => "Gliding · your hand is at the camera's edge",
-                _ => "Held · move your hand, then let go",
-            } : "Placed ✓";
+        if (action is GestureDesktopAction.CloseWindow or GestureDesktopAction.OpenStart) window = area;
+        else if (action == GestureDesktopAction.MinimizeWindow) window = new Rectangle(area.Left, area.Bottom - 32, area.Width / 2, 32);
         using var fill = new SolidBrush(action == GestureDesktopAction.CloseWindow ? Studio.Pane : Studio.Raised);
-        using var line = new Pen(Studio.Accent, 2);
+        // The result wears the same green as the "your gesture is correct" banner, whatever the action.
+        using var line = new Pen(completed ? Color.LightGreen : Studio.Accent, 2);
         e.Graphics.FillRectangle(fill, window); e.Graphics.DrawRectangle(line, window);
-        TextRenderer.DrawText(e.Graphics, title, Studio.Strong, window, Studio.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+        TextRenderer.DrawText(e.Graphics, Title, Studio.Strong, window, Studio.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         if (look != GrabIndicator.Look.Hidden && action == GestureDesktopAction.MoveWindow)
         {
             // The lock shape on the sample window's top-left corner, exactly as on a real window.

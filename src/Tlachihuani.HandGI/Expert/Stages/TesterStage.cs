@@ -180,7 +180,7 @@ internal sealed class TesterStage : StageBase
         _detail.Text = $"Hand presence {r.Presence:0.00} · {(r.Handedness >= 0.5f ? "right" : "left")} hand ({Math.Max(r.Handedness, 1 - r.Handedness):P0}) · " +
                        $"Google sees {(google == "None" ? "no gesture" : google.Replace('_', ' '))} ({r.Ready.Max():P0})" +
                        (App.Profile.IsTrained ? $" · yours {r.OwnShare:P0}" : "") +
-                       $" · {r.GpuRuns} GPU run{(r.GpuRuns == 1 ? "" : "s")} this frame{(r.Detected ? " (palm detector + landmarks)" : " (tracking)")}";
+                       $" · {r.GpuRuns} model run{(r.GpuRuns == 1 ? "" : "s")} this frame{(r.Detected ? " (palm detector + landmarks)" : " (tracking)")}";
         if (App.Profile.IsUsable) _bars.SetValues(r.Smoothed, r.ActiveClass, r.CandidateClass);
     }
 
@@ -224,7 +224,7 @@ internal sealed class TesterStage : StageBase
         _latency.Text =
             $"{first,-20} p50 {Ms(l.P50)} ms   p95 {Ms(l.P95)} ms   p99 {Ms(l.P99)} ms\n" +
             $"{"Arrival → decision",-20} p50 {Ms(l.ArrivalP50)} ms   p95 {Ms(l.ArrivalP95)} ms\n" +
-            $"{"GPU per frame",-20} p50 {Ms(l.GpuP50)} ms   p95 {Ms(l.GpuP95)} ms\n" +
+            $"{"Models per frame",-20} p50 {Ms(l.GpuP50)} ms   p95 {Ms(l.GpuP95)} ms\n" +
             $"{"Frames",-20} {l.Frames} at {l.Fps:0.0} fps · {l.Replaced} skipped for a newer frame" +
             (engine.CpuDecode ? "\nThis camera mode is decoded on the CPU (MJPEG): choose NV12 or YUY2 in Setup for less latency." : "");
     }

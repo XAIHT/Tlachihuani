@@ -184,6 +184,30 @@ internal static class BackgroundGestureServiceChecks
                         Check(!app.IsClosed && !engine.PreviewWanted && notification.Visible &&
                             app.LatestGestureFrame?.Sequence > before,
                             "The service keeps consuming reports and displaying live feedback after settings and the target close.");
+                        // How long a finished frame waits for the window thread: with the 33 ms timer alone,
+                        // and with the report event that AppController connects when it creates its engine.
+                        var timerOnly = await Waits();
+                        engine.ReportPublished += () => ((Action?)Field(app, "GestureReportReady"))?.Invoke();
+                        var atOnce = await Waits();
+                        Check(atOnce.Mean < timerOnly.Mean / 2,
+                            $"A camera frame is used when it is read: it waits {atOnce.Mean:0.0} ms (longest {atOnce.Longest:0.0}, {atOnce.Shared} of 80 read together), " +
+                            $"and waited {timerOnly.Mean:0.0} ms (longest {timerOnly.Longest:0.0}, {timerOnly.Shared} of 80) with the timer alone.");
+                        async Task<(double Mean, double Longest, int Shared)> Waits()
+                        {
+                            var waits = new List<double>();
+                            int shared = 0;
+                            long last = app.LatestGestureFrame!.Sequence;
+                            void Seen()
+                            {
+                                long now = QpcClock.Now100ns(), newest = app.LatestGestureFrame!.Sequence;
+                                if (newest - last > 1) shared += (int)(newest - last);
+                                for (; last < newest; last++) waits.Add((now - publisher.PublishedAt(last + 1)) / 10_000d);
+                            }
+                            app.GestureFeedbackChanged += Seen;
+                            await Until(() => waits.Count >= 80, "The service stopped reading camera frames.");
+                            app.GestureFeedbackChanged -= Seen;
+                            return (waits.Average(), waits.Max(), shared);
+                        }
                         Check(Field(engine, "_camera") is null && Field(engine, "_tracker") is null &&
                             !((Thread)Field(engine, "_thread")!).IsAlive,
                             "No capture, inference worker, GPU tracker or camera was started.");
@@ -256,6 +280,8 @@ internal static class BackgroundGestureServiceChecks
         private string? rightSign;
         private bool stopped;
         private long sequence;
+        private readonly long[] published = new long[8192];
+        internal long PublishedAt(long report) => Volatile.Read(ref published[report % published.Length]);
         internal string? RightSign { get => Volatile.Read(ref rightSign); set => Volatile.Write(ref rightSign, value); }
         internal ReportPublisher(GestureEngine engine)
         {
@@ -279,6 +305,7 @@ internal static class BackgroundGestureServiceChecks
                     report.RightHand.Set(observation, 640, 480);
                     report.HasHand = true;
                 }
+                Volatile.Write(ref published[sequence % published.Length], QpcClock.Now100ns());
                 engine.PublishReport(report);
             }
         }

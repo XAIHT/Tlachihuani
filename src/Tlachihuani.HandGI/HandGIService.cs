@@ -97,6 +97,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         if (!shortcut.Registered)
             TraceLog.W("Ctrl+Alt+H is already used by another program; hand control can still be paused and resumed in Tlachihuani");
         app.EngineStateChanged += (state, message) => ui.Post(_ => OnEngineState(state, message), null);
+        app.GestureReportReady += OnGestureReport;
         pump.Tick += (_, _) => Pump();
         pump.Start();
         pipe = new ControlPipe(Answer, ui);
@@ -133,8 +134,6 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
                 Problem("No camera was found. Connect a camera, then start HandGI again (Windows must allow desktop apps to use the camera).");
                 return;
             }
-            var (adapter, _, note) = app.ResolveAdapter();
-            if (adapter == AppController.NoAdapter) { Problem(note); return; }
             var formats = await CameraCatalog.ListFormatsAsync(camera).WaitAsync(token);
             token.ThrowIfCancellationRequested();
             var format = chosenFormat ?? formats.FirstOrDefault(f => f.Key == app.Settings.CameraFormatKey) ?? CameraFormat.Recommend(formats);
@@ -317,6 +316,25 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         { TraceLog.W($"HandGI could not show gesture feedback: {error.Message}"); }
     }
 
+    // A camera frame was read (processing thread): consume it now. The timer alone rounds its 33 ms up to 47,
+    // so a finished gesture waited up to that long and often shared its tick with a later frame. One message
+    // at most is waiting, and it counts as waiting until it has finished: a window slower than the camera
+    // still gets its turn to paint, and the timer covers whatever that skips.
+    private int pumpPosted;
+    private void OnGestureReport()
+    {
+        if (Interlocked.Exchange(ref pumpPosted, 1) != 0) return;
+        try
+        {
+            ui.Post(_ =>
+            {
+                try { if (!exiting) Pump(); }
+                finally { Volatile.Write(ref pumpPosted, 0); }
+            }, null);
+        }
+        catch (InvalidOperationException) { Volatile.Write(ref pumpPosted, 0); } // the window thread is closing
+    }
+
     // One consumer for the engine's gesture events: the volume display and every open window.
     private void Pump()
     {
@@ -357,6 +375,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             app.GestureBannerVisibilityChanged -= OnGestureBannerVisibilityChanged;
             app.GestureNotificationReady -= OnGestureNotification;
             app.GestureLiveFeedbackReady -= OnGestureLiveFeedback;
+            app.GestureReportReady -= OnGestureReport;
             pump.Stop();
             pipe.Dispose();
             shortcut.Dispose();
@@ -379,6 +398,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
             app.GestureBannerVisibilityChanged -= OnGestureBannerVisibilityChanged;
             app.GestureNotificationReady -= OnGestureNotification;
             app.GestureLiveFeedbackReady -= OnGestureLiveFeedback;
+            app.GestureReportReady -= OnGestureReport;
             osd.Dispose();
             gestureOsd.Dispose();
         }

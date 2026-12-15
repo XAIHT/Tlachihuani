@@ -59,17 +59,18 @@ internal static class GestureDeliveryChecks
                 Console.WriteLine("PASS several classified frames per tick retain both holds and complete exactly once");
 
                 void Restart() { app.GestureLibrary.Upsert(definition); origin += 2 * 10_000_000; }
+                // Holding a sign never uses the timer, so the open hand's 200 ms move the end of the 1 s window to 1200 ms.
                 Restart();
                 Deliver(210, At(0, "Open hand"), At(200, "Open hand"));
-                Deliver(410, At(400, null)); Deliver(610, At(600, null)); Deliver(805, At(790, "Closed fist"));
-                app.PollGestureClock(origin + 1001 * 10_000L);
-                Deliver(1010, At(990, "Closed fist"));
+                Deliver(410, At(400, null)); Deliver(610, At(600, null)); Deliver(805, At(790, null)); Deliver(1005, At(990, "Closed fist"));
+                app.PollGestureClock(origin + 1201 * 10_000L);
+                Deliver(1210, At(1190, "Closed fist"));
                 Check(notifications == 2, "An idle UI tick expired a final observation captured inside its authored window.");
                 Restart();
                 Deliver(210, At(0, "Open hand"), At(200, "Open hand"));
-                Deliver(410, At(400, null)); Deliver(610, At(600, null)); Deliver(805, At(790, "Closed fist"));
-                app.PollGestureClock(origin + 1001 * 10_000L);
-                Deliver(1020, At(1005, "Closed fist"));
+                Deliver(410, At(400, null)); Deliver(610, At(600, null)); Deliver(805, At(790, null)); Deliver(1005, At(990, null));
+                app.PollGestureClock(origin + 1201 * 10_000L);
+                Deliver(1220, At(1205, "Closed fist"));
                 Check(notifications == 2 && app.GestureFeedback.Status == GestureRuntimeStatus.Cancelled,
                     "A frame captured outside the authored window completed.");
                 Console.WriteLine("PASS a late delivery honors its capture deadline; genuinely late evidence still expires");
@@ -110,6 +111,42 @@ internal static class GestureDeliveryChecks
                 Deliver(1610, At(1600, "Closed fist")); Deliver(1810, At(1800, "Closed fist"));
                 Check(notifications == 6, "A real release could not rearm a held single-stage gesture.");
                 Console.WriteLine("PASS a one-stage finish stays latched across overflow and stale capture until a real release");
+
+                // A finish accepted on the weaker evidence that keeps a locked sign must reach the action. The fixture's
+                // foreground is not this test's window, so every action still stops at the foreground check.
+                app.GestureLibrary.SetEnabled(single.Id, false);
+                GestureObservation Weak(int ms) => new(++sequence, origin + ms * 10_000L, default,
+                    new(true, 2, null, .40f, .5f, .5f, false) { NamedSign = "Closed fist", NamedScore = .40f }, true, false, false, 20, 101);
+                Restart();
+                Deliver(210, At(0, "Open hand"), At(200, "Open hand"));
+                Deliver(360, At(250, "Closed fist"), At(350, "Closed fist"));
+                int before = notifications;
+                Deliver(460, Weak(455));
+                Check(app.GestureFeedback.Completion is not null && notifications == before + 1 &&
+                    !notices[^1].Message.Contains("no longer match", StringComparison.Ordinal),
+                    "A gesture recognized on a noisy finishing frame was refused before its action: " + notices[^1].Message);
+                Restart();
+                Deliver(210, At(0, "Open hand"), At(200, "Open hand"));
+                before = notifications;
+                Deliver(490, At(250, "Closed fist"), At(450, "Closed fist"), Weak(480));
+                Check(app.GestureFeedback.Completion is not null && notifications == before + 1 &&
+                    !notices[^1].Message.Contains("pose changed", StringComparison.Ordinal) &&
+                    !notices[^1].Message.Contains("no longer match", StringComparison.Ordinal),
+                    "One noisy frame after the finish withheld a recognized gesture: " + notices[^1].Message);
+                Console.WriteLine("PASS a finish on a noisy frame, or followed by one, still reaches its action");
+
+                // Practice: another camera frame arrives after the one that finished the gesture, before the window draws.
+                app.BeginGesturePractice(definition.Id);
+                origin += 2 * 10_000_000;
+                Deliver(210, At(0, "Open hand"), At(200, "Open hand"));
+                Deliver(500, At(250, "Closed fist"), At(450, "Closed fist"), At(490, "Closed fist"));
+                Check(app.PracticeFeedback is { Status: GestureRuntimeStatus.Correct, Completion: null },
+                    "The practice fixture no longer covers a completion followed by a newer frame.");
+                Check(app.TakePracticeCompletion() is { } practiced && practiced.Completion.GestureId == definition.Id &&
+                    practiced.Frame.Timestamp100ns == origin + 450 * 10_000L && app.TakePracticeCompletion() is null,
+                    "A practiced gesture was lost when a newer camera frame followed its finish.");
+                app.EndGesturePractice();
+                Console.WriteLine("PASS practice keeps every completed gesture until its window shows it, exactly once");
                 CheckDeliveryEpochs(app);
                 Check(app.Engine is null, "The camera engine was unexpectedly opened.");
             }

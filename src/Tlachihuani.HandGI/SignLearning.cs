@@ -63,8 +63,7 @@ internal static class SignLearning
             .Where(item => item.Count < MinExamples).ToList();
         if (missing.Count > 0)
             return new(false, false, $"Show {string.Join(", ", missing.Select(m => "\"" + m.Name + "\""))} to the camera a little longer first.");
-        var (adapter, device, note) = app.ResolveAdapter();
-        if (adapter == AppController.NoAdapter) return new(false, false, note);
+        var (adapter, device) = app.LearningAdapter();
         var model = app.GestureModel;
         var samples = profile.Samples;
         int count = mine.Length;

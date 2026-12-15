@@ -114,6 +114,7 @@ internal static class WindowGestureActionChecks
 
                     await VerifyGrab(actions, window);
                     await VerifyCameraGrab(actions, window);
+                    await VerifyOlderPrograms();
                     DesktopChecks.TakeForeground(window);
 
                     Execute(actions, Completion(GestureDesktopAction.MoveWindow), frame);
@@ -501,6 +502,103 @@ internal static class WindowGestureActionChecks
             "flush to the screen's top-left, the camera's usable bottom-right reaches the screen's, and a hand that leaves through an edge is named, waited for 1.2 s and resumes without a jump");
     }
 
+    // Older programs, whose windows Windows enlarges or shrinks itself, on two real screens with different scales:
+    // the claw peels a maximized window off the second screen's corner, carries it across to the main screen (from a
+    // screen to its right or below it) and back, and lets it go. Wherever the hand is, Windows must draw the window
+    // under the lock shape.
+    private static async Task VerifyOlderPrograms()
+    {
+        var second = Screen.AllScreens.FirstOrDefault(s => !s.Primary);
+        if (second is null) { Console.WriteLine("INFO one screen here: older programs between two screens are not tried on real windows"); return; }
+        foreach (var (kind, context) in new[] { ("no scaling of its own", -1), ("the main screen's scale only", -2), ("text drawn larger by Windows", -5) })
+        {
+            nint before = SetThreadDpiAwarenessContext(context);
+            Form form;
+            try
+            {
+                form = new Form
+                {
+                    Text = $"HandGI older program check \u2014 {kind}", StartPosition = FormStartPosition.Manual, Size = new Size(560, 360),
+                    BackColor = Color.FromArgb(58, 40, 30), ForeColor = Color.White
+                };
+                form.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = $"Camera OFF\n\nAn older program ({kind}).\nThe claw carries it between the two screens." });
+                form.Show();
+            }
+            finally { SetThreadDpiAwarenessContext(before); }
+            using (form)
+            {
+                form.Location = new Point(second.WorkingArea.Left + 300, second.WorkingArea.Top + 200);
+                await Task.Delay(150);
+                var work = WindowGestureActions.PhysicalWorkingArea(form.Handle);
+                int here = WindowGestureActions.MonitorDpi(work.Location), there = WindowGestureActions.MonitorDpi(Point.Empty);
+                System.Drawing.Rectangle main;
+                using (WindowGestureActions.PhysicalPixels.Enter()) main = Screen.FromPoint(Point.Empty).WorkingArea;
+                bool beneath = work.Top >= main.Bottom;
+                if (here == there) { Console.WriteLine("INFO both screens have the same scale: older programs need no care here"); form.Close(); return; }
+                // As it was done before: the same corner asked for in real pixels.
+                WindowGestureActions.TryVisibleFrame(form.Handle, out _, out int left, out int top);
+                using (WindowGestureActions.PhysicalPixels.Enter()) SetWindowPos(form.Handle, 0, work.Left - left, work.Top - top, 0, 0, 0x15);
+                await Task.Delay(120);
+                WindowGestureActions.TryVisibleFrame(form.Handle, out var old, out _, out _);
+                form.Location = new Point(second.WorkingArea.Left + 300, second.WorkingArea.Top + 200);
+                form.WindowState = FormWindowState.Maximized;
+                await Task.Delay(250);
+                DesktopChecks.TakeForeground(form);
+                var actions = WindowGestureActions.CreateForOwnedTestWindows(form.Handle);
+                long time = 200_000, sequence = 20_000;
+                Execute(actions, GrabCompletion(), ClawFrame(sequence, time, .5f, .5f));
+                for (int i = 0; i < 30 && actions.IsGrabbing && actions.GrabCorner is null; i++)
+                {
+                    await Task.Delay(33);
+                    actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f, .5f), true);
+                }
+                Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The maximized window ({kind}) was not peeled off: {actions.LastResult.Message}");
+                int worst = 0, longest = 0;
+                // A window waits at a border between two scales for at most this long a way.
+                int limit = (int)(form.Width * Math.Abs(here - there) / 96d / 2 + ScaledWindow.KeepPixels + 12);
+                foreach (int step in new[] { 0, -2, -40, -90, -150, -230, -330, -480, -800, -480, -230, -90, -2, 0, 300 })
+                {
+                    var (right, down) = beneath ? (0, step) : (step, 0);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f - right / (float)work.Width, .5f + down / (float)work.Height), true);
+                        await Task.Delay(33);
+                    }
+                    await Task.Delay(120); // the window finishes following the last held frame at display rate
+                    Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The grab of an older program ({kind}) ended at {step}: {actions.LastResult.Message}");
+                    Point shape = actions.GrabCorner!.Value;
+                    Require(WindowGestureActions.TryVisibleFrame(form.Handle, out var drawn, out _, out _), "The older program's frame could not be read.");
+                    var (x, y) = WindowGestureActions.Reach(work.Left + right, work.Top + down, drawn.Width, drawn.Height, across: true);
+                    var hand = new Point((int)Math.Round(x), (int)Math.Round(y));
+                    worst = Math.Max(worst, Gap(drawn.Location, shape));
+                    longest = Math.Max(longest, Gap(shape, hand));
+                    Require(Gap(drawn.Location, shape) <= 2 && actions.Indicator?.Corner == shape,
+                        $"An older program ({kind}) is drawn at {drawn.Location}, not under the lock shape at {shape}, with the hand at {hand}.");
+                    Require(Gap(shape, hand) <= (step is 0 or -2 or -800 or 300 ? 2 : limit), $"An older program ({kind}) waits at {shape}, too far from the hand at {hand}.");
+                }
+                WindowGestureActions.TryVisibleFrame(form.Handle, out var held, out _, out _);
+                for (int i = 0; i < 3; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .33f, .6f, closed: false), true); await Task.Delay(33); }
+                await Task.Delay(120);
+                Require(!actions.IsGrabbing && WindowGestureActions.TryVisibleFrame(form.Handle, out var placed, out _, out _) && placed.Location == held.Location,
+                    $"An older program ({kind}) did not stay where it was let go: {actions.LastResult.Message}");
+                actions.CloseIndicator();
+                // Around the border every display tick looks for the nearest place Windows can draw.
+                double average;
+                using (WindowGestureActions.PhysicalPixels.Enter())
+                {
+                    var scaled = ScaledWindow.Read(form.Handle, out int display) ?? throw new InvalidOperationException($"An older program ({kind}) was not recognized.");
+                    var clock = Stopwatch.StartNew();
+                    for (int i = 0; i < 200; i++) scaled.Find(new Point(work.Left - 3 * i, work.Top + 40), display);
+                    average = clock.Elapsed.TotalMilliseconds / 200;
+                }
+                Console.WriteLine($"PASS an older program ({kind}) on two screens ({there * 100 / 96} % and {here * 100 / 96} %): peeled off the second screen's corner, carried across and back, " +
+                    $"never more than {worst} px from the lock shape, waiting at most {longest} px from the hand at the border, {average:0.00} ms to find a place there " +
+                    $"(asked for in real pixels, as before, that corner is drawn at {old.Location})");
+                form.Close();
+            }
+        }
+    }
+
     private static void VerifyCloseKeyPlans()
     {
         var input = typeof(WindowGestureActions).GetNestedType("Input", BindingFlags.NonPublic)!;
@@ -666,6 +764,8 @@ internal static class WindowGestureActionChecks
         object?[] arguments = [target, null];
         return (bool)typeof(WindowGestureActions).GetMethod("Validate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(actions, arguments)!;
     }
+    [DllImport("user32.dll")] private static extern nint SetThreadDpiAwarenessContext(nint context);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(nint handle, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindow(nint handle);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint handle, uint command);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint handle, uint flags);

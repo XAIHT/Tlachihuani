@@ -20,9 +20,9 @@ internal static class GestureVideoReplayChecks
     {
         bool repeat = args[0] == "--gesture-video-repeat";
         if (repeat ? args.Length < 8 : args.Length < 6 || args.Skip(6).Any(option =>
-            option is not ("mirror-input" or "crop-probe") && !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
+            option is not ("mirror-input" or "crop-probe" or "slow-device") && !option.StartsWith("gesture-file=", StringComparison.Ordinal) && !IsPictureOption(option)))
         {
-            Console.Error.WriteLine("--gesture-video-replay <packed BGRA file> <one PTS in seconds per line> <width> <height> <output folder> [mirror-input] [crop-probe] [gesture-file=<absolute export path> ...]");
+            Console.Error.WriteLine("--gesture-video-replay <packed BGRA file> <one PTS in seconds per line> <width> <height> <output folder> [mirror-input] [crop-probe] [gesture-file=<absolute export path> ...] [light=0.4] [grain=12] [blotch=8] [seed=1] [sampling=fine|light|single] [adapter=N, -1 for the processor] [second-hand=N] [every=N pictures, as on a slow computer] [slow-device]");
             Console.Error.WriteLine("--gesture-video-repeat <same five arguments> <positive run count> <start/end seconds TSV> [mirror-input] [fail-fast] [gesture-file=<absolute export path> OR left-hand/hold-ms=N/palm-ms=N/fist-ms=N/confidence=0.51/window-seconds=1]");
             return 2;
         }
@@ -31,10 +31,15 @@ internal static class GestureVideoReplayChecks
             int repeats = repeat ? int.Parse(args[6], CultureInfo.InvariantCulture) : 1;
             if (repeats < 1) throw new ArgumentOutOfRangeException(nameof(repeats));
             var expected = repeat ? ReadExpected(args[7]) : Array.Empty<ExpectedClose>();
-            bool flipPixels = false, leftHand = false, failFast = false, probeCrops = false;
+            bool flipPixels = false, leftHand = false, failFast = false, probeCrops = false, slowDevice = false;
             int palmHold = 200, fistHold = 200;
             float minimum = .51f;
             double window = 1;
+            // Added noise and the averaging against it: how the recognizer copes with a dim room or a noisy camera.
+            float light = 1, grain = 0, blotch = 0;
+            int? chosenAdapter = null;
+            int seed = 1, every = 1, secondHandEvery = 1;
+            PictureSampling? sampling = null;
             // Several exported gestures replay together, exactly as one installed library runs them.
             var exportedFiles = new List<string>();
             var options = args.Skip(repeat ? 8 : 6).ToArray();
@@ -54,12 +59,27 @@ internal static class GestureVideoReplayChecks
                     case "fist-ms" when pair.Length == 2: fistHold = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
                     case "confidence" when pair.Length == 2: minimum = float.Parse(pair[1], CultureInfo.InvariantCulture); break;
                     case "window-seconds" when pair.Length == 2: window = double.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "light" when pair.Length == 2: light = float.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "grain" when pair.Length == 2: grain = float.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "blotch" when pair.Length == 2: blotch = float.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "seed" when pair.Length == 2: seed = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "sampling" when pair.Length == 2:
+                        sampling = pair[1] switch
+                        {
+                            "fine" => PictureSampling.Fine, "light" => PictureSampling.Light, "single" => PictureSampling.SinglePoint,
+                            _ => throw new ArgumentException("Choose sampling=fine, light or single."),
+                        };
+                        break;
+                    case "slow-device" when pair.Length == 1: slowDevice = true; break;
+                    case "every" when pair.Length == 2: every = Math.Max(1, int.Parse(pair[1], CultureInfo.InvariantCulture)); break;
+                    case "second-hand" when pair.Length == 2: secondHandEvery = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
+                    case "adapter" when pair.Length == 2: chosenAdapter = int.Parse(pair[1], CultureInfo.InvariantCulture); break;
                     default: throw new ArgumentException("Unknown video replay option: " + option);
                 }
             }
             string? exported = exportedFiles.FirstOrDefault();
-            if (exported is not null && options.Any(option => option is not ("mirror-input" or "crop-probe" or "fail-fast") &&
-                !option.StartsWith("gesture-file=", StringComparison.Ordinal)))
+            if (exported is not null && options.Any(option => option is not ("mirror-input" or "crop-probe" or "fail-fast" or "slow-device") &&
+                !option.StartsWith("gesture-file=", StringComparison.Ordinal) && !IsPictureOption(option)))
                 throw new ArgumentException("An exported gesture defines its own hands, confidence and timing. Remove the preset overrides.");
             int width = int.Parse(args[3], CultureInfo.InvariantCulture);
             int height = int.Parse(args[4], CultureInfo.InvariantCulture);
@@ -97,13 +117,16 @@ internal static class GestureVideoReplayChecks
             byte[] palmModel = ModelCatalog.LoadVerified(ModelCatalog.Palm);
             byte[] handModel = ModelCatalog.LoadVerified(ModelCatalog.Hand);
             var gestures = ModelCatalog.LoadGestures();
-            var gpu = GpuCatalog.PickBest(GpuCatalog.Enumerate());
+            var gpus = GpuCatalog.Enumerate();
+            var gpu = chosenAdapter is int wanted ? gpus.FirstOrDefault(item => item.DxgiIndex == wanted) : GpuCatalog.PickBest(gpus);
+            if (chosenAdapter is >= 0 && gpu is null)
+                throw new ArgumentException("Available graphics adapters: " + string.Join(", ", gpus.Select(item => $"{item.DxgiIndex} = {item.Name}")));
             int adapter = gpu?.DxgiIndex ?? OrtFactory.CpuAdapter;
             string device = gpu?.Name ?? "CPU";
             HandTracker Prepare(int index)
             {
                 var tracker = new HandTracker(palmModel, handModel, gestures,
-                    new HandTrackerOptions { DxgiIndex = index, AllowCpuFallback = index < 0 }, log);
+                    new HandTrackerOptions { DxgiIndex = index, AllowCpuFallback = index < 0, Sampling = sampling }, log);
                 try { tracker.Prepare(layout); return tracker; }
                 catch { tracker.Dispose(); throw; }
             }
@@ -117,6 +140,7 @@ internal static class GestureVideoReplayChecks
                 prepared = Prepare(adapter);
             }
             using var tracker = prepared;
+            tracker.SecondHandEvery = secondHandEvery;
             using var candidateProbe = !repeat && Environment.GetEnvironmentVariable("HANDGI_TRACE_TRACKER") == "1"
                 ? new GestureCandidateProbe(tracker, Prepare(adapter), output) : null;
             using var cropProbe = probeCrops ? new GestureCropProbe(tracker, output) : null;
@@ -129,7 +153,8 @@ internal static class GestureVideoReplayChecks
             var rightFrame = new HandFrame();
             var (bytes, pinned) = OrtFactory.PinnedBytes(layout.ByteLength);
             using var frameTensor = pinned;
-            long frameCount = pixels.Length / layout.ByteLength;
+            long frameCount = pixels.Length / layout.ByteLength, worked = (frameCount + every - 1) / every;
+            var noise = light < 1 || grain > 0 || blotch > 0 ? new CameraNoise(light, grain, blotch, seed) : null;
             File.WriteAllText(Path.Combine(output, "expected.json"), JsonSerializer.Serialize(expected));
             using var passes = File.CreateText(Path.Combine(output, "passes.jsonl"));
             int passedRuns = 0, completedRuns = 0;
@@ -141,12 +166,14 @@ internal static class GestureVideoReplayChecks
                 pixels.Position = 0;
                 var actions = new List<ObservedAction>();
                 var tokens = new HashSet<Guid>();
-                var runtime = new GestureRuntime();
+                var runtime = new GestureRuntime { CountsSlowPictures = slowDevice };
                 runtime.Configure(definitions);
                 using var timestamps = File.OpenText(args[2]);
                 long? origin = null;
                 long lastTime = -1;
                 int locks = 0, timeouts = 0;
+                double trackerMs = 0, palmMs = 0, handMs = 0;
+                long modelRuns = 0;
                 for (long i = 0; i < frameCount; i++)
                 {
                     string? line = timestamps.ReadLine();
@@ -158,15 +185,20 @@ internal static class GestureVideoReplayChecks
                     if (elapsed <= lastTime) throw new InvalidDataException($"Frame {i} has a non-increasing timestamp.");
                     lastTime = elapsed;
                     pixels.ReadExactly(bytes);
+                    if (i % every != 0) continue; // a slow computer never sees this picture
                     if (flipPixels)
                         for (int y = 0; y < height; y++)
                             MemoryMarshal.Cast<byte, uint>(bytes.AsSpan(y * layout.Stride0, layout.Stride0)).Reverse();
+                    noise?.Apply(bytes, width, height, layout.Stride0, i);
                     candidateProbe?.Before(i, seconds);
+                    long started = Stopwatch.GetTimestamp();
                     tracker.Process(frameTensor, primary, left, right);
+                    trackerMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    (palmMs, handMs, modelRuns) = (palmMs + primary.PalmMs, handMs + primary.HandMs, modelRuns + primary.GpuRuns);
                     candidateProbe?.After(frameTensor, left, right);
                     cropProbe?.Write(i, seconds, frameTensor, left, right);
-                    leftFrame.Set(left, width, height);
-                    rightFrame.Set(right, width, height);
+                    leftFrame.Set(left, width, height, side: 0);
+                    rightFrame.Set(right, width, height, side: 1);
                     var input = new GestureFrame(i + 1, elapsed / 10_000L, Sample(leftFrame), Sample(rightFrame),
                         Mirror: true, HandPresenceUncertain: tracker.HasUnassignedHand, PreciseTimestamp100ns: elapsed);
                     var previous = runtime.LastResult;
@@ -200,17 +232,20 @@ internal static class GestureVideoReplayChecks
                     (!Enum.TryParse<GestureDesktopAction>(label.Label, out var expectedAction) || expectedAction == definition.Action));
                 if (passOk) passedRuns++;
                 completedRuns++;
-                var stats = new { Pass = pass, Passed = passOk, FramesProcessed = frameCount, ProcessingSeconds = watch.Elapsed.TotalSeconds,
-                    StageOneLocks = locks, Timeouts = timeouts, Emitted = actions, Windows = matched };
+                var stats = new { Pass = pass, Passed = passOk, FramesProcessed = worked, ProcessingSeconds = watch.Elapsed.TotalSeconds,
+                    TrackerMillisecondsPerFrame = trackerMs / worked, StageOneLocks = locks, Timeouts = timeouts, Emitted = actions, Windows = matched };
                 passes.WriteLine(JsonSerializer.Serialize(stats)); passes.Flush();
                 if (pass == 1) { frames.Flush(); events.Flush(); }
                 bool finished = pass == repeats || !passOk && failFast;
                 var summary = new {
                     RequestedRuns = repeats, CompletedRuns = completedRuns, PassedRuns = passedRuns, Finished = finished,
                     AllExpectedActionsMatched = repeat ? (bool?)(completedRuns == repeats && passedRuns == repeats) : null,
-                    ProcessingSeconds = allRuns.Elapsed.TotalSeconds, FramesInferred = completedRuns * frameCount,
+                    ProcessingSeconds = allRuns.Elapsed.TotalSeconds, FramesInferred = completedRuns * worked,
                     FrameCount = frameCount, FirstSource100ns = origin, DurationBetweenFirstAndLastMs = lastTime / 10_000d,
                     Width = width, Height = height, Device = device, Adapter = adapter, FlippedInputPixels = flipPixels,
+                    AddedNoise = new { Light = light, Grain = grain, Blotch = blotch, Seed = seed }, Sampling = sampling?.ToString() ?? "by device", EveryPicture = every, SecondHandEvery = secondHandEvery,
+                    TrackerMillisecondsPerFrame = trackerMs / worked, PalmMillisecondsPerFrame = palmMs / worked,
+                    HandMillisecondsPerFrame = handMs / worked, ModelRunsPerFrame = (double)modelRuns / worked,
                     PreviewMirror = true, CameraStarted = false, DesktopActionsDispatched = 0,
                     ConfidenceMinimum = definition.MinimumConfidence, definition.Sequence.TimeWindowSeconds, definition.Sequence.WaitWhileOpeningPoseHeld,
                     OpenHandHoldMs = exported is null ? (int?)palmHold : null, ClosedFistHoldMs = exported is null ? (int?)fistHold : null,
@@ -281,12 +316,11 @@ internal static class GestureVideoReplayChecks
         return labels.ToArray();
     }
 
-    private static GestureHandSample Sample(HandFrame hand) =>
-        new(hand.HasHand, hand.TrackId, hand.SignName, hand.Confidence, hand.CenterX, hand.CenterY)
-        {
-            LandmarkCorroborated = hand.OpenPalmGeometrySupport > 0, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
-            NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
-        };
+    private static bool IsPictureOption(string option) =>
+        option.Split('=', 2)[0] is "light" or "grain" or "blotch" or "seed" or "sampling" or "adapter" or "every" or "second-hand";
+
+    // The application's own conversion, so every sign (the faces of the hand and the claws too) replays as it runs.
+    private static GestureHandSample Sample(HandFrame hand) => AppController.Sample(GestureObservedHand.From(hand));
 
     private static object Hand(HandObservation observation, HandFrame hand) => new
     {

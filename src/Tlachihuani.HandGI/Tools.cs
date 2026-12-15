@@ -25,7 +25,7 @@ namespace HandGI.App;
 //                              [--profile PATH] [--armed] [--seconds S]
 //
 // Started from a console, the output appears in it; every line is also written to Tlachihuani.log.
-// The exit code is 0 for success, 1 for a failure and 3 when no camera or supported GPU exists.
+// The exit code is 0 for success, 1 for a failure and 3 when the camera or the graphics adapter asked for does not exist.
 internal static class Tools
 {
     private static readonly string[] Commands = ["gpus", "cameras", "formats", "inspect", "selftest", "run", "help", "--help"];
@@ -100,7 +100,8 @@ internal static class Tools
                 $"[{gpu.DxgiIndex}] {gpu.Summary}  ->  {(ok ? "supported" : "not supported")}: {reason}{(gpu == best ? "   (default)" : "")}");
         }
         Print($"NVML: {(NvmlProbe.Available ? "available" : "not available")}");
-        return best is null ? 3 : 0;
+        if (best is null) Print("No graphics chip for HandGI: the processor does the work.");
+        return 0;
     }
 
     private static async Task<int> Cameras()
@@ -184,23 +185,26 @@ internal static class Tools
 
         int adapter;
         string deviceName;
+        bool nvidia = false, compare = false;
         if (Has(args, "--cpu"))
         {
             adapter = OrtFactory.CpuAdapter;
-            deviceName = "CPU (compatibility mode)";
+            deviceName = "Processor";
         }
         else
         {
             var gpus = GpuCatalog.Enumerate();
             int? requested = IntArg(args, "--gpu");
             var gpu = requested is int index ? gpus.FirstOrDefault(g => g.DxgiIndex == index) : GpuCatalog.PickBest(gpus);
-            if (gpu is null)
+            if (gpu is null && requested is not null)
             {
-                Write(ConsoleColor.Red, "No supported NVIDIA GPU found (GTX 1060 or newer). Use --gpu N to force an adapter or --cpu for compatibility mode.");
+                Write(ConsoleColor.Red, $"There is no graphics adapter {requested}. Run 'gpus' to list them, or use --cpu for the processor.");
                 return 3;
             }
-            adapter = gpu.DxgiIndex;
-            deviceName = gpu.Name;
+            adapter = gpu?.DxgiIndex ?? OrtFactory.CpuAdapter;
+            deviceName = gpu?.Name ?? "Processor";
+            nvidia = gpu is { IsNvidia: true };
+            compare = requested is null && gpu is { IsNvidia: false };
         }
 
         var profile = StringArg(args, "--profile") is string path ? GestureProfile.Load(path) : GestureProfile.CreateDefault();
@@ -227,6 +231,8 @@ internal static class Tools
         {
             DxgiIndex = adapter,
             DeviceName = deviceName,
+            CompareWithProcessor = compare,
+            LightSampling = !nvidia,
             Preview = false,
         });
         Print(armed ? "ARMED: gestures change the volume. Ctrl+C stops." : "Dry run: gestures are reported, the volume never changes. Ctrl+C stops.");
@@ -251,7 +257,7 @@ internal static class Tools
             }
             var latency = engine.GetLatency();
             bool hand0 = engine.TryGetReport(report, ref seen) && report.HasHand;
-            Print($"{latency.Fps,5:0.0} fps · {(latency.CameraClock ? "capture" : "arrival")}->decision p50 {latency.P50:0.0} ms p95 {latency.P95:0.0} ms · GPU p50 {latency.GpuP50:0.00} ms · {(hand0 ? "hand" : "no hand")} · frames {latency.Frames} (replaced {latency.Replaced})");
+            Print($"{latency.Fps,5:0.0} fps · {(latency.CameraClock ? "capture" : "arrival")}->decision p50 {latency.P50:0.0} ms p95 {latency.P95:0.0} ms · models p50 {latency.GpuP50:0.00} ms · {(hand0 ? "hand" : "no hand")} · frames {latency.Frames} (replaced {latency.Replaced})");
         }
 
         return await FinishRunAsync(engine.State, engine.StopAsync);

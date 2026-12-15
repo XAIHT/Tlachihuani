@@ -171,7 +171,7 @@ internal sealed class PreviewView : Control
         Pill(g, new PointF(dest.X + 12, dest.Y + 12), gesture, color, Theme.Heading);
 
         double latency = double.IsNaN(_report.CameraToDecisionMs) ? _report.ArrivalToDecisionMs : _report.CameraToDecisionMs;
-        string stats = $"{_report.Fps:0} fps  ·  {latency:0.0} ms {(double.IsNaN(_report.CameraToDecisionMs) ? "arrival" : "capture")}→decision  ·  GPU {_report.GpuMs:0.0} ms";
+        string stats = $"{_report.Fps:0} fps  ·  {latency:0.0} ms {(double.IsNaN(_report.CameraToDecisionMs) ? "arrival" : "capture")}→decision  ·  models {_report.GpuMs:0.0} ms";
         Pill(g, new PointF(dest.X + 12, dest.Bottom - 40), stats, Theme.SurfaceHigh, Theme.Small);
 
         if (_report.Recording)

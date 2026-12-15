@@ -87,16 +87,18 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.6.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 13 December 2026 enables the following four gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.6.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 15 December 2026 gives a new Windows user the following six gestures. All of them start switched on except **Next Page**. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
 
-| Gesture in Dynamics | Hand | Sequence after Present |
-|---|---|---|
-| **Minimize Window** | Right | Open hand → Closed fist |
-| **Maximize-Window** | Right | Closed fist → Open hand |
-| **Open Start** | Left | Closed fist → Open hand |
-| **Move Window** | Right | Claw open → Claw closed, with **Lock** |
+| Gesture in Dynamics | Hand | Sequence after Present | Starts |
+|---|---|---|---|
+| **Minimize Window** | Right | Open hand → Closed fist | On |
+| **Maximize-Window** | Right | Closed fist → Open hand | On |
+| **Open Start** | Left | Closed fist → Open hand | On |
+| **Move Window** | Right | Claw open → Claw closed, with **Lock** | On |
+| **Prev Page**, presses Page Up | Left | Back of the hand → Open hand | On |
+| **Next Page**, presses Page Down | Right | Back of the hand → Open hand | Off |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -195,7 +197,9 @@ Choose **Practice** before enabling a gesture. Practice pauses all desktop and v
 The display shows the sign and confidence detected for each hand, the next expected
 pair, accepted-stage progress, an amber correction message, and a large green
 **READY — YOUR GESTURE IS CORRECT!** banner for a complete match. The sample window
-shows the selected action. Practice never moves or closes an actual application.
+shows the selected action for every correct gesture: Practice reads each camera picture,
+also the ones that arrive between two updates of its window. Practice never moves or
+closes an actual application.
 Closing practice leaves hand control paused; resume explicitly when ready.
 
 After practice, click **Done**, switch the gesture **On**, and click **Turn on hand control**.
@@ -255,6 +259,21 @@ follows the same rule for absence, and locks on its first reading.
 An **Indifferent** hand remains ignored throughout. Practice shows the locked stage, the
 next expected hand conditions, whether the timer is paused and the remaining time.
 
+On a slow computer, the time between two pictures can be as long as a quick hold. When the
+processor or a small graphics chip reads the hands, HandGI therefore counts the part of each
+gap beyond 1/30 of a second as time the sign was held. Two readings in a row must still agree.
+At 30 pictures a second, and with an NVIDIA card, the timing is unchanged.
+
+**The picture is cleaned first.** A hand model sees a much smaller picture than the camera
+delivers. HandGI used to take one point of the camera picture for each point of the small one,
+so the grain of a dim or noisy camera went straight into the recognition. It now averages the
+points each one stands for: 9 to find a hand and 4 to read it on an NVIDIA card, and 16 and 4
+single pixels, which cost less, on another chip or the processor. We replayed six recordings of
+quick gestures as recorded and with grain, blotches and poor light added, 42 actions in all.
+HandGI recognized 41 with an NVIDIA card, 40 with an Intel chip and 39 with the processor;
+without the averaging, 21. It never acted on a gesture nobody made.
+[Measurements](verification/2026-12-15-handgi-response-noise-devices.md).
+
 Two more rules keep camera noise from deciding a gesture. Neither changes the sign the
 model reports; they only decide whether a stage is held.
 
@@ -290,8 +309,11 @@ identifiers and confidence. These summaries are rate-limited to one every two
 seconds. They contain no images or landmark coordinates.
 
 Live control reads recent classified observations in capture order, including frames
-that arrive between two updates of the on-screen display. Gesture deadlines use
-the camera timestamps. A delayed screen update can still use a timely fist.
+that arrive between two updates of the on-screen display. Each picture is judged as soon
+as it has been read; it does not wait for the next screen update. Gesture deadlines use
+the camera timestamps. A delayed screen update can still use a timely fist. The last check
+before an action accepts the same evidence that completed the gesture, so a correct gesture
+is not refused because its last picture was noisy; another sign or another hand still is.
 If the active window changes before a buffered Close can be sent, the on-screen
 indicator reports that the gesture was recognized and the action was skipped.
 
@@ -383,6 +405,12 @@ window always stays on a screen. Switching to another application lets go, and o
 at most two minutes. While you hold a window, other gestures do not act. **Practice** shows the
 same bracket, camera map and glide on its sample window.
 
+**Two screens with different scales.** Windows enlarges or shrinks the window of an older program
+itself, and changes its size while you carry it from one screen to the other. Windows cannot draw
+such a window at every place along that border, so it waits there for a moment and then follows
+your hand again. The bracket always shows where the window is.
+[How it was measured](verification/2026-12-15-handgi-response-noise-devices.md#the-claw-and-older-programs-on-a-second-screen).
+
 Like every window action, the grab uses the **active window when the gesture completes**.
 [Research and checks](verification/2026-12-11-handgi-claw-grab.md).
 
@@ -392,9 +420,9 @@ Starting, stopping and changing cameras share one lifecycle. A later Stop cancel
 choice or enumeration that is still pending, including requests from Camera settings and Expert
 view. Startup preserves the saved hand-control choice only after the current start succeeds.
 A camera fault immediately disables actions. If a driver keeps the processing thread blocked
-past shutdown's five-second wait, HandGI reports the problem and retains that worker's resources;
-it does not start another worker over them. Retry once the worker exits, or close HandGI if its
-driver remains blocked.
+past shutdown's five-second wait (30 seconds while a graphics chip is still being prepared),
+HandGI reports the problem and retains that worker's resources; it does not start another worker
+over them. Retry once the worker exits, or close HandGI if its driver remains blocked.
 
 Invalid or incomplete frames, nonfinite recognition scores and invalid decision settings cannot
 keep an earlier repeating action alive. A no-hand report clears the previous hand's coordinates
@@ -418,11 +446,20 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 ## What it needs
 
 - A camera.
-- An NVIDIA graphics card, GTX 1060 or newer (DirectX 12). HandGI runs its models on the card
-  through DirectML; no CUDA installation is needed. **Automatic** picks the best supported card.
-- On a computer without one, HandGI says so (*No supported NVIDIA GPU (GTX 1060 or newer) was
-  found*) and does not start the camera. The expert view's setup can choose **CPU compatibility
-  mode** instead: slower, at most four processor threads, and always one core left for the window.
+- No special graphics card. HandGI chooses by itself what reads your hands:
+  1. An NVIDIA card, GTX 1060 or newer, when there is one. It is the fastest.
+  2. Otherwise another DirectX 12 graphics chip, such as the Intel or AMD one built into most
+     processors. The processor reads the first pictures at once, while the chip gets ready beside
+     it. The chip takes over when it has read a test picture as the processor does, no hand is in
+     view and the processor is not clearly faster. Preparing a chip for the first time can take
+     many seconds (14 on the laptop we measured), so nobody waits for it.
+  3. Otherwise the processor, with at most four threads and always one left for the window.
+- On the processor or a small chip, HandGI saves work: while it follows one hand it looks for a
+  second one in every third picture, and after three seconds without a hand and with no camera
+  picture on screen it looks about ten times a second.
+- No CUDA installation is needed: the models run through DirectML. The expert view's setup shows
+  the device in use and can choose another one; HandGI then uses exactly that one. Your own signs
+  are learned on the NVIDIA card, on the device you chose, or on the processor in about four seconds.
 - Its three models ship with it under the Apache License 2.0; see
   [assets/handgi](../assets/handgi/README.md) for their sources and hashes.
 

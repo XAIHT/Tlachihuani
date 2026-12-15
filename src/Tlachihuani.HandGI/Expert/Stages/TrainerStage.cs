@@ -49,7 +49,7 @@ internal sealed class TrainerStage : StageBase
     private readonly CancellationTokenSource _lifetime = new();
 
     public TrainerStage(AppController app, PreviewView preview)
-        : base(app, "Trainer", "Thumb up and Thumb down work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning runs on the GPU in a few seconds.")
+        : base(app, "Trainer", "Thumb up and Thumb down work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning takes a few seconds.")
     {
         _preview = preview;
 
@@ -132,7 +132,7 @@ internal sealed class TrainerStage : StageBase
         _remove = Ui.Button("Remove", (_, _) => RemoveSelected());
         _clear = Ui.Button("Clear examples", (_, _) => ClearSamples());
         _record = Ui.Button("●  Record my gesture", async (_, _) => await RecordAsync(), primary: true);
-        _train = Ui.Button("Learn my gestures on the GPU", async (_, _) => await TrainAsync(), primary: true);
+        _train = Ui.Button("Learn my gestures", async (_, _) => await TrainAsync(), primary: true);
         _lockWhileBusy.AddRange(new Control[] { newButton, openButton, saveButton, saveAsButton, _add, _replace, _toggle, _remove, _clear, _record, _train, _classes, _className, _action, _profileName });
 
         var profile = new Card("Profile");
@@ -153,7 +153,7 @@ internal sealed class TrainerStage : StageBase
         record.Add(_recordNote, stretch: true);
         Add(record);
 
-        var train = new Card("Learn your gestures on the GPU");
+        var train = new Card("Learn your gestures");
         train.Add(Ui.Row(Ui.Field("Steps"), _steps, _train));
         train.Add(_trainProgress, stretch: true);
         train.Add(_trainNote, stretch: true);
@@ -647,12 +647,7 @@ internal sealed class TrainerStage : StageBase
             Fail($"Google's gesture model is not available: {ex.Message}");
             return;
         }
-        var (adapter, deviceName, note) = App.ResolveAdapter();
-        if (adapter == AppController.NoAdapter)
-        {
-            Fail(note);
-            return;
-        }
+        var (adapter, deviceName) = App.LearningAdapter();
 
         SetBusy(true);
         int steps = (int)_steps.Value;

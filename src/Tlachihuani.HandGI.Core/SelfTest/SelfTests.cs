@@ -29,7 +29,7 @@ public sealed record SelfTestResult(string Name, SelfTestOutcome Outcome, string
 
 public sealed class SelfTestOptions
 {
-    /// <summary>-2 = best supported GPU, -1 = CPU compatibility mode, 0.. = DXGI adapter index.</summary>
+    /// <summary>-2 = the best graphics chip, or the processor without one; -1 = the processor; 0.. = DXGI adapter index.</summary>
     public int Adapter { get; set; } = AppSettings.AutoAdapter;
     public bool AllowCpuFallback { get; set; }
     public bool IncludeModels { get; set; } = true;
@@ -65,7 +65,7 @@ public static class SelfTests
             progress?.Report(r);
         }
 
-        var (deviceResult, adapter) = SelectDevice(options);
+        var (deviceResult, adapter, light, learning) = SelectDevice(options);
         Add(deviceResult);
         bool device = adapter != NoDevice;
         bool fallback = options.AllowCpuFallback;
@@ -115,15 +115,15 @@ public static class SelfTests
             cancellationToken.ThrowIfCancellationRequested();
             Add(Check("Sequence signs do not change static sound", () => gestures is null ? NoGestures() : RemovedGesturesCheck(gestures)));
             Add(Check("Your gestures beside Google's", () => gestures is null ? NoGestures() : FusionCheck(gestures)));
-            Add(device ? Check("Hand pipeline timing", () => gestures is null ? NoGestures() : PipelineCheck(adapter, fallback, log, gestures)) : Skip("Hand pipeline timing"));
+            Add(device ? Check("Hand pipeline timing", () => gestures is null ? NoGestures() : PipelineCheck(adapter, fallback, light, log, gestures)) : Skip("Hand pipeline timing"));
             cancellationToken.ThrowIfCancellationRequested();
         }
 
         if (options.IncludeTraining)
         {
-            Add(device ? Check("Learning your own gestures", () => gestures is null ? NoGestures() : TrainingCheck(adapter, fallback, gestures, cancellationToken)) : Skip("Learning your own gestures"));
+            Add(device ? Check("Learning your own gestures", () => gestures is null ? NoGestures() : TrainingCheck(learning, adapter, fallback, gestures, cancellationToken)) : Skip("Learning your own gestures"));
             cancellationToken.ThrowIfCancellationRequested();
-            Add(device ? Check("Your gestures with either hand", () => gestures is null ? NoGestures() : HandsCheck(adapter, fallback, gestures, cancellationToken)) : Skip("Your gestures with either hand"));
+            Add(device ? Check("Your gestures with either hand", () => gestures is null ? NoGestures() : HandsCheck(learning, fallback, gestures, cancellationToken)) : Skip("Your gestures with either hand"));
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -295,14 +295,15 @@ public static class SelfTests
 
     // ------------------------------------------------------------------ device
 
-    private static (SelfTestResult Result, int Adapter) SelectDevice(SelfTestOptions options)
+    /// <summary>The devices HandGI itself would use: for the hand models (Light: averaged the light way) and for learning signs.</summary>
+    private static (SelfTestResult Result, int Adapter, bool Light, int Learning) SelectDevice(SelfTestOptions options)
     {
         var sw = Stopwatch.StartNew();
         SelfTestResult R(SelfTestOutcome o, string d) => new("Device", o, d, sw.Elapsed.TotalMilliseconds);
         try
         {
             if (options.Adapter == OrtFactory.CpuAdapter)
-                return (R(SelfTestOutcome.Warn, "CPU compatibility mode was chosen: these checks run on the CPU, not on a GPU."), OrtFactory.CpuAdapter);
+                return (R(SelfTestOutcome.Pass, "The processor was chosen: these checks run on it, not on a GPU."), OrtFactory.CpuAdapter, true, OrtFactory.CpuAdapter);
 
             var gpus = GpuCatalog.Enumerate();
             string list = gpus.Count == 0
@@ -316,22 +317,23 @@ public static class SelfTests
             if (options.Adapter >= 0)
             {
                 var chosen = gpus.FirstOrDefault(g => g.DxgiIndex == options.Adapter);
-                if (chosen is null) return (R(SelfTestOutcome.Fail, $"Adapter {options.Adapter} does not exist. Adapters: {list}"), NoDevice);
+                if (chosen is null) return (R(SelfTestOutcome.Fail, $"Adapter {options.Adapter} does not exist. Adapters: {list}"), NoDevice, false, NoDevice);
                 var (ok, reason) = chosen.CheckSupport();
-                return (R(ok ? SelfTestOutcome.Pass : SelfTestOutcome.Warn, $"Using {chosen.Summary} ({reason}). Adapters: {list}"), chosen.DxgiIndex);
+                return (R(ok ? SelfTestOutcome.Pass : SelfTestOutcome.Warn, $"Using {chosen.Summary} ({reason}). Adapters: {list}"), chosen.DxgiIndex, !chosen.IsNvidia, chosen.DxgiIndex);
             }
 
             var best = GpuCatalog.PickBest(gpus);
             if (best is null)
             {
-                return (R(SelfTestOutcome.Fail,
-                    $"No supported NVIDIA GPU (GTX 1060 or newer) was found. Adapters: {list}. HandGI runs on the GPU; CPU compatibility mode can be chosen in Setup."), NoDevice);
+                return (R(SelfTestOutcome.Pass, $"No graphics chip for HandGI was found, so the processor does the work. Adapters: {list}"), OrtFactory.CpuAdapter, true, OrtFactory.CpuAdapter);
             }
-            return (R(SelfTestOutcome.Pass, $"Using {best.Summary} (DXGI adapter {best.DxgiIndex}). Adapters: {list}"), best.DxgiIndex);
+            string shared = best.IsNvidia ? "" : " The camera starts on the processor and this chip takes over when it is ready, unless the processor is faster; signs are learned on the processor.";
+            return (R(SelfTestOutcome.Pass, $"Using {best.Summary} (DXGI adapter {best.DxgiIndex}).{shared} Adapters: {list}"),
+                best.DxgiIndex, !best.IsNvidia, best.IsNvidia ? best.DxgiIndex : OrtFactory.CpuAdapter);
         }
         catch (Exception ex)
         {
-            return (R(SelfTestOutcome.Fail, $"Adapter enumeration failed: {ex.Message}"), NoDevice);
+            return (R(SelfTestOutcome.Fail, $"Adapter enumeration failed: {ex.Message}"), NoDevice, false, NoDevice);
         }
     }
 
@@ -350,9 +352,22 @@ public static class SelfTests
         if (forcedNormal.UseMmcss || forcedNormal.Priority != ThreadPriority.Normal) errors.Add("an explicit normal choice must be obeyed");
         if (SchedulingPolicy.PreviewWidth(960, 4, explicitChoice: false).Width != 640) errors.Add("a 4-core machine should get the 640 px preview");
         if (SchedulingPolicy.PreviewWidth(960, 4, explicitChoice: true).Width != 960) errors.Add("an explicit preview width must be obeyed");
+        if (!SchedulingPolicy.ChipWins(30, 30) || !SchedulingPolicy.ChipWins(30, 25) || SchedulingPolicy.ChipWins(60, 30))
+            errors.Add("a graphics chip keeps the work unless the processor is clearly faster");
+        if (SchedulingPolicy.ChipWins(double.NaN, 200) || !SchedulingPolicy.ChipWins(200, double.PositiveInfinity))
+            errors.Add("a device that cannot run the models must lose");
+        if (SchedulingPolicy.SavesWork(processor: false, 6) || !SchedulingPolicy.SavesWork(processor: false, 25) || !SchedulingPolicy.SavesWork(processor: true, 6))
+            errors.Add("only the processor and a slow chip save work");
+        const long second = 10_000_000, hand = 100 * second;
+        if (SchedulingPolicy.MayMove(hand + second / 2, hand) || !SchedulingPolicy.MayMove(hand + 2 * second, hand))
+            errors.Add("the work moves to another device only while no hand is in view");
+        if (SchedulingPolicy.Rests(hand + 2 * second, hand, hand + 2 * second - 330_000) || // a hand was here two seconds ago
+            !SchedulingPolicy.Rests(hand + 4 * second, hand, hand + 4 * second - 330_000) || // nobody for four seconds: skip the next picture
+            SchedulingPolicy.Rests(hand + 4 * second, hand, hand + 4 * second - 1_000_000)) // a tenth of a second passed: look again
+            errors.Add("the engine rests only with no hand in view, and still looks ten times a second");
         var here = SchedulingPolicy.Decide(SchedulingMode.Auto, Environment.ProcessorCount);
         return errors.Count == 0
-            ? (SelfTestOutcome.Pass, $"Injected 4-core and 22-core machines decide correctly. This machine: {here.Reason}")
+            ? (SelfTestOutcome.Pass, $"Injected 4-core and 22-core machines decide correctly, and so does a chip timed against the processor. This machine: {here.Reason}")
             : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
@@ -813,15 +828,26 @@ public static class SelfTests
         int nvStride = 128;
         int nvUv = nvStride * H + 256; // a gap between the planes, as some drivers deliver
         var nv12 = new FrameLayout(PixelLayoutKind.Nv12, W, H, nvUv + nvStride * (H / 2), 0, nvStride, nvUv, nvStride);
-        var cases = new (string Name, FrameLayout Layout, YuvRange Range, bool Bilinear)[]
+        var yuy2 = new FrameLayout(PixelLayoutKind.Yuy2, W, H, (W * 2 + 64) * H, 0, W * 2 + 64, 0, 0);
+        var bgra = new FrameLayout(PixelLayoutKind.Bgra8, W, H, (W * 4 + 32) * H, 0, W * 4 + 32, 0, 0);
+        var fine = PictureSampling.Fine;
+        var light = PictureSampling.Light;
+        var cases = new (string Name, FrameLayout Layout, YuvRange Range, bool Bilinear, int Samples)[]
         {
-            ("NV12 limited bilinear", nv12, YuvRange.Limited, true),
-            ("NV12 full nearest", nv12, YuvRange.Full, false),
-            ("YUY2 limited bilinear", new FrameLayout(PixelLayoutKind.Yuy2, W, H, (W * 2 + 64) * H, 0, W * 2 + 64, 0, 0), YuvRange.Limited, true),
-            ("YUY2 limited nearest", FrameLayout.Packed(PixelLayoutKind.Yuy2, W, H), YuvRange.Limited, false),
-            ("BGRA8 bilinear", new FrameLayout(PixelLayoutKind.Bgra8, W, H, (W * 4 + 32) * H, 0, W * 4 + 32, 0, 0), YuvRange.Limited, true),
-            ("RGBA8 nearest", FrameLayout.Packed(PixelLayoutKind.Rgba8, W, H), YuvRange.Limited, false),
-            ("Gray8 bilinear", FrameLayout.Packed(PixelLayoutKind.Gray8, W, H), YuvRange.Limited, true),
+            ("NV12 limited bilinear", nv12, YuvRange.Limited, true, 1),
+            ("NV12 full nearest", nv12, YuvRange.Full, false, 1),
+            ("YUY2 limited bilinear", yuy2, YuvRange.Limited, true, 1),
+            ("YUY2 limited nearest", FrameLayout.Packed(PixelLayoutKind.Yuy2, W, H), YuvRange.Limited, false, 1),
+            ("BGRA8 bilinear", bgra, YuvRange.Limited, true, 1),
+            ("RGBA8 nearest", FrameLayout.Packed(PixelLayoutKind.Rgba8, W, H), YuvRange.Limited, false, 1),
+            ("Gray8 bilinear", FrameLayout.Packed(PixelLayoutKind.Gray8, W, H), YuvRange.Limited, true, 1),
+            // The averages that the palm detector and the hand crop really use.
+            ("NV12 fine palm", nv12, YuvRange.Limited, fine.Interpolated, fine.Palm),
+            ("NV12 light palm", nv12, YuvRange.Limited, light.Interpolated, light.Palm),
+            ("YUY2 fine hand", yuy2, YuvRange.Limited, fine.Interpolated, fine.Hand),
+            ("YUY2 light hand", yuy2, YuvRange.Limited, light.Interpolated, light.Hand),
+            ("BGRA8 fine palm", bgra, YuvRange.Limited, fine.Interpolated, fine.Palm),
+            ("BGRA8 light palm", bgra, YuvRange.Limited, light.Interpolated, light.Palm),
         };
 
         float theta = 25f * MathF.PI / 180f, k = 1.35f;
@@ -833,11 +859,11 @@ public static class SelfTests
         double worst = 0;
         int compared = 0, skipped = 0;
         var failures = new List<string>();
-        foreach (var (name, layout, range, bilinear) in cases)
+        foreach (var (name, layout, range, bilinear, samples) in cases)
         {
             var frame = new byte[layout.ByteLength];
             rng.NextBytes(frame);
-            using var session = OrtFactory.CreateSession(HandGraphs.BuildSamplerProbe(layout, OutW, OutH, bilinear, range), adapter, fallback, "selftest-sampler");
+            using var session = OrtFactory.CreateSession(HandGraphs.BuildSamplerProbe(layout, OutW, OutH, bilinear, range, samples), adapter, fallback, "selftest-sampler");
             using var frameValue = OrtValue.CreateTensorValueFromMemory(frame, new long[] { frame.Length });
             foreach (var affine in new[] { rotated, mirrored })
             {
@@ -847,7 +873,7 @@ public static class SelfTests
                 using var result = session.Run(run, new[] { HandGraphs.Frame, HandGraphs.RoiAffine }, new[] { frameValue, affineValue }, new[] { "rgb" });
                 var gpu = result.First().GetTensorDataAsSpan<float>().ToArray();
                 var ambiguous = new bool[OutW * OutH];
-                var cpu = ReferenceRgb(frame, layout, a, OutW, OutH, bilinear, range, ambiguous);
+                var cpu = ReferenceAverage(frame, layout, a, OutW, OutH, bilinear, range, samples, ambiguous);
 
                 double caseWorst = 0;
                 int worstAt = 0;
@@ -878,6 +904,22 @@ public static class SelfTests
         return failures.Count == 0
             ? (SelfTestOutcome.Pass, $"{cases.Length} layouts x 2 transforms: {compared:N0} pixels match the CPU reference (max error {worst:0.0e0}); {skipped} pixels on exact rounding boundaries skipped.")
             : (SelfTestOutcome.Fail, string.Join("; ", failures));
+    }
+
+    /// <summary>Each output pixel as the plain average of samples x samples points, read from a picture that much finer.</summary>
+    private static float[] ReferenceAverage(byte[] f, FrameLayout l, float[] a, int outW, int outH, bool bilinear, YuvRange range, int samples, bool[] ambiguous)
+    {
+        int width = outW * samples;
+        var unsure = new bool[width * outH * samples];
+        var points = ReferenceRgb(f, l, [a[0] / samples, a[1] / samples, a[2], a[3] / samples, a[4] / samples, a[5]], width, outH * samples, bilinear, range, unsure);
+        var sums = new double[outW * outH * 3];
+        for (int i = 0; i < unsure.Length; i++)
+        {
+            int p = i / width / samples * outW + i % width / samples;
+            ambiguous[p] |= unsure[i];
+            for (int ch = 0; ch < 3; ch++) sums[p * 3 + ch] += points[i * 3 + ch];
+        }
+        return Array.ConvertAll(sums, sum => (float)(sum / (samples * samples)));
     }
 
     /// <summary>The sampler's math, written plainly on the CPU in double precision.</summary>
@@ -1003,12 +1045,12 @@ public static class SelfTests
         return (ok ? SelfTestOutcome.Pass : SelfTestOutcome.Fail, string.Join(" | ", lines));
     }
 
-    private static (SelfTestOutcome, string) PipelineCheck(int adapter, bool fallback, ILog log, MediaPipeGestureModel gestures)
+    private static (SelfTestOutcome, string) PipelineCheck(int adapter, bool fallback, bool light, ILog log, MediaPipeGestureModel gestures)
     {
         var palm = ModelCatalog.LoadVerified(ModelCatalog.Palm);
         var hand = ModelCatalog.LoadVerified(ModelCatalog.Hand);
         var layout = FrameLayout.Packed(PixelLayoutKind.Nv12, 1280, 720);
-        var options = new HandTrackerOptions { DxgiIndex = adapter, AllowCpuFallback = fallback || adapter < 0 };
+        var options = new HandTrackerOptions { DxgiIndex = adapter, AllowCpuFallback = fallback || adapter < 0, Sampling = light ? PictureSampling.Light : null };
         var owned = new List<IDisposable>();
         (float[] B, OrtValue V) F(params long[] shape)
         {
@@ -1035,7 +1077,7 @@ public static class SelfTests
                 if (i >= 5) palmMs.Add(observation.PalmMs);
             }
 
-            using var session = OrtFactory.CreateSession(HandGraphs.BuildHand(hand, layout, YuvRange.Limited, gestures), adapter, options.AllowCpuFallback, "selftest-hand");
+            using var session = OrtFactory.CreateSession(HandGraphs.BuildHand(hand, layout, YuvRange.Limited, gestures, options.UsedSampling), adapter, options.AllowCpuFallback, "selftest-hand");
             using var binding = session.CreateIoBinding();
             var roiAffine = F(2, 3);
             var roiScale = F(1);
@@ -1111,8 +1153,12 @@ public static class SelfTests
             if (!finite) return (SelfTestOutcome.Fail, "Non-finite outputs. " + detail);
             if (MathF.Abs(probSum - 1f) > 1e-3f) return (SelfTestOutcome.Fail, $"Your-gesture probabilities sum to {probSum:0.0000}. " + detail);
             if (MathF.Abs(readySum - 1f) > 1e-3f) return (SelfTestOutcome.Fail, $"Google's gesture probabilities sum to {readySum:0.0000}. " + detail);
-            bool slow = palm50 + hand50 > 12;
-            return (slow ? SelfTestOutcome.Warn : SelfTestOutcome.Pass, detail + (slow ? ". Slower than a 30-60 fps budget needs." : "."));
+            // While a hand is followed, a device that saves work looks for a second one only in every few pictures.
+            bool saves = SchedulingPolicy.SavesWork(adapter < 0, palm50 + hand50);
+            double usual = hand50 + palm50 / (saves ? SchedulingPolicy.SavingSecondHandEvery : 1);
+            detail += $"; following a hand takes {usual:0.0} ms a picture";
+            return usual <= 1000.0 / 15 ? (SelfTestOutcome.Pass, detail + ".")
+                : (SelfTestOutcome.Warn, detail + ". That is fewer than 15 pictures a second: hold each sign a little longer.");
         }
         finally
         {
@@ -1139,10 +1185,11 @@ public static class SelfTests
 
     /// <summary>
     /// Learns two gestures Google does not know ("little finger up", "three fingers") from drawn hands,
-    /// on the GPU, then checks the learned weights through the whole decision path: fresh hands of
-    /// yours are recognised as yours, Google's gestures stay Google's, and the GPU and the CPU agree.
+    /// on the device that learns, then checks the learned weights through the whole decision path: fresh hands
+    /// of yours are recognised as yours, Google's gestures stay Google's, and that device and the one that runs
+    /// the hand models (<paramref name="models"/>) agree with the CPU's plain arithmetic.
     /// </summary>
-    private static (SelfTestOutcome, string) TrainingCheck(int adapter, bool fallback, MediaPipeGestureModel model, CancellationToken cancellationToken)
+    private static (SelfTestOutcome, string) TrainingCheck(int adapter, int models, bool fallback, MediaPipeGestureModel model, CancellationToken cancellationToken)
     {
         var poses = new[] { SyntheticHands.PinkyUp, SyntheticHands.ThreeFingers };
         var rng = new Random(7);
@@ -1162,6 +1209,8 @@ public static class SelfTests
 
         // The GPU's own evaluation graph and the CPU (Google's embedder + the head) on the same rows.
         double gpuCpu = GpuVersusCpu(model, w, set, adapter, fallback);
+        // The device that will read these signs, one hand at a time, as the camera shows them.
+        double reads = GpuVersusCpu(model, w, set, models, fallback, batch: 1);
 
         // Fresh hands HandGI never saw, through the same decision path as the live camera.
         var fusion = new GestureFusion();
@@ -1191,7 +1240,9 @@ public static class SelfTests
         string where = adapter < 0 ? "the CPU" : $"GPU adapter {adapter}";
         string detail = $"2 gestures of your own from {result.Samples} examples + {result.Negatives:N0} generated \"not yours\" hands ({result.NegativesDropped} too close to yours were left out); " +
                         $"{result.Steps} AdamW steps on {where} in {result.TotalMs:0} ms ({result.MsPerStep:0.00} ms/step); held-out accuracy {result.ValidationAccuracy:P1}. " +
-                        $"Fresh hands: yours recognised {ownHits}/{ownTotal}, Google's 7 gestures taken for yours {stolen}/{readyTotal}; GPU and CPU agree to {gpuCpu:0.0e0}.";
+                        $"Fresh hands: yours recognised {ownHits}/{ownTotal}, Google's 7 gestures taken for yours {stolen}/{readyTotal}; GPU and CPU agree to {gpuCpu:0.0e0}, " +
+                        $"and {(models < 0 ? "the CPU" : $"GPU adapter {models}")} reads the learned signs to {reads:0.0e0}.";
+        if (reads > 2e-3) return (SelfTestOutcome.Fail, "The device that runs the hand models reads the learned signs differently. " + detail);
         if (gpuCpu > 2e-3) return (SelfTestOutcome.Fail, "The GPU and the CPU disagree about the learned weights. " + detail);
         if (result.ValidationAccuracy < 0.95f || ownRate < 0.9) return (SelfTestOutcome.Fail, "Your gestures were not learned well enough. " + detail);
         if (stolenRate > 0.10) return (SelfTestOutcome.Fail, "Google's gestures are taken for yours too often. " + detail);
@@ -1324,10 +1375,10 @@ public static class SelfTests
     }
 
     /// <summary>Largest probability difference between the GPU evaluation graph and the CPU for the same learned weights.</summary>
-    private static double GpuVersusCpu(MediaPipeGestureModel model, ClassifierWeights w, SampleSet set, int adapter, bool fallback)
+    private static double GpuVersusCpu(MediaPipeGestureModel model, ClassifierWeights w, SampleSet set, int adapter, bool fallback, int batch = 256)
     {
-        const int Batch = 256, X = HandGraphs.GestureInputCount, K = HandGraphs.MaxClasses;
-        int rows = Math.Min(Batch, set.Count);
+        const int X = HandGraphs.GestureInputCount, K = HandGraphs.MaxClasses;
+        int rows = Math.Min(Math.Max(batch, 64), set.Count);
         var owned = new List<IDisposable>();
         (float[] B, OrtValue V) F(params long[] shape)
         {
@@ -1337,20 +1388,18 @@ public static class SelfTests
         }
         try
         {
-            using var session = OrtFactory.CreateSession(TrainingGraphs.BuildEval(Batch, model), adapter, fallback || adapter < 0, "selftest-eval");
+            using var session = OrtFactory.CreateSession(TrainingGraphs.BuildEval(batch, model), adapter, fallback || adapter < 0, "selftest-eval");
             using var binding = session.CreateIoBinding();
             using var run = new RunOptions();
-            var x = F(Batch, X);
+            var x = F(batch, X);
             var mean = F(1, HandGraphs.EmbeddingSize);
             var invStd = F(1, HandGraphs.EmbeddingSize);
             var mask = F(1, K);
-            var probs = F(Batch, K);
-            for (int r = 0; r < rows; r++) set.Features[r].CopyTo(x.B, r * X);
+            var probs = F(batch, K);
             w.Mean.CopyTo(mean.B, 0);
             w.InvStd.CopyTo(invStd.B, 0);
             for (int c = 0; c < K; c++) mask.B[c] = c < w.ClassCount ? 0f : -1e4f;
             var weights = new Dictionary<string, float[]> { ["w1"] = w.W1, ["b1"] = w.B1, ["w2"] = w.W2, ["b2"] = w.B2, ["w3"] = w.W3, ["b3"] = w.B3 };
-            binding.BindInput("x", x.V);
             binding.BindInput("mean", mean.V);
             binding.BindInput("invstd", invStd.V);
             binding.BindInput("mask", mask.V);
@@ -1361,13 +1410,16 @@ public static class SelfTests
                 binding.BindInput(name, t.V);
             }
             binding.BindOutput("probs", probs.V);
-            session.RunWithBinding(run, binding);
 
             double worst = 0;
-            for (int r = 0; r < rows; r++)
+            for (int first = 0; first < rows; first += batch)
             {
-                var cpu = CpuForward(w, model.Embed(set.Features[r]));
-                worst = Math.Max(worst, MaxDiff(probs.B.AsSpan(r * K, K), cpu));
+                int count = Math.Min(batch, rows - first);
+                for (int r = 0; r < count; r++) set.Features[first + r].CopyTo(x.B, r * X);
+                binding.BindInput("x", x.V); // after it is filled, as HandTracker binds it for every picture
+                session.RunWithBinding(run, binding);
+                for (int r = 0; r < count; r++)
+                    worst = Math.Max(worst, MaxDiff(probs.B.AsSpan(r * K, K), CpuForward(w, model.Embed(set.Features[first + r]))));
             }
             return worst;
         }

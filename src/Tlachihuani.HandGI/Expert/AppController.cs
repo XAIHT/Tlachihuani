@@ -14,7 +14,6 @@ namespace HandGI.App;
 /// </summary>
 internal sealed partial class AppController
 {
-    public const int NoAdapter = int.MinValue;
 
     /// <param name="log">Inside Tlachihuani the log writes no file of its own: LogBridge sends every line to Tlachihuani.log.</param>
     public AppController(HandGiLog log) : this(log, new WindowGestureActions()) { }
@@ -64,6 +63,9 @@ internal sealed partial class AppController
     /// <summary>Raised on whichever thread the engine changed state on.</summary>
     public event Action<EngineState, string>? EngineStateChanged;
 
+    /// <summary>Raised on the engine's processing thread: a camera frame was read and waits for <see cref="PumpGestures"/>.</summary>
+    internal event Action? GestureReportReady;
+
     public void RefreshGpus()
     {
         try
@@ -96,27 +98,39 @@ internal sealed partial class AppController
         Log.Info($"{Cameras.Count} camera stream(s): {string.Join(", ", Cameras.Select(c => c.DisplayName))}");
     }
 
-    /// <summary>The adapter the next start will use, its display name and an explanation for the user.</summary>
+    /// <summary>
+    /// What the next start will use, its display name and an explanation for the user. Automatic takes an NVIDIA
+    /// card first and any other graphics chip next; without one the processor does the work, so every computer runs HandGI.
+    /// </summary>
     public (int Adapter, string Name, string Note) ResolveAdapter()
     {
+        const string processor = "Processor";
         if (Settings.Adapter == OrtFactory.CpuAdapter)
-            return (OrtFactory.CpuAdapter, "CPU (compatibility mode)", "Compatibility mode: the CPU does the work. It is slower and not GPU-exclusive.");
-
-        if (Settings.Adapter >= 0)
+            return (OrtFactory.CpuAdapter, processor, "The processor does the work, as you chose.");
+        if (ChosenGpu() is { } chosen)
         {
-            var chosen = Gpus.FirstOrDefault(g => g.DxgiIndex == Settings.Adapter);
-            if (chosen is not null)
-            {
-                var (ok, reason) = chosen.CheckSupport();
-                return (chosen.DxgiIndex, chosen.Name, ok ? $"{reason}." : $"Not on HandGI's supported list ({reason}); used because you chose it.");
-            }
+            var (ok, reason) = chosen.CheckSupport();
+            return (chosen.DxgiIndex, chosen.Name, ok ? $"{reason}." : $"Not on HandGI's supported list ({reason}); used because you chose it.");
         }
-
-        var best = GpuCatalog.PickBest(Gpus);
-        return best is null
-            ? (NoAdapter, "", "No supported NVIDIA GPU (GTX 1060 or newer) was found. HandGI runs on the GPU; choose CPU compatibility mode to run anyway.")
-            : (best.DxgiIndex, best.Name, $"Automatic: {best.CheckSupport().Reason}.");
+        if (GpuCatalog.PickBest(Gpus) is not { } best)
+            return (OrtFactory.CpuAdapter, processor, "Automatic: no graphics chip for HandGI was found, so the processor does the work.");
+        return (best.DxgiIndex, best.Name, $"Automatic: {best.CheckSupport().Reason}." +
+            (best.IsNvidia ? "" : " The camera starts on the processor; this chip takes over when it is ready, unless the processor is faster."));
     }
+
+    /// <summary>
+    /// Where your own signs are learned: an NVIDIA card or the device you chose, else the processor, which needs about
+    /// four seconds. An Intel chip was not faster, and its large sums were up to 4 % away from exact arithmetic;
+    /// reading learned signs, one hand at a time, it is exact.
+    /// </summary>
+    internal (int Adapter, string Name) LearningAdapter()
+    {
+        var (adapter, name, _) = ResolveAdapter();
+        bool trusted = adapter < 0 || ChosenGpu() is not null || Gpus.FirstOrDefault(g => g.DxgiIndex == adapter) is { IsNvidia: true };
+        return trusted ? (adapter, name) : (OrtFactory.CpuAdapter, "Processor");
+    }
+
+    private GpuInfo? ChosenGpu() => Settings.Adapter >= 0 ? Gpus.FirstOrDefault(g => g.DxgiIndex == Settings.Adapter) : null;
 
     /// <summary>Google's gesture networks, read and verified once (the Trainer needs them even before the camera starts).</summary>
     public MediaPipeGestureModel GestureModel => _gestureModel ??= ModelCatalog.LoadGestures();
@@ -137,6 +151,7 @@ internal sealed partial class AppController
             Engine.SuppressActions = gestureSuspensions > 0;
             ConfigureSequenceSignReservations();
             Engine.StateChanged += (state, message) => EngineStateChanged?.Invoke(state, message);
+            Engine.ReportPublished += () => GestureReportReady?.Invoke();
             ModelProblem = null;
             return true;
         }
@@ -158,8 +173,8 @@ internal sealed partial class AppController
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(IsClosed, this);
         if (!EnsureEngine()) throw new InvalidOperationException(ModelProblem);
-        var (adapter, name, note) = ResolveAdapter();
-        if (adapter == NoAdapter) throw new InvalidOperationException(note);
+        var (adapter, name, _) = ResolveAdapter();
+        bool nvidia = Gpus.FirstOrDefault(g => g.DxgiIndex == adapter) is { IsNvidia: true };
 
         bool explicitWidth = Settings.PreviewWidth > 0;
         var (width, reason) = SchedulingPolicy.PreviewWidth(explicitWidth ? Settings.PreviewWidth : 960, Environment.ProcessorCount, explicitWidth);
@@ -175,6 +190,8 @@ internal sealed partial class AppController
         {
             DxgiIndex = adapter,
             DeviceName = name,
+            CompareWithProcessor = adapter >= 0 && !nvidia && ChosenGpu() is null,
+            LightSampling = !nvidia,
             AllowCpuFallback = Settings.AllowCpuFallback,
             Range = Settings.Range,
             PalmThreshold = Settings.PalmThreshold,

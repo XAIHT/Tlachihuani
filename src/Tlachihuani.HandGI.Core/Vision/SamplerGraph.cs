@@ -9,20 +9,33 @@ namespace HandGI.Core.Vision;
 /// (letterbox, rotated hand crop, preview scale/mirror), gathers the raw bytes it needs
 /// (NV12 / YUY2 / BGRA / RGBA / Gray), interpolates bilinearly and converts YUV to RGB.
 /// Only the sampled pixels are ever converted; the full frame is never touched by the CPU.
+/// Every value is a plain row of P numbers. ONNX Runtime's processor code works through a row in fast
+/// blocks, but takes a [P,1] column one number at a time, which made the sampling slower than the models.
 ///
 /// Convention: the affine maps continuous output coordinates (pixel centres at i + 0.5) to
 /// continuous source coordinates; pixel indices are therefore source − 0.5.
 /// </summary>
 internal static class SamplerGraph
 {
-    /// <summary>Returns the name of a float [P,3] tensor of RGB values in [0,1], P = outW × outH (row-major).</summary>
-    public static string SampleRgb(OnnxGraph g, string frame, FrameLayout layout, string affine, int outW, int outH, bool bilinear, YuvRange range)
+    /// <summary>
+    /// Returns the name of a float [P,3] tensor of RGB values in [0,1], P = outW × outH (row-major).
+    /// With <paramref name="samples"/> above 1, each output pixel is the average of samples × samples points
+    /// spread evenly over the part of the picture that it covers, instead of one point in its middle:
+    /// the grain of a dim or noisy camera averages out before the model sees it.
+    /// </summary>
+    public static string SampleRgb(OnnxGraph g, string frame, FrameLayout layout, string affine, int outW, int outH, bool bilinear, YuvRange range, int samples = 1)
     {
-        var s = new Sampler(g, frame, layout, outW * outH, range);
-        var (sx, sy) = s.SourceCoords(affine, outW, outH);
+        int pixels = outW * outH, points = samples * samples;
+        var s = new Sampler(g, frame, layout, pixels * points, range);
+        var (sx, sy) = s.SourceCoords(affine, outW, outH, samples);
         var (r, gr, b) = s.Rgb01(sx, sy, bilinear);
-        return g.Concat(1, r, gr, b);
+        string Average(string channel) => points == 1 ? channel : g.ReduceMean(g.Reshape(channel, pixels, points), 1, keepDims: false);
+        return Interleave(g, pixels, Average(r), Average(gr), Average(b));
     }
+
+    /// <summary>Rows of P values, one per channel, as one [P, channels] tensor.</summary>
+    private static string Interleave(OnnxGraph g, int pixels, params string[] channels) =>
+        g.Transpose(g.Reshape(g.Concat(0, channels), channels.Length, pixels), 1, 0);
 
     /// <summary>Returns the name of a uint8 [outH, outW, 4] BGRA image (nearest sampling) for display.</summary>
     public static string SampleBgraBytes(OnnxGraph g, string frame, FrameLayout layout, string affine, int outW, int outH, YuvRange range)
@@ -31,10 +44,9 @@ internal static class SamplerGraph
         var s = new Sampler(g, frame, layout, p, range);
         var (sx, sy) = s.SourceCoords(affine, outW, outH);
         var (r, gr, b) = s.Rgb01(sx, sy, bilinear: false);
-        var alpha = g.Expand(g.Scalar(1f), p, 1);
-        var bgra = g.Concat(1, b, gr, r, alpha);
-        var scaled = g.Min(g.Floor(g.Add(g.Mul(bgra, g.Scalar(255f)), g.Scalar(0.5f))), g.Scalar(255f));
-        return g.Reshape(g.Cast(scaled, OnnxType.UInt8), outH, outW, 4);
+        string Byte(string channel) => g.Cast(g.Min(g.Floor(g.Add(g.Mul(channel, g.Scalar(255f)), g.Scalar(0.5f))), g.Scalar(255f)), OnnxType.UInt8);
+        var alpha = g.Cast(g.Expand(g.Scalar(255f), p), OnnxType.UInt8);
+        return g.Reshape(Interleave(g, p, Byte(b), Byte(gr), Byte(r), alpha), outH, outW, 4);
     }
 
     private sealed class Sampler
@@ -56,7 +68,7 @@ internal static class SamplerGraph
 
         private string S(float v) => _g.Scalar(v);
 
-        public (string X, string Y) SourceCoords(string affine, int outW, int outH)
+        public (string X, string Y) SourceCoords(string affine, int outW, int outH, int samples = 1)
         {
             var grid = new float[_p * 3];
             int k = 0;
@@ -64,15 +76,19 @@ internal static class SamplerGraph
             {
                 for (int u = 0; u < outW; u++)
                 {
-                    grid[k++] = u + 0.5f;
-                    grid[k++] = v + 0.5f;
-                    grid[k++] = 1f;
+                    // the points of one output pixel stay together, so they can be averaged as one row
+                    for (int point = 0; point < samples * samples; point++)
+                    {
+                        grid[k++] = u + (point % samples + 0.5f) / samples;
+                        grid[k++] = v + (point / samples + 0.5f) / samples;
+                        grid[k++] = 1f;
+                    }
                 }
             }
             var gridConst = _g.Const(grid, _p, 3);
             var mt = _g.Transpose(_g.Reshape(affine, 2, 3), 1, 0);
             var src = _g.Sub(_g.MatMul(gridConst, mt), S(0.5f));
-            return (_g.Slice(src, 0, 1, 1), _g.Slice(src, 1, 2, 1));
+            return (_g.Reshape(_g.Slice(src, 0, 1, 1), _p), _g.Reshape(_g.Slice(src, 1, 2, 1), _p));
         }
 
         public (string R, string G, string B) Rgb01(string sx, string sy, bool bilinear)
@@ -151,13 +167,9 @@ internal static class SamplerGraph
             return (Fetch(Lin(hx, 4, y, _l.Stride0, _l.Offset0 + 1)), Fetch(Lin(hx, 4, y, _l.Stride0, _l.Offset0 + 3)));
         }
 
-        /// <summary>Gathers one byte per output pixel from the raw frame; index is an integer-valued float [P,1].</summary>
-        private string Fetch(string indexFloat)
-        {
-            var flat = _g.Reshape(_g.Cast(indexFloat, OnnxType.Int32), _p);
-            var bytes = _g.Gather(_frame, flat, 0);
-            return _g.Reshape(_g.Cast(bytes, OnnxType.Float), _p, 1);
-        }
+        /// <summary>Gathers one byte per output pixel from the raw frame; index is an integer-valued float [P].</summary>
+        private string Fetch(string indexFloat) =>
+            _g.Cast(_g.Gather(_frame, _g.Cast(indexFloat, OnnxType.Int32), 0), OnnxType.Float);
 
         // ---------------------------------------------------------------- helpers
 

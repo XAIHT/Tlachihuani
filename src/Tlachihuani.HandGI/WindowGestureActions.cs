@@ -76,7 +76,7 @@ internal sealed partial class WindowGestureActions
         if (!actionsAllowed) return Cancel("Practice — no Windows action was performed.");
         if (!guard.AllowsInput) return LastResult = new(false, "Hand control changed or the gesture became too old to act. Repeat the gesture.");
         if (!RememberToken(completion.Token)) return LastResult = new(false, "This gesture was already handled.");
-        if (!MatchesCompletion(completion, frame) || frame.Sequence < 0 || frame.TimestampMilliseconds < 0)
+        if (!GestureMotion.StillFinishes(completion, frame) || frame.Sequence < 0 || frame.TimestampMilliseconds < 0)
             return LastResult = Cancel("The final hand conditions no longer match. Start the gesture again.") with { Success = false };
         if (completion.Action == GestureDesktopAction.None)
             return LastResult = new(true, "Gesture detected. No action is assigned.");

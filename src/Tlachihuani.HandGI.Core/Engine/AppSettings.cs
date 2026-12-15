@@ -15,7 +15,7 @@ public sealed class AppSettings
         Converters = { new JsonStringEnumConverter() },
     };
 
-    /// <summary>Adapter choice: -2 = automatic (best supported GPU), -1 = CPU compatibility mode, 0.. = DXGI index.</summary>
+    /// <summary>Adapter choice: -2 = automatic (the best for this computer), -1 = the processor, 0.. = DXGI index.</summary>
     public const int AutoAdapter = -2;
 
     public string? CameraGroupId { get; set; }

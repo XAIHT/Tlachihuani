@@ -96,7 +96,7 @@
         <li>In <b>Gestures → Dynamics</b>, choose a sign or hand condition for each side at each stage. Practice on a sample window, then turn on the gesture and hand control.</li>
         <li>Grab the active window with a claw: a <b>Move window</b> gesture with <b>Lock</b> keeps the window following your hand until you open the claw. <b>Try it</b> lists every sign each hand shows.</li>
         <li>A per-user process in the signed-in session (never Session 0); <code>Ctrl+Alt+H</code> pauses or resumes hand control from any program.</li>
-        <li>Runs its models on an NVIDIA GTX 1060 or newer through DirectML, with an opt-in CPU compatibility mode.</li>
+        <li>No special graphics card needed: HandGI uses an NVIDIA card (GTX 1060 or newer) when there is one, otherwise another DirectX 12 graphics chip or the processor.</li>
       </ul>
       <p><a href="docs/handgi.md">Read the HandGI guide →</a></p>
     </td>

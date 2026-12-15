@@ -38,13 +38,45 @@ public static class SchedulingPolicy
         int width = Math.Min(requested, 640);
         return (width, $"{logicalProcessors} logical processors: preview reduced to {width} px wide (recognition is unchanged).");
     }
+
+    /// <summary>
+    /// After both did the same work on the same picture: does the graphics chip keep it? It wins a near tie,
+    /// because it leaves the processor to the other programs. NaN means that the chip could not run the models.
+    /// </summary>
+    internal static bool ChipWins(double chipMs, double processorMs) => double.IsFinite(chipMs) && !(processorMs < chipMs * .8);
+
+    /// <summary>A picture that takes this long is a noticeable load: the engine then rests while there is nothing to see.</summary>
+    internal static bool SavesWork(bool processor, double measuredMs) => processor || measuredMs > 12;
+
+    /// <summary>No hand has been in view for a second: the work can move to another device without interrupting a gesture.</summary>
+    internal static bool MayMove(long now100ns, long handSeen100ns) => now100ns - handSeen100ns > 10_000_000;
+
+    /// <summary>Pictures between two searches for a second hand while one is tracked, when the engine saves work.</summary>
+    internal const int SavingSecondHandEvery = 3;
+
+    /// <summary>
+    /// When the engine saves work: with no hand in view for three seconds, ten pictures a second are enough to
+    /// notice one. The first hand it sees brings back every picture.
+    /// </summary>
+    internal static bool Rests(long now100ns, long handSeen100ns, long processed100ns) =>
+        now100ns - handSeen100ns > 30_000_000 && now100ns - processed100ns is >= 0 and < 950_000;
 }
+
+/// <summary>The adapter that runs the hand models (-1: the processor) and its name.</summary>
+public sealed record DeviceInUse(int Adapter, string Name);
 
 public sealed class EngineOptions
 {
-    /// <summary>DXGI adapter index; <see cref="Gpu.OrtFactory.CpuAdapter"/> (-1) is the opt-in CPU compatibility mode.</summary>
+    /// <summary>DXGI adapter index; with <see cref="Gpu.OrtFactory.CpuAdapter"/> (-1) the processor does the work.</summary>
     public int DxgiIndex { get; set; }
     public string DeviceName { get; set; } = "";
+    /// <summary>
+    /// HandGI chose this graphics chip by itself and has no figures for it: the processor works from the first picture,
+    /// and the chip takes over when it is ready, unless the processor is clearly faster.
+    /// </summary>
+    public bool CompareWithProcessor { get; set; }
+    /// <summary>A graphics chip that is not known to be fast averages the picture the light way (<see cref="PictureSampling.Light"/>).</summary>
+    public bool LightSampling { get; set; }
     public bool AllowCpuFallback { get; set; }
     public YuvRange Range { get; set; } = YuvRange.Limited;
     public float PalmThreshold { get; set; } = 0.5f;

@@ -21,6 +21,7 @@ internal static class GestureRuntimeChecks
             ("sampled installed Close attempt, modelled from the December 6 log", LoggedClose),
             ("with no lock time, every dropout restarts the hold and only the dropout uses the time limit", DropoutBudget),
             ("one missed reading at 15 and 20 FPS stays inside the lock time", CadenceDropout),
+            ("a slow device's pictures count for the time they stand for; at 30 a second nothing changes", SlowPictures),
             ("missed readings inside the lock time keep it at a changing frame rate; longer gaps open it", ChangingCadence),
             ("a real opposing sign or a different hand cannot bridge a classification gap", DropoutBoundaries),
             ("borderline scores can sustain only an acquired same-track sign for a bounded interval", BorderlineLimits),
@@ -335,6 +336,34 @@ internal static class GestureRuntimeChecks
             Require(result.Completion is not null && run.Time - 1 >= 300 && run.Time - 1 - period < 300,
                 $"One missed reading at a {period} ms frame period broke the lock, or the hold finished before lock time + hold.");
         }
+    }
+
+    private static void SlowPictures()
+    {
+        // The sign's first picture to the one that finishes a 25 ms lock and a 100 ms hold.
+        static long Finishes(int period, bool slowDevice, int hiccupAt = -1, bool otherHandAway = false)
+        {
+            var gesture = Definition((otherHandAway ? GestureHandCondition.NotPresent : "Indifferent", "Open hand"));
+            gesture.Sequence.LockMilliseconds = 25;
+            gesture.Sequence.States[0].LeftHoldMilliseconds = 200;
+            gesture.Sequence.States[0].RightHoldMilliseconds = 100;
+            var run = new Replay(gesture);
+            run.Runtime.CountsSlowPictures = slowDevice;
+            for (int i = 0; i < 4; i++) run.Push(null, null, period);
+            long first = run.Time + period;
+            for (int i = 0; run.Time < 5_000; i++)
+                if (run.Push(null, "Open hand", i == hiccupAt ? 90 : period, visible: !otherHandAway).Completion is not null) return run.Time - first;
+            return -1;
+        }
+        Require(Finishes(80, true) == 80 && Finishes(80, false) == 160 && Finishes(100, true) == 100 && Finishes(100, false) == 200,
+            "A slow device's second picture of a sign did not count for the time it stands for.");
+        Require(Finishes(250, true) == 250, "A single picture finished a hold.");
+        Require(Finishes(33, true) == Finishes(33, false) && Finishes(16, true) == Finishes(16, false),
+            "A slow device changed the timing although the pictures came at 30 a second or faster.");
+        for (int picture = 1; picture < 4; picture++)
+            Require(Finishes(33, true, picture) == Finishes(33, false, picture), "One hiccup of the camera shortened a hold.");
+        Require(Finishes(100, true, otherHandAway: true) == Finishes(100, false, otherHandAway: true),
+            "The absence of a hand was shortened; only pictures that show a hand stand for more time.");
     }
 
     private static void ChangingCadence()

@@ -33,12 +33,13 @@ Run every command/test from a verified visible foreground console; use browser a
 | H01 | HandGI started twice in one session, and in two sessions | One HandGI per session; a second start that names a window opens it in the running HandGI; each session has its own pipe |
 | H02 | HandGI pipe opened by another user or a network client; spoofed pipe server; stale `service.json` | Refusal without crash or hang; no request reaches, and no reply is accepted from, another process |
 | H03 | Start Services with old inclusion flags off and on; Stop Services; Runtime Stop | HandGI is attempted in both cases; camera/pause choices remain; both stops end only the verified process; cancellation also ends a newly launched helper before it publishes its record |
-| H04 | No supported NVIDIA GPU; CPU compatibility mode | The GTX 1060 message, camera not started; CPU mode uses at most four threads and leaves a core for the window |
+| H04 | No NVIDIA card: an Intel or AMD chip, a chip that cannot run the models or reads them wrongly, and no chip at all | The camera starts at once on the processor (at most four threads, one left for the window); a chip that proves itself takes over with no hand in view; any other chip leaves the processor working |
 | H05 | Camera on: hand control paused, on, and every HandGI window closed | Pictures stay on this computer, never saved or sent; pausing suppresses sound and desktop actions; closing settings leaves the camera as it was |
 | H06 | HandGI windows at 100/150/200% DPI | No cut or covered text, reachable buttons; gesture feedback stays visible without taking keyboard focus |
 | H07 | Install or repair while an installed HandGI runs | Setup stops with its Stop Services message; the installation is unchanged |
 | H08 | Replay the preset against labeled recordings and incomplete or unrelated signs | One recognized Close in each marked interval, zero extra completions, and results recorded for each input |
 | H09 | Close the active disposable Explorer window with settings and Practice closed | Active visible window receives Alt+F4, the HUD reports the gesture, verified pre-existing Explorer windows survive |
+| H10 | The claw carries an older program's window, one that Windows scales itself, between two screens with different scales; above all from a 100% main screen to a screen on its right or below it with a higher scale | The window is drawn under the bracket on both screens; at the border it waits and then follows the hand again |
 | W01 | Proposed lifecycle menu and modal while chat answers | Panels stays available; chat unaffected; correct shared theme |
 | W02 | Escape/X/outside click/Tab/zoom/reduced motion | Shared dismissal policy, focus trap/return, readable content and reachable footer |
 | W03 | Unauthorized account, CSRF, GET mutation, account switch | Backend refuses mutation/leak; stale account response discarded |

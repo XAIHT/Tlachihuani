@@ -52,7 +52,7 @@ internal sealed class SetupStage : StageBase
     private readonly IHandGIHost? _host;
 
     public SetupStage(AppController app, IHandGIHost? host = null)
-        : base(app, "Setup", "Pick the camera and the GPU. HandGI hands the camera's raw frames to the GPU untouched: colour conversion, cropping, both neural networks and the gesture classifier run there.")
+        : base(app, "Setup", "Pick the camera and the device that reads your hands: a graphics chip or the processor. It gets the camera's raw frames untouched: colour conversion, cropping, both neural networks and the gesture classifier run there.")
     {
         _host = host;
         var s = app.Settings;
@@ -88,7 +88,7 @@ internal sealed class SetupStage : StageBase
             WordWrap = true,
             ScrollBars = RichTextBoxScrollBars.Vertical,
             Margin = new Padding(0, 6, 0, 2),
-            Text = "The self-test proves every operator runs on the GPU, compares the GPU sampler with a CPU reference, times the hand pipeline and trains a small model on the GPU.",
+            Text = "The self-test proves every operator runs on the chosen device, compares its picture sampler with a CPU reference, times the hand pipeline and trains a small model.",
         };
 
         var camera = new Card("Camera");
@@ -100,7 +100,7 @@ internal sealed class SetupStage : StageBase
         camera.Add(_cameraNote, stretch: true);
         Add(camera);
 
-        var gpu = new Card("GPU");
+        var gpu = new Card("Graphics chip or processor");
         gpu.Add(Ui.Row(Ui.Field("Device"), _gpu));
         gpu.Add(Ui.Row(Ui.Field("Scheduling"), _scheduling));
         gpu.Add(_gpuNote, stretch: true);
@@ -188,13 +188,13 @@ internal sealed class SetupStage : StageBase
             if (saved is not null) _camera.SelectedItem = saved;
 
             _gpu.Items.Clear();
-            _gpu.Items.Add(new AdapterItem(AppSettings.AutoAdapter, "Automatic (best supported NVIDIA GPU)"));
+            _gpu.Items.Add(new AdapterItem(AppSettings.AutoAdapter, "Automatic (the best for this computer)"));
             foreach (var g in App.Gpus)
             {
                 var (ok, _) = g.CheckSupport();
                 _gpu.Items.Add(new AdapterItem(g.DxgiIndex, $"[{g.DxgiIndex}] {g.Name} · {g.VramText}{(ok ? "" : "   (not supported)")}"));
             }
-            _gpu.Items.Add(new AdapterItem(OrtFactory.CpuAdapter, "CPU compatibility mode (slow, not GPU-exclusive)"));
+            _gpu.Items.Add(new AdapterItem(OrtFactory.CpuAdapter, "Processor (no graphics chip needed)"));
             int index = 0;
             for (int i = 0; i < _gpu.Items.Count; i++)
                 if (_gpu.Items[i] is AdapterItem a && a.Index == App.Settings.Adapter) index = i;
@@ -271,7 +271,6 @@ internal sealed class SetupStage : StageBase
     {
         if (IsDisposed || _lifetime.IsCancellationRequested) return;
         if (App.Cameras.Count == 0 || App.ModelProblem is not null) return;
-        if (App.ResolveAdapter().Adapter == AppController.NoAdapter) return;
         await StartAsync();
     }
 
@@ -451,7 +450,7 @@ internal sealed class SetupStage : StageBase
         if (_format.SelectedItem is FormatItem item)
         {
             lines.Add(item.Format.Uncompressed
-                ? $"{item.Format.Subtype} is uncompressed: the GPU reads it directly, the CPU only copies one buffer per frame."
+                ? $"{item.Format.Subtype} is uncompressed: HandGI reads it directly and copies only one buffer per frame."
                 : $"{item.Format.Subtype} is compressed: Windows decodes it on the CPU before HandGI sees it (more latency and CPU load). Prefer NV12 or YUY2.");
         }
         var engine = App.Engine;
@@ -466,11 +465,11 @@ internal sealed class SetupStage : StageBase
         var (adapter, _, note) = App.ResolveAdapter();
         var decision = SchedulingPolicy.Decide(App.Settings.Scheduling, Environment.ProcessorCount);
         string fallback = adapter < 0
-            ? "Every operation runs on the CPU."
+            ? "Every operation runs on the processor; with no hand in view, HandGI looks less often to spare it."
             : App.Settings.AllowCpuFallback
                 ? "CPU fallback is allowed (set in settings.json)."
                 : "CPU fallback is disabled: if any operation could not run on the GPU, HandGI refuses to start instead of silently using the CPU.";
-        _gpuNote.ForeColor = adapter == AppController.NoAdapter ? Theme.Warn : Theme.Muted;
+        _gpuNote.ForeColor = Theme.Muted;
         _gpuNote.Text = $"{note}\nScheduling: {decision.Reason}\n{fallback}";
     }
 

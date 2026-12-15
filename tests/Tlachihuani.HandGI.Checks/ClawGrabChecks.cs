@@ -40,6 +40,7 @@ internal static class ClawGrabChecks
             Console.WriteLine("PASS grab tracking at the camera's edges: limits measured on every frame (mirrored, two hands shared), a hand that leaves through an edge is named and waited for 1.2 s, one lost mid-picture lets go after 0.4 s, every new starting point is counted");
             VerifyPracticeReach();
             Console.WriteLine("PASS Practice uses the same map: the sample window reaches the area's corner, glides while the hand is at the camera's edge, and the camera map names the edge the hand left through");
+            VerifyScaledWindow();
             RenderGallery(output);
             Console.WriteLine($"PASS sign pictures, lock shapes and camera maps rendered for review: {output}");
             Console.WriteLine("Claw, Lock and grab checks passed. Camera OFF.");
@@ -679,6 +680,156 @@ internal static class ClawGrabChecks
         preview.Follow(new GestureFrame(++sequence, time += 33, NoHand, NoHand));
         Require(preview.GripLook == GrabIndicator.Look.Lost && preview.Camera is { Exited: CameraEdge.Left },
             $"Practice did not show the hand leaving on the left: {preview.GripLook}, {preview.Camera}.");
+    }
+
+    // ---- Older programs on screens with different scales -----------------------------------------------
+
+    // Screens as an older program and Windows see them: in real pixels, in the program's units, and the scale.
+    private sealed record Seen(Rectangle Real, Rectangle Own, double Scale)
+    {
+        internal static Seen At(Rectangle real, int dpi, int units)
+        {
+            double own = units / (double)dpi;
+            return new(real, Rectangle.FromLTRB(Away(real.Left * own), Away(real.Top * own), Away(real.Right * own), Away(real.Bottom * own)), dpi / (double)units);
+        }
+    }
+
+    private static int Away(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    // What Windows does with an older program's window, measured on two real screens on 15 December 2026 (370 of
+    // 372 places; the other two were exact ties): everything follows from the window in the program's own units. The
+    // screen Windows picks for it there gives a first scale; the screen it picks for the window at that scale gives the drawn one.
+    private static (Point Outer, double Scale) DrawnByWindows(Seen[] screens, Point own, Size size)
+    {
+        double first = screens[Picked(screens.Select(s => s.Own), own.X, own.Y, size.Width, size.Height)].Scale;
+        double scale = screens[Picked(screens.Select(s => s.Real), own.X * first, own.Y * first, size.Width * first, size.Height * first)].Scale;
+        return (new Point(Away(own.X * scale), Away(own.Y * scale)), scale);
+    }
+
+    // The screen with the largest shared area, or the nearest one when none shares any; the first of equals.
+    private static int Picked(IEnumerable<Rectangle> screens, double x, double y, double width, double height)
+    {
+        int best = 0, index = 0;
+        double bestShared = -1, bestGap = double.MaxValue;
+        foreach (var s in screens)
+        {
+            double shared = Math.Max(0, Math.Min(x + width, s.Right) - Math.Max(x, s.Left)) * Math.Max(0, Math.Min(y + height, s.Bottom) - Math.Max(y, s.Top));
+            double gap = double.Hypot(Math.Max(0, Math.Max(s.Left - x - width, x - s.Right)), Math.Max(0, Math.Max(s.Top - y - height, y - s.Bottom)));
+            if (shared > bestShared || (shared == bestShared && gap < bestGap)) (best, bestShared, bestGap) = (index, shared, gap);
+            index++;
+        }
+        return best;
+    }
+
+    private static void VerifyScaledWindow()
+    {
+        // The copy of Windows first: asked in real pixels, as HandGI did before, it must put the window exactly where
+        // Windows put it on the real screens (150 % main screen, 100 % screen to its right). So these checks can fail.
+        Seen[] measured = [Seen.At(new(0, 0, 2560, 1600), 144, 96), Seen.At(new(2560, 0, 1920, 1080), 96, 96)];
+        foreach (var (wanted, seen) in new[] { (new Point(2560, 0), new Point(1709, 0)), (new(2360, 40), new(1576, 27)),
+            (new(2160, 40), new(2164, 41)), (new(2568, 0), new(2568, 0)) })
+        {
+            double under = wanted.X - 7 < 2560 ? 1.5 : 1;
+            var (outer, scale) = DrawnByWindows(measured, new Point(Away((wanted.X - 7) / under), Away(wanted.Y / under)), new Size(520, 330));
+            var corner = new Point(outer.X + Away(7 * scale), outer.Y);
+            Require(corner == seen, $"The copy of Windows' rule draws {wanted} at {corner}, but Windows drew it at {seen}.");
+        }
+
+        var apart = new Carried();
+        var shared = new Carried();
+        int[] scales = [96, 120, 144, 168, 192, 240, 288];
+        var main = new Rectangle(0, 0, 2560, 1600);
+        Rectangle[] sides = [new(2560, 0, 1920, 1080), new(2560, 300, 1920, 1080), new(-1920, 200, 1920, 1080), new(400, -1080, 1920, 1080), new(200, 1600, 1920, 1080)];
+        foreach (int units in new[] { 96, 144 })
+            foreach (int mainDpi in scales)
+                foreach (int sideDpi in scales)
+                    foreach (var side in sides)
+                        foreach (var size in new[] { new Size(520, 330), new Size(900, 620) })
+                        {
+                            if (mainDpi == sideDpi) continue;
+                            Seen[] screens = [Seen.At(main, mainDpi, units), Seen.At(side, sideDpi, units)];
+                            // The hand carries the window from screen to screen, to the far one's corner, and back.
+                            // Two screens share units when the farther one has the higher scale.
+                            bool share = screens[0].Own.IntersectsWith(screens[1].Own);
+                            Carry(screens, size, main, side, share ? shared : apart, asAnswered: true);
+                            if (share) Carry(screens, size, main, side, shared, asAnswered: false);
+                        }
+        // Three screens, three scales.
+        foreach (int units in new[] { 96, 144 })
+        {
+            var left = new Rectangle(-1920, 100, 1920, 1080);
+            var right = new Rectangle(2560, 0, 3840, 2160);
+            Carry([Seen.At(main, 144, units), Seen.At(left, 96, units), Seen.At(right, 192, units)], new Size(700, 480), left, right, shared, asAnswered: true);
+            Carry([Seen.At(main, 192, units), Seen.At(left, 144, units), Seen.At(right, 96, units)], new Size(700, 480), left, right, apart, asAnswered: true);
+        }
+        Require(apart.Retried == 0, $"A window was drawn in the wrong place {apart.Retried} times on screens that share no units.");
+        Console.WriteLine($"PASS older programs, screens that share no units ({apart.Layouts} layouts, 100 to 300 %): in all {apart.Places} places the window is drawn where the lock shape is, " +
+            $"at once; beside a border between two scales it waits at most {apart.Longest:0} px from the hand");
+        Console.WriteLine($"PASS older programs, screens that share units ({shared.Layouts} layouts; not measured on real screens): whichever way Windows decides, the window ends where the lock shape is in all " +
+            $"{shared.Places} places; {shared.Retried} windows were first drawn elsewhere and put right");
+    }
+
+    private sealed class Carried { internal int Layouts, Places, Retried; internal double Longest; }
+
+    // asAnswered: Windows draws the window on the screen it picks for the place. Otherwise on the screen it was sent to,
+    // the other way Windows might decide where two screens share units.
+    private static void Carry(Seen[] screens, Size size, Rectangle from, Rectangle to, Carried total, bool asAnswered)
+    {
+        const double border = 7.33;
+        total.Layouts++;
+        var window = new ScaledWindow([.. screens.Select(s => new ScaledWindow.Display(s.Real, s.Scale))],
+            (area, own) => Picked(screens.Select(s => own ? s.Own : s.Real), area.X, area.Y, area.Width, area.Height),
+            size, new SizeF(size.Width - 14, size.Height - 7), new PointF((float)border, 0));
+        static Point Middle(Rectangle r) => new(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        Point a = Middle(from), b = Middle(to);
+        var path = new List<Point>();
+        void Line(Point start, Point end) { for (int i = 0; i <= 60; i++) path.Add(new(start.X + (end.X - start.X) * i / 60, start.Y + (end.Y - start.Y) * i / 60)); }
+        Line(a, b);
+        Line(b, to.Location);
+        Line(to.Location, b);
+        Line(b, a);
+        Line(a, from.Location);
+        bool share = screens.Any(s => screens.Any(t => s != t && s.Own.IntersectsWith(t.Own)));
+        double low = screens.Min(s => s.Scale), high = screens.Max(s => s.Scale);
+        // Where two screens share units a window cannot stand across their border at all.
+        double limit = Math.Max(size.Width, size.Height) * (share ? high : high - low) / 2 + ScaledWindow.KeepPixels + 12;
+        // Where two screens share units, Windows may have no place near the hand for a window that does not fit on both.
+        bool near = !share || (!asAnswered && screens.All(s => size.Width * s.Scale + 12 < s.Real.Width && size.Height * s.Scale + 12 < s.Real.Height));
+        int current = 0, retried = 0;
+        foreach (var wanted in path)
+        {
+            string where = $"{string.Join(" ", screens.Select(s => $"{s.Real} x{s.Scale:0.##}"))}, window {size}, hand {wanted}";
+            var place = window.Find(wanted, current) ?? throw new InvalidOperationException($"No place was found: {where}.");
+            var (outer, scale) = Draw(place);
+            if (scale != screens[place.Display].Scale && place.Doubtful)
+            {
+                // HandGI sees the window elsewhere on the next display tick and places it again.
+                Require(window.Misdrawn(scale, place), $"A window drawn elsewhere went unnoticed: {where}.");
+                retried++;
+                place = window.Find(wanted, current) ?? throw new InvalidOperationException($"No second place was found: {where}.");
+                (outer, scale) = Draw(place);
+            }
+            var drawn = new Point(Away(outer.X + border * scale), outer.Y);
+            Require(scale == screens[place.Display].Scale && Math.Abs(drawn.X - place.Corner.X) <= 1 && Math.Abs(drawn.Y - place.Corner.Y) <= 1,
+                $"Windows would draw the window at {drawn} (x{scale:0.##}), not under the lock shape at {place.Corner} (x{screens[place.Display].Scale:0.##}): {where}.");
+            double away = double.Hypot(place.Corner.X - wanted.X, place.Corner.Y - wanted.Y);
+            if (near)
+            {
+                Require(away <= limit, $"The window waits {away:0} px from the hand, more than {limit:0}: {where}.");
+                total.Longest = Math.Max(total.Longest, away);
+            }
+            total.Places++;
+            current = place.Display;
+        }
+        Require(retried <= 1, $"One window was drawn elsewhere {retried} times: {string.Join(" ", screens.Select(s => $"{s.Real} x{s.Scale:0.##}"))}, window {size}.");
+        total.Retried += retried;
+
+        (Point Outer, double Scale) Draw(ScaledWindow.Place place)
+        {
+            if (asAnswered || !place.Doubtful) return DrawnByWindows(screens, place.Outer, size);
+            double scale = screens[place.Display].Scale;
+            return (new Point(Away(place.Outer.X * scale), Away(place.Outer.Y * scale)), scale);
+        }
     }
 
     // ---- Pictures for review ----------------------------------------------------------------------

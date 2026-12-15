@@ -49,7 +49,7 @@ internal sealed partial class WindowGestureActions
     internal bool IsGrabbing => _grab is not null;
     internal GrabIndicator? Indicator => _indicator;
     /// <summary>Where the held window's visible top-left corner is shown, in physical pixels.</summary>
-    internal Point? GrabCorner => _grab is { Restoring: false } grab && grab.PlacedLeft != int.MinValue ? new Point(grab.PlacedLeft, grab.PlacedTop) : null;
+    internal Point? GrabCorner => _grab is { Restoring: false } grab && grab.PlacedLeft != int.MinValue ? grab.Corner : null;
     internal GrabHold? GrabState => _grab?.Tracker.State;
 
     private sealed class Grab(WindowTarget target, GestureCompletion completion, GrabTracker tracker, GestureFrame frame,
@@ -74,7 +74,15 @@ internal sealed partial class WindowGestureActions
         internal long FollowedAt = -1;
         /// <summary>The camera edges the hand is pushing (the window glides that way).</summary>
         internal CameraEdge Pushing;
+        /// <summary>Where the visible corner was last wanted.</summary>
         internal int PlacedLeft = int.MinValue, PlacedTop = int.MinValue;
+        /// <summary>Where Windows then draws it: the same place, except while an older program's window waits at a border between two scales.</summary>
+        internal Point Corner;
+        /// <summary>Set for an older program's window when the screens have different scales: it needs its place worked out (<see cref="ScaledWindow"/>).</summary>
+        internal ScaledWindow? Scaled;
+        /// <summary>The screen whose scale that window has, and the place it was last sent to.</summary>
+        internal int ScaledDisplay = -1;
+        internal ScaledWindow.Place? ScaledPlace;
         internal long LastAdvance100ns = -1;
         /// <summary>The restored window's size and borders on the previous frame, while it is being restored.</summary>
         internal (System.Drawing.Size Size, int FrameLeft, int FrameTop)? RestoreProbe;
@@ -163,7 +171,7 @@ internal sealed partial class WindowGestureActions
         grab.FollowedAt = frame.TimestampMilliseconds;
         if (grab.Map is null || grab.MapAnchors != tracker.Anchors) Remap(grab, (grab.TargetLeft, grab.TargetTop));
         var (x, y, pushing) = grab.Map!.Follow(tracker.Position, seconds);
-        var placed = Reach(x, y, grab.Width, grab.Height);
+        var placed = Reach(x, y, grab.Width, grab.Height, across: grab.Scaled is not null);
         // The glide carries the window past the map's range: the map starts again where the window now is, and
         // the glide carries on. A window already against the last screen edge that way cannot glide further.
         if (pushing != CameraEdge.None) Remap(grab, placed, grab.Map);
@@ -231,16 +239,36 @@ internal sealed partial class WindowGestureActions
     private void Place(Grab grab)
     {
         int x = (int)Math.Round(grab.ShownLeft), y = (int)Math.Round(grab.ShownTop);
-        if (x == grab.PlacedLeft && y == grab.PlacedTop) return;
-        // Asynchronous, size and z-order kept, never activated: a busy app cannot stall HandGI.
-        if (!SetWindowPos(grab.Target.Handle, 0, x - grab.FrameLeft, y - grab.FrameTop, 0, 0, AsyncMove))
+        bool again = grab.ScaledPlace is { } last && grab.Scaled!.Misdrawn(grab.Target.Handle, last);
+        if (x == grab.PlacedLeft && y == grab.PlacedTop && !again) return;
+        if (!MoveTo(grab, x, y))
         {
             EndGrab("Windows did not accept the new window position.");
             return;
         }
+        _indicator?.Place(grab.Corner);
+    }
+
+    // Puts the window's visible corner there. Asynchronous, size and z-order kept, never activated: a busy app cannot stall HandGI.
+    private static bool MoveTo(Grab grab, int x, int y)
+    {
+        var corner = new Point(x, y);
+        if (grab.Scaled is { } scaled && scaled.Find(corner, grab.ScaledDisplay) is { } place)
+        {
+            if (!scaled.Move(grab.Target.Handle, place, AsyncMove)) return false;
+            if (place.Display != grab.ScaledDisplay)
+            {
+                var size = scaled.VisibleSize(place.Display);
+                (grab.Width, grab.Height, grab.ScaledDisplay) = (size.Width, size.Height, place.Display);
+            }
+            grab.ScaledPlace = place;
+            corner = place.Corner;
+        }
+        else if (!SetWindowPos(grab.Target.Handle, 0, x - grab.FrameLeft, y - grab.FrameTop, 0, 0, AsyncMove)) return false;
         grab.PlacedLeft = x;
         grab.PlacedTop = y;
-        _indicator?.Place(new Point(x, y));
+        grab.Corner = corner;
+        return true;
     }
 
     private WindowActionResult EndGrab(string message)
@@ -252,9 +280,8 @@ internal sealed partial class WindowGestureActions
         {
             // The window stays where it was last held: the frames spent letting go never move it.
             int x = (int)Math.Round(grab.TargetLeft), y = (int)Math.Round(grab.TargetTop);
-            if (x != grab.PlacedLeft || y != grab.PlacedTop)
-                SetWindowPos(grab.Target.Handle, 0, x - grab.FrameLeft, y - grab.FrameTop, 0, 0, AsyncMove);
-            _indicator?.Release(new Point(x, y));
+            if (x != grab.PlacedLeft || y != grab.PlacedTop) MoveTo(grab, x, y);
+            _indicator?.Release(grab.Corner);
         }
         else _indicator?.Release(null);
         if (grab is not null) GrabEnded?.Invoke(message);
@@ -285,6 +312,9 @@ internal sealed partial class WindowGestureActions
         var corner = peelAt ?? visible.Location;
         grab.StartLeft = grab.TargetLeft = grab.ShownLeft = corner.X;
         grab.StartTop = grab.TargetTop = grab.ShownTop = corner.Y;
+        grab.Corner = corner;
+        grab.Scaled = ScaledWindow.Read(grab.Target.Handle, out grab.ScaledDisplay);
+        grab.ScaledPlace = null;
         // The camera-to-screen map starts on the next held frame, at this corner.
         grab.Map = null;
         grab.FollowedAt = -1;
@@ -312,8 +342,10 @@ internal sealed partial class WindowGestureActions
         return visible.Width > 0 && visible.Height > 0;
     }
 
-    // Keeps the held corner on a screen, with enough of the window inside a working area to grab it again.
-    private static (double X, double Y) Reach(double x, double y, int width, int height)
+    // Keeps the held corner on a screen, with enough of the window inside a working area to grab it again. With
+    // across, what lies past the screen's right or bottom edge counts too when it is on the next screen: the window
+    // passes that edge smoothly instead of jumping over it.
+    internal static (double X, double Y) Reach(double x, double y, int width, int height, bool across = false)
     {
         if (!double.IsFinite(x) || !double.IsFinite(y)) return (0, 0);
         using var physical = PhysicalPixels.Enter();
@@ -321,8 +353,15 @@ internal sealed partial class WindowGestureActions
         var work = Screen.FromPoint(corner).WorkingArea;
         double scale = MonitorDpi(corner) / 96d;
         int keepWidth = Math.Min(width, (int)Math.Round(160 * scale)), keepHeight = Math.Min(height, (int)Math.Round(48 * scale));
-        return (Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - keepWidth)),
-            Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - keepHeight)));
+        int right = across && OnScreen(work.Right, y + keepHeight / 2d) ? work.Right - 1 : Math.Max(work.Left, work.Right - keepWidth);
+        int bottom = across && OnScreen(x + keepWidth / 2d, work.Bottom) ? work.Bottom - 1 : Math.Max(work.Top, work.Bottom - keepHeight);
+        return (Math.Clamp(x, work.Left, right), Math.Clamp(y, work.Top, bottom));
+
+        static bool OnScreen(double left, double top)
+        {
+            var point = new Point((int)Math.Round(left), (int)Math.Round(top));
+            return Screen.FromPoint(point).WorkingArea.Contains(point);
+        }
     }
 
     private void ShowIndicator(Grab grab)
@@ -336,7 +375,7 @@ internal sealed partial class WindowGestureActions
                 _indicator = new GrabIndicator();
                 _indicator.Tick += OnIndicatorTick;
             }
-            var corner = grab.Restoring ? grab.RestoreArea.Location : new Point((int)Math.Round(grab.ShownLeft), (int)Math.Round(grab.ShownTop));
+            var corner = grab.Restoring ? grab.RestoreArea.Location : grab.Corner;
             _indicator.Begin(corner, CornerRadius(grab.Target.Handle));
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or ExternalException)

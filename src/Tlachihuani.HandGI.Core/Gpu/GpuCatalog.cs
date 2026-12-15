@@ -38,16 +38,21 @@ public sealed record GpuInfo(
 
     public string VramText => $"{DedicatedVideoMemory / (1024.0 * 1024 * 1024):0.#} GB";
 
-    public string Summary => $"{Name} · {VramText} · CC {ComputeCapability} ({Architecture})" + (DriverVersion is null ? "" : $" · driver {DriverVersion}");
+    public string Summary => $"{Name} · {VramText}" + (IsNvidia ? $" · CC {ComputeCapability} ({Architecture})" : "") +
+        (DriverVersion is null ? "" : $" · driver {DriverVersion}");
+
+    private string Maker => VendorId switch { 0x1002 => "AMD", 0x8086 => "Intel", 0x5143 or 0x4D4F4351 => "Qualcomm", _ => "DirectX 12" };
 
     /// <summary>
-    /// HandGI's support rule: an NVIDIA GPU from the GTX 10 series (Pascal, compute 6.x) up to the
-    /// RTX 50 series (Blackwell) and anything newer. Older or non-NVIDIA adapters are refused.
+    /// The graphics chips HandGI runs on: NVIDIA from the GTX 10 series (Pascal, compute 6.x) on, and every chip
+    /// of another maker, also the small ones built into a processor. Windows' software adapter and older NVIDIA
+    /// cards are left out, and the processor does their work. HandGI has figures only for NVIDIA cards: when it
+    /// chooses another chip by itself, the processor starts and the chip first has to prove itself (Engine.ChipTrial).
     /// </summary>
     public (bool Supported, string Reason) CheckSupport()
     {
         if (IsSoftware) return (false, "software adapter (WARP)");
-        if (!IsNvidia) return (false, "not an NVIDIA GPU");
+        if (!IsNvidia) return (true, $"{Maker} graphics");
         if (ComputeMajor is int major)
         {
             if (major < 6) return (false, $"compute capability {ComputeCapability} is older than Pascal (GTX 10 series)");
@@ -106,9 +111,9 @@ public static class GpuCatalog
         return result;
     }
 
-    /// <summary>The best supported NVIDIA GPU (most video memory), or null.</summary>
+    /// <summary>The best supported chip: an NVIDIA card first, then the one with the most video memory. Null when there is none.</summary>
     public static GpuInfo? PickBest(IReadOnlyList<GpuInfo> gpus) =>
-        gpus.Where(g => g.CheckSupport().Supported).OrderByDescending(g => g.DedicatedVideoMemory).FirstOrDefault();
+        gpus.Where(g => g.CheckSupport().Supported).OrderByDescending(g => g.IsNvidia).ThenByDescending(g => g.DedicatedVideoMemory).FirstOrDefault();
 
     // ---------------------------------------------------------------- DXGI interop
 

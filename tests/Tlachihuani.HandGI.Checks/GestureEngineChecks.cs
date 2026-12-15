@@ -1,5 +1,6 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // Synthetic frames and transport only: these regressions never open a camera or audio endpoint.
+using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -8,6 +9,7 @@ using HandGI.Core.Audio;
 using HandGI.Core.Capture;
 using HandGI.Core.Engine;
 using HandGI.Core.Gestures;
+using HandGI.Core.Gpu;
 using HandGI.Core.Util;
 using HandGI.Core.Vision;
 
@@ -28,6 +30,8 @@ internal static class GestureEngineChecks
         await CheckCanceledStartup();
         await CheckArmingDuringCaptureChanges();
         await CheckHungWorkerOwnership();
+        await CheckChipProvesItself();
+        await CheckChipJoinsLater();
         await CheckModelDownloads();
         Console.WriteLine("PASS Gesture engine: frame validation, inference clearing, audio shutdown, lifecycle cancellation/ownership and verified bounded downloads.");
     }
@@ -418,6 +422,131 @@ internal static class GestureEngineChecks
         }
         Require(!engine.IsRunning, "An exited retained worker must remain recoverable by a subsequent stop.");
         Console.WriteLine("PASS Five-second blocked-worker shutdown preserves ownership and later cleanup succeeds.");
+    }
+
+    /// <summary>
+    /// Every chip of this computer reads the test picture as the processor does; one that reads it differently, here
+    /// with the colours of another camera range, stays out.
+    /// </summary>
+    private static async Task CheckChipProvesItself()
+    {
+        byte[] palm = ModelCatalog.LoadVerified(ModelCatalog.Palm), hand = ModelCatalog.LoadVerified(ModelCatalog.Hand);
+        var gestures = ModelCatalog.LoadGestures();
+        var chips = GpuCatalog.Enumerate().Where(g => g.CheckSupport().Supported).ToList();
+        foreach (var layout in new[] { FrameLayout.Packed(PixelLayoutKind.Nv12, 1280, 720), FrameLayout.Packed(PixelLayoutKind.Yuy2, 640, 480) })
+        {
+            using var processor = Tracker(OrtFactory.CpuAdapter, YuvRange.Limited);
+            processor.Prepare(layout);
+            var (bytes, picture) = OrtFactory.PinnedBytes(layout.ByteLength);
+            using var owned = picture;
+            ChipTrial.DrawTest(bytes);
+            float[] expected = processor.Answers(picture);
+            Require(ChipTrial.Difference(expected, processor.Answers(picture)) == 0 && expected.All(float.IsFinite), "The processor must repeat its own answers.");
+            foreach (var chip in chips)
+            {
+                using var tracker = Tracker(chip.DxgiIndex, YuvRange.Limited);
+                tracker.Prepare(layout);
+                float apart = ChipTrial.Difference(tracker.Answers(picture), expected);
+                Require(apart <= ChipTrial.LargestDifference, $"{chip.Name} reads the {layout} test picture differently from the processor: {apart:0.0000}.");
+                Console.WriteLine($"PASS {chip.Name} reads the {layout} test picture as the processor does (largest difference {apart:0.0e0}, allowed {ChipTrial.LargestDifference:0.0e0}).");
+            }
+
+            int device = chips.FirstOrDefault()?.DxgiIndex ?? OrtFactory.CpuAdapter;
+            using var wrong = Tracker(device, YuvRange.Full);
+            wrong.Prepare(layout);
+            float different = ChipTrial.Difference(wrong.Answers(picture), expected);
+            var trial = new ChipTrial(Tracker(device, YuvRange.Full), Tracker(OrtFactory.CpuAdapter, YuvRange.Limited), new HandTrackerOptions(),
+                "A chip that reads colours wrongly", layout, Log);
+            for (int i = 0; i < 600 && !trial.Ready; i++) await Task.Delay(100);
+            Require(trial.Ready && double.IsNaN(trial.PictureMs), $"A chip whose answers are {different:0.000} away from the processor's was accepted.");
+            trial.Abandon();
+            Console.WriteLine($"PASS A chip that reads the {layout} test picture with the wrong colours ({different:0.000} away) stays out.");
+        }
+        Require(!(ChipTrial.Difference([.5f, float.NaN], [.5f, .5f]) <= ChipTrial.LargestDifference) &&
+            !(ChipTrial.Difference([float.PositiveInfinity], [.5f]) <= ChipTrial.LargestDifference) &&
+            !(ChipTrial.Difference([.5f], [.5f, .5f]) <= ChipTrial.LargestDifference), "Answers that are not numbers must never pass.");
+
+        HandTracker Tracker(int adapter, YuvRange range) => new(palm, hand, gestures,
+            new HandTrackerOptions { DxgiIndex = adapter, AllowCpuFallback = adapter < 0, Sampling = PictureSampling.Light, Range = range }, Log);
+    }
+
+    /// <summary>
+    /// A graphics chip that HandGI chose by itself: the processor works from the first picture, the chip takes over
+    /// when it is ready or stays out, pictures keep coming, and a stop never waits for it.
+    /// </summary>
+    private static async Task CheckChipJoinsLater()
+    {
+        byte[] palm = ModelCatalog.LoadVerified(ModelCatalog.Palm), hand = ModelCatalog.LoadVerified(ModelCatalog.Hand);
+        var gestures = ModelCatalog.LoadGestures();
+        var layout = FrameLayout.Packed(PixelLayoutKind.Yuy2, 640, 480);
+        var picture = new byte[layout.ByteLength];
+        var supported = GpuCatalog.Enumerate().Where(g => g.CheckSupport().Supported).ToList();
+        var chip = supported.FirstOrDefault(g => !g.IsNvidia) ?? supported.FirstOrDefault();
+
+        if (chip is null) Console.WriteLine("SKIP A chip takes over from the processor: this computer has no graphics chip for HandGI.");
+        else await Joins(chip.DxgiIndex, chip.Name, takesOver: true);
+        await Joins(99, "a chip that cannot run the models", takesOver: false);
+
+        await using var stopping = new GestureEngine(palm, hand, gestures, new FakeVolume(), Log);
+        long reports = 0;
+        stopping.ReportPublished += () => Interlocked.Increment(ref reports);
+        stopping.StartProcessing(Options(chip?.DxgiIndex ?? 99, "chip"), "Checks");
+        await Feed(stopping, () => Interlocked.Read(ref reports) > 0, 10, "The first picture was not processed.");
+        var clock = Stopwatch.StartNew();
+        await stopping.StopAsync();
+        Require(clock.Elapsed < TimeSpan.FromSeconds(3) && stopping.State == EngineState.Stopped, $"A stop waited {clock.Elapsed.TotalSeconds:0.0} s for a chip that was still getting ready.");
+        long before = Interlocked.Read(ref reports);
+        stopping.StartProcessing(Options(OrtFactory.CpuAdapter, "processor"), "Checks");
+        await Feed(stopping, () => Interlocked.Read(ref reports) > before, 10, "HandGI did not start again after the stop.");
+        Console.WriteLine($"PASS A stop while a chip gets ready takes {clock.ElapsedMilliseconds} ms, and HandGI starts again.");
+
+        EngineOptions Options(int adapter, string name) => new()
+        {
+            DxgiIndex = adapter, DeviceName = name, CompareWithProcessor = true, LightSampling = true, Preview = false,
+        };
+
+        async Task Joins(int adapter, string name, bool takesOver)
+        {
+            await using var engine = new GestureEngine(palm, hand, gestures, new FakeVolume(), Log);
+            long seen = 0, last = 0;
+            double longest = 0;
+            engine.ReportPublished += () =>
+            {
+                long now = QpcClock.Now100ns();
+                if (last != 0) longest = Math.Max(longest, QpcClock.ToMs(now - last));
+                last = now;
+                Interlocked.Increment(ref seen);
+            };
+            var start = Stopwatch.StartNew();
+            engine.StartProcessing(Options(adapter, name), "Checks");
+            await Feed(engine, () => Interlocked.Read(ref seen) > 0, 10, "The processor did not process the first picture.");
+            long first = start.ElapsedMilliseconds;
+            Require(engine.Device is { Adapter: OrtFactory.CpuAdapter } && Field(engine, "_trial") is not null,
+                "The processor must do the work while the chip gets ready.");
+            // An endless time for the processor decides for the chip; a chip that cannot run the models always loses.
+            await Feed(engine, () => Field(engine, "_trial") is null, 90, "The chip was never decided.",
+                () => { if (takesOver) SetField(engine, "_searchMs", double.PositiveInfinity); });
+            long settled = Interlocked.Read(ref seen);
+            await Feed(engine, () => Interlocked.Read(ref seen) > settled + 5, 10, "Pictures stopped after the decision.");
+            Require(engine.State == EngineState.Running && engine.Device!.Adapter == (takesOver ? adapter : OrtFactory.CpuAdapter),
+                $"{name}: the work is done by {engine.Device?.Name} in state {engine.State}.");
+            Require(settled > 5 && longest < 1000, $"{name}: {settled} pictures while it got ready, with a gap of {longest:0} ms.");
+            Console.WriteLine($"PASS {name}: the first picture after {first} ms on the processor, {settled} pictures while the chip got ready " +
+                              $"(longest gap {longest:0} ms), then {engine.Device?.Name} works.");
+        }
+
+        async Task Feed(GestureEngine engine, Func<bool> until, int seconds, string failure, Action? each = null)
+        {
+            var slot = (LatestFrameSlot)Field(engine, "_slot")!;
+            var limit = Stopwatch.StartNew();
+            while (!until())
+            {
+                Require(limit.Elapsed < TimeSpan.FromSeconds(seconds) && engine.State != EngineState.Faulted, $"{failure} {engine.StateMessage}");
+                each?.Invoke();
+                slot.Publish(picture, layout, QpcClock.Now100ns());
+                await Task.Delay(33);
+            }
+        }
     }
 
     private static async Task CheckModelDownloads()

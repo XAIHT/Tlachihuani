@@ -72,6 +72,13 @@ public sealed class GestureEngine : IAsyncDisposable
     private volatile bool _mirrorChanged;
     private volatile bool _previewWanted = true;
     private int _recordLabel = -1;
+    // The processor or a small graphics chip does the work: the engine then saves what nobody would notice.
+    private volatile bool _saving;
+    private long _handSeen100ns, _processed100ns;
+    // A graphics chip HandGI chose by itself: it gets ready beside the processor, which works from the first picture.
+    private HandTrackerOptions? _chipOptions;
+    private ChipTrial? _trial;
+    private double _searchMs; // the usual time for one picture without a hand, where the work is done now
 
     private FrameReport _reportBack = new();
     private FrameReport _reportFront = new();
@@ -126,6 +133,18 @@ public sealed class GestureEngine : IAsyncDisposable
 
     /// <summary>Raised on the processing thread; keep handlers short. Windows drain <see cref="TryDequeueEvent"/> instead.</summary>
     public event Action<GestureEvent>? GestureRaised;
+
+    /// <summary>
+    /// Raised on the processing thread after each frame's report is published, so a window can read it at once
+    /// instead of at its next timer tick. A handler only posts a message to its own thread.
+    /// </summary>
+    public event Action? ReportPublished;
+
+    /// <summary>The processor or a small graphics chip does the work: pictures can come slower than the camera takes them.</summary>
+    public bool SavesWork => _saving;
+
+    /// <summary>What does the work now; null until the first picture has settled it.</summary>
+    public DeviceInUse? Device { get; private set; }
 
     public EngineState State
     {
@@ -232,52 +251,7 @@ public sealed class GestureEngine : IAsyncDisposable
 
         try
         {
-            _options = options.Clone();
-            _faulted = false;
-            LastError = null;
-            _mirror = options.Mirror;
-            _mirrorChanged = false;
-            _previewWanted = true;
-            Interlocked.Exchange(ref _frames, 0);
-            _intervalEma = 0;
-            _lastFrameMs = double.NaN;
-            _consecutiveErrors = 0;
-            _cameraClockWarned = false;
-            _liveAt100ns = 0;
-            _latency.Clear();
-            lock (_reportGate)
-            {
-                _reportSeq = 0;
-                ResetGestureDeliveryLocked();
-                _gestureObservations.ResetStatistics();
-            }
-            lock (_previewGate) _previewSeq = 0;
-            while (_eventQueue.TryDequeue(out _)) { }
-
-            Scheduling = SchedulingPolicy.Decide(options.Scheduling, Environment.ProcessorCount);
-            _log.Info($"Scheduling: {Scheduling.Reason}");
-
-            _trackerOptions = new HandTrackerOptions
-            {
-                DxgiIndex = options.DxgiIndex,
-                AllowCpuFallback = options.AllowCpuFallback || options.DxgiIndex < 0,
-                Range = options.Range,
-                PalmThreshold = options.PalmThreshold,
-                PresenceThreshold = options.PresenceThreshold,
-            };
-            _tracker = new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log);
-            var profile = _profile.RuntimeCopy();
-            _active = profile;
-            _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
-            _decider = new GestureDecider(profile, _volume, ActionsArmed, _keys);
-            Volatile.Write(ref _pendingProfile, null);
-            _slot = new LatestFrameSlot();
-            _stop = false;
-
-            SetState(EngineState.Starting, $"Opening {camera.DisplayName}...");
-            var worker = new Thread(Loop) { IsBackground = true, Name = "HandGI engine" };
-            worker.Start();
-            _thread = worker;
+            StartProcessing(options, $"Opening {camera.DisplayName}...");
 
             CheckStartup(generation, token);
             var capture = await CameraCapture.OpenAsync(camera, format, shared, _log, token).ConfigureAwait(false);
@@ -317,6 +291,66 @@ public sealed class GestureEngine : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>Everything before the camera: a fresh state and the thread that waits for pictures. Checks use it without a camera.</summary>
+    internal void StartProcessing(EngineOptions options, string message)
+    {
+        _options = options.Clone();
+        _faulted = false;
+        LastError = null;
+        _mirror = options.Mirror;
+        _mirrorChanged = false;
+        _previewWanted = true;
+        Interlocked.Exchange(ref _frames, 0);
+        _intervalEma = 0;
+        _lastFrameMs = double.NaN;
+        _consecutiveErrors = 0;
+        _cameraClockWarned = false;
+        _liveAt100ns = 0;
+        _latency.Clear();
+        lock (_reportGate)
+        {
+            _reportSeq = 0;
+            ResetGestureDeliveryLocked();
+            _gestureObservations.ResetStatistics();
+        }
+        lock (_previewGate) _previewSeq = 0;
+        while (_eventQueue.TryDequeue(out _)) { }
+
+        Scheduling = SchedulingPolicy.Decide(options.Scheduling, Environment.ProcessorCount);
+        _log.Info($"Scheduling: {Scheduling.Reason}");
+
+        bool beside = options.CompareWithProcessor && options.DxgiIndex >= 0;
+        _chipOptions = beside ? TrackerOptions(options, options.DxgiIndex) : null;
+        _trackerOptions = TrackerOptions(options, beside ? Gpu.OrtFactory.CpuAdapter : options.DxgiIndex);
+        Device = null;
+        _saving = false;
+        _searchMs = 0;
+        _handSeen100ns = _processed100ns = 0;
+        _tracker = new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log);
+        var profile = _profile.RuntimeCopy();
+        _active = profile;
+        _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
+        _decider = new GestureDecider(profile, _volume, ActionsArmed, _keys);
+        Volatile.Write(ref _pendingProfile, null);
+        _slot = new LatestFrameSlot();
+        _stop = false;
+
+        SetState(EngineState.Starting, message);
+        var worker = new Thread(Loop) { IsBackground = true, Name = "HandGI engine" };
+        worker.Start();
+        _thread = worker;
+    }
+
+    private static HandTrackerOptions TrackerOptions(EngineOptions options, int adapter) => new()
+    {
+        DxgiIndex = adapter,
+        AllowCpuFallback = options.AllowCpuFallback || adapter < 0,
+        Range = options.Range,
+        PalmThreshold = options.PalmThreshold,
+        PresenceThreshold = options.PresenceThreshold,
+        Sampling = options.LightSampling ? PictureSampling.Light : null,
+    };
 
     public Task StopAsync() => StopAsync(preserveHandControl: false);
 
@@ -361,12 +395,14 @@ public sealed class GestureEngine : IAsyncDisposable
         var thread = _thread;
         if (thread is not null)
         {
-            bool joined = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+            // A graphics chip that you chose can need many seconds to get ready the first time.
+            int seconds = State == EngineState.Preparing ? 30 : 5;
+            bool joined = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(seconds))).ConfigureAwait(false);
             if (!joined)
             {
                 // The live worker still owns these fields. Clearing them allowed a restart to
                 // replace its tracker/slot while it was using them: retain ownership and refuse.
-                const string message = "The processing thread did not stop within 5 seconds. Restart is unavailable until that worker exits; close HandGI if its driver remains blocked.";
+                string message = $"The processing thread did not stop within {seconds} seconds. Restart is unavailable until that worker exits; close HandGI if its driver remains blocked.";
                 _armed = false;
                 _faulted = true;
                 LastError = message;
@@ -378,9 +414,11 @@ public sealed class GestureEngine : IAsyncDisposable
 
         _preview?.Dispose();
         _tracker?.Dispose();
+        _trial?.Abandon();
         _slot?.Dispose();
         _preview = null;
         _tracker = null;
+        _trial = null;
         _slot = null;
         if (State != EngineState.Faulted && State != EngineState.Stopped) SetState(EngineState.Stopped, "Stopped.");
     }
@@ -483,6 +521,7 @@ public sealed class GestureEngine : IAsyncDisposable
             if (report.Timestamp100ns >= _gestureCutoff100ns && _gestureObservations.Publish(GestureObservation.From(report)))
                 _gestureGeneration++;
         }
+        ReportPublished?.Invoke();
     }
 
     /// <summary>Hands the newest GPU-rendered BGRA preview to <paramref name="sink"/> (under a lock: copy, do not keep).</summary>
@@ -551,7 +590,7 @@ public sealed class GestureEngine : IAsyncDisposable
                 if (frame is null) continue;
                 try
                 {
-                    if (!_faulted)
+                    if (!_faulted && !Resting(frame))
                     {
                         ProcessFrame(frame);
                         _consecutiveErrors = 0;
@@ -573,6 +612,10 @@ public sealed class GestureEngine : IAsyncDisposable
         }
     }
 
+    /// <summary>A picture nobody misses: no window shows the camera, no hand has been in view for a while, and the last look was a moment ago.</summary>
+    private bool Resting(FrameBuffer frame) => _saving && !(_previewWanted && _preview is not null) && Volatile.Read(ref _recordLabel) < 0 &&
+        SchedulingPolicy.Rests(frame.ArrivedTime100ns, _handSeen100ns, _processed100ns);
+
     private void ProcessFrame(FrameBuffer frame)
     {
         var tracker = _tracker!;
@@ -581,6 +624,12 @@ public sealed class GestureEngine : IAsyncDisposable
         {
             lock (_reportGate) ResetGestureDeliveryLocked(newControlSession: false);
             Prepare(tracker, layout);
+        }
+        else if (_trial is { Ready: true } && _searchMs > 0 && Volatile.Read(ref _recordLabel) < 0 &&
+            SchedulingPolicy.MayMove(frame.ArrivedTime100ns, _handSeen100ns))
+        {
+            SettleTrial();
+            tracker = _tracker!;
         }
         if (_mirrorChanged)
         {
@@ -601,6 +650,13 @@ public sealed class GestureEngine : IAsyncDisposable
         // Both ROI crops consume this same raw frame; no result from an older frame is carried forward.
         tracker.Process(frame.Value, _obs, _leftHand, _rightHand);
         long afterGpu = QpcClock.Now100ns();
+        _processed100ns = frame.ArrivedTime100ns;
+        if (_obs.HasHand || _handSeen100ns == 0) _handSeen100ns = frame.ArrivedTime100ns;
+        if (!_obs.HasHand)
+        {
+            double searched = QpcClock.ToMs(afterGpu - start);
+            _searchMs = _searchMs <= 0 ? searched : _searchMs * 0.8 + searched * 0.2;
+        }
 
         bool recording;
         int recorded;
@@ -672,7 +728,7 @@ public sealed class GestureEngine : IAsyncDisposable
         if (_preview is not null && _previewWanted) RenderPreview(frame);
 
         if (frames == 1)
-            _log.Info($"First frame processed: GPU {_obs.PalmMs + _obs.HandMs:0.0} ms (first run, includes warm-up); it waited {arrivalToDecision:0} ms for the one-time GPU graph build. Live figures follow every 15 s.");
+            _log.Info($"First frame processed: models {_obs.PalmMs + _obs.HandMs:0.0} ms (first run, includes warm-up); it waited {arrivalToDecision:0} ms for the one-time graph build. Live figures follow every 15 s.");
     }
 
     /// <summary>Every 15 s while running: what the camera delivers versus what HandGI processes, and where the time goes.</summary>
@@ -703,7 +759,7 @@ public sealed class GestureEngine : IAsyncDisposable
             ? $"camera → decision p50 {l.P50:0.0} ms (p95 {l.P95:0.0}), of which inside HandGI p50 {l.ArrivalP50:0.0} ms (p95 {l.ArrivalP95:0.0})"
             : $"arrival → decision p50 {l.ArrivalP50:0.0} ms (p95 {l.ArrivalP95:0.0})";
         _log.Info($"Live: the camera delivers {cameraFps:0.0} fps, HandGI processes {processedFps:0.0} fps " +
-                  $"({l.Replaced} skipped for a newer frame{(busy > 0 ? $", {busy} while copying" : "")}); {total}; GPU p50 {l.GpuP50:0.0} ms (p95 {l.GpuP95:0.0}). " +
+                  $"({l.Replaced} skipped for a newer frame{(busy > 0 ? $", {busy} while copying" : "")}); {total}; models p50 {l.GpuP50:0.0} ms (p95 {l.GpuP95:0.0}). " +
                   $"Gesture delivery since camera start: largest batch {largest}, {dropped} classified observations lost to overflow.");
     }
 
@@ -714,10 +770,16 @@ public sealed class GestureEngine : IAsyncDisposable
             throw new NotSupportedException(
                 $"The camera mode {layout} needs {layout.ByteLength / 1048576.0:0.0} MB per frame; the GPU sampler reads up to 16 MB. Choose 1920x1080 or smaller.");
         }
-        SetState(EngineState.Preparing, $"Building the GPU graphs for {layout}...");
+        SetState(EngineState.Preparing, $"Preparing the hand models for {layout}...");
         _preview?.Dispose();
         _preview = null;
         tracker.Prepare(layout);
+        SaveWork(tracker, _trackerOptions.DxgiIndex < 0);
+        _trial?.Abandon();
+        _trial = _chipOptions is { } chip
+            ? new ChipTrial(new HandTracker(_palmModel, _handModel, _gestures, chip, _log), new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log),
+                chip, DeviceName(chip.DxgiIndex), layout, _log)
+            : null;
         if (_options.Preview)
         {
             try
@@ -731,10 +793,50 @@ public sealed class GestureEngine : IAsyncDisposable
         }
         _intervalEma = 0;
         _lastFrameMs = double.NaN;
-        string device = _options.DxgiIndex < 0
-            ? "the CPU (compatibility mode)"
-            : string.IsNullOrEmpty(_options.DeviceName) ? $"GPU adapter {_options.DxgiIndex}" : _options.DeviceName;
-        SetState(EngineState.Running, $"Running on {device} · {layout} · GPU graphs built in {tracker.LastBuildMs:0} ms");
+        ShowRunning(tracker);
+    }
+
+    private void ShowRunning(HandTracker tracker)
+    {
+        string name = DeviceName(_trackerOptions.DxgiIndex);
+        Device = new DeviceInUse(_trackerOptions.DxgiIndex, name);
+        SetState(EngineState.Running, $"Running on {name} · {tracker.Layout} · ready in {tracker.LastBuildMs:0} ms" +
+            (_trial is null ? "" : $" · getting {_trial.Name} ready"));
+    }
+
+    private string DeviceName(int adapter) => adapter < 0 ? "the processor"
+        : string.IsNullOrEmpty(_options.DeviceName) ? $"GPU adapter {adapter}" : _options.DeviceName;
+
+    /// <summary>
+    /// The chip is ready: it takes over unless the processor is clearly faster for the same work, one picture
+    /// without a hand. No hand is in view now, so no gesture is interrupted.
+    /// </summary>
+    private void SettleTrial()
+    {
+        var trial = _trial!;
+        _trial = null;
+        _chipOptions = null; // settled until the next start
+        double chipMs = trial.PictureMs;
+        bool wins = SchedulingPolicy.ChipWins(chipMs, _searchMs);
+        if (double.IsFinite(chipMs)) // otherwise the trial has already said why
+            _log.Info($"One picture without a hand takes {chipMs:0.0} ms on {trial.Name} and {_searchMs:0.0} ms on the processor: HandGI uses {(wins ? trial.Name : "the processor")}.");
+        if (wins)
+        {
+            lock (_reportGate) ResetGestureDeliveryLocked(newControlSession: false);
+            _tracker!.Dispose();
+            _tracker = trial.Tracker;
+            _trackerOptions = trial.Options;
+            _tracker.SetClassifier(_active.IsTrained ? _active.Weights : null, HeadClasses(_active));
+            SaveWork(_tracker, SchedulingPolicy.SavesWork(processor: false, chipMs));
+        }
+        else trial.Abandon();
+        ShowRunning(_tracker!);
+    }
+
+    private void SaveWork(HandTracker tracker, bool saving)
+    {
+        _saving = saving;
+        tracker.SecondHandEvery = saving ? SchedulingPolicy.SavingSecondHandEvery : 1;
     }
 
     private void ApplyPendingProfile()
@@ -823,7 +925,7 @@ public sealed class GestureEngine : IAsyncDisposable
         {
             _faulted = true;
             LastError = ex.Message;
-            _log.Error($"Could not prepare the GPU pipeline for {layout}", ex);
+            _log.Error($"Could not prepare the hand models for {layout}", ex);
             _log.Debug(ex.ToString());
             SetState(EngineState.Faulted, ex.Message);
             return;

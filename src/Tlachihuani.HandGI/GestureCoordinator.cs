@@ -15,6 +15,7 @@ internal sealed partial class AppController
     private readonly GestureRuntime gestureRuntime = new();
     private readonly GestureAttemptTrace attemptTrace = new();
     private readonly GestureObservation[] gestureReports = new GestureObservation[GestureEngine.GestureObservationCapacity];
+    private bool pumpingGestures;
     private double gestureFps;
     private long gestureDeliveryEpoch;
     private bool gestureWasArmed;
@@ -25,8 +26,13 @@ internal sealed partial class AppController
     private GesturePracticeForm? gesturePractice;
     private readonly GestureRuntime practiceRuntime = new();
     private Guid? practiceId;
+    // A completion belongs to one camera frame, and a window draws less often than the camera delivers
+    // frames. Every practiced completion waits here, with its frame, until the practice window shows it.
+    private const int PracticeCompletionLimit = 16;
+    private readonly Queue<(GestureCompletion Completion, GestureFrame Frame)> practiceCompletions = new();
     internal string GestureStatus { get; private set; } = "Camera off.";
     internal GestureRuntimeResult GestureFeedback { get; private set; } = new(GestureRuntimeStatus.Idle, "Camera off.");
+    /// <summary>The newest practice frame's result. Its completion lasts one frame: take it from <see cref="TakePracticeCompletion"/>.</summary>
     internal GestureRuntimeResult PracticeFeedback => practiceRuntime.LastResult;
     internal GestureFrame? LatestGestureFrame { get; private set; }
     internal bool GesturePracticeVisible => gesturePractice is { IsDisposed: false, Visible: true };
@@ -55,6 +61,7 @@ internal sealed partial class AppController
         WindowActions.Cancel("The gesture library changed. Start again.");
         if (practiceId is Guid id)
         {
+            practiceCompletions.Clear();
             var definition = GestureLibrary.Get(id);
             if (definition is not null && definition.Sequence.Validate() is null)
             {
@@ -151,7 +158,16 @@ internal sealed partial class AppController
 
     internal void PumpGestures()
     {
-        if (IsClosed) return;
+        // The service, the practice window and a held window all pump. An action can run the message loop
+        // for a moment (Windows calls), so a pump never starts inside another one.
+        if (IsClosed || pumpingGestures) return;
+        pumpingGestures = true;
+        try { PumpGestureFrames(); }
+        finally { pumpingGestures = false; }
+    }
+
+    private void PumpGestureFrames()
+    {
         long now100ns = QpcClock.Now100ns();
         long now = now100ns / 10_000;
         bool running = Engine?.State == EngineState.Running;
@@ -164,6 +180,7 @@ internal sealed partial class AppController
                 LatestGestureFrame = null;
                 gestureRuntime.Reset("Camera off.");
                 practiceRuntime.Reset("Camera off. Start the camera when you are ready.");
+                practiceCompletions.Clear();
                 WindowActions.Cancel("Camera off.");
             }
             gestureFps = 0;
@@ -173,6 +190,7 @@ internal sealed partial class AppController
             return;
         }
         var source = Engine!;
+        gestureRuntime.CountsSlowPictures = practiceRuntime.CountsSlowPictures = source.SavesWork;
         int count = source.DrainGestureObservations(gestureReports, out bool interrupted, out bool newControlSession, out long generation);
         ConsumeGestureObservations(gestureReports.AsSpan(0, count), interrupted, armed, now100ns, source, generation, newControlSession);
         if (count == 0)
@@ -257,7 +275,7 @@ internal sealed partial class AppController
                     WithholdPending("The camera update arrived too late to act.");
                 else if (pendingWindow == 0 || pendingWindow != report.Foreground)
                     WithholdPending("The active window changed before the action.");
-                else if (!GestureMotion.MatchesCompletion(pending, frame))
+                else if (!GestureMotion.StillFinishes(pending, frame))
                     WithholdPending("The finishing hand pose changed before the action.");
             }
             var guard = new GestureDispatchGuard(source, generation, pending is null ? report.Timestamp100ns : pendingCapture);
@@ -321,7 +339,7 @@ internal sealed partial class AppController
         var practiceResult = practiceId.HasValue ? practiceRuntime.Process(frame) : null;
         GestureFeedback = gestureRuntime.Process(frame);
         if (armed && newest && pending is not null && GestureFeedback.Status == GestureRuntimeStatus.Correct &&
-            GestureFeedback.GestureId == pending.GestureId && GestureFeedback.Completion is null && GestureMotion.MatchesCompletion(pending, frame))
+            GestureFeedback.GestureId == pending.GestureId && GestureFeedback.Completion is null && GestureMotion.StillFinishes(pending, frame))
             GestureFeedback = GestureFeedback with { Status = GestureRuntimeStatus.Correct, Completion = pending,
                 GestureId = pending.GestureId, GestureName = pending.Name };
         if (armed) attemptTrace.Observe(GestureFeedback, frame, received100ns, Log);
@@ -358,8 +376,12 @@ internal sealed partial class AppController
                     "Hand control is paused. No action was performed. Turn on hand control to use this gesture.");
         }
         if (practiceResult?.Completion is { } practiced)
+        {
+            practiceCompletions.Enqueue((practiced, frame));
+            while (practiceCompletions.Count > PracticeCompletionLimit) practiceCompletions.Dequeue();
             NotifyGestureCompletion(practiced, GestureNotificationKind.Practice,
                 "Practice only — no real window action. Your gesture was recognized correctly.");
+        }
         if (armed && Environment.TickCount64 < gestureActionMessageUntil) GestureStatus = gestureActionMessage;
         else if (!armed && gestureSuspensions == 0) GestureStatus = "Paused · " + GestureStatus;
         if (newest)
@@ -492,7 +514,7 @@ internal sealed partial class AppController
         gestureActionMessageUntil = Environment.TickCount64 + 4000;
     }
 
-    private static GestureHandSample Sample(GestureObservedHand hand) => new(hand.Visible, hand.TrackId,
+    internal static GestureHandSample Sample(GestureObservedHand hand) => new(hand.Visible, hand.TrackId,
         hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY)
     {
         LandmarkCorroborated = hand.LandmarkCorroborated, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
@@ -510,11 +532,20 @@ internal sealed partial class AppController
         if (problem is not null) throw new InvalidOperationException(problem);
         definition.Enabled = true; // Practice a disabled gesture without enabling it in the library.
         ResetGestureDelivery();
+        practiceCompletions.Clear();
         practiceRuntime.Configure([definition]);
         practiceId = id;
     }
-    internal void ResetGesturePractice() { ResetGestureDelivery(); practiceRuntime.Reset(); }
-    internal void EndGesturePractice() { ResetGestureDelivery(); practiceId = null; practiceRuntime.Configure([]); }
+    internal void ResetGesturePractice() { ResetGestureDelivery(); practiceCompletions.Clear(); practiceRuntime.Reset(); }
+    internal void EndGesturePractice() { ResetGestureDelivery(); practiceCompletions.Clear(); practiceId = null; practiceRuntime.Configure([]); }
+
+    /// <summary>
+    /// The next practiced gesture the window has not shown yet, with the camera frame that finished it. The
+    /// service and the window both consume camera frames, several at a time, so the newest result alone
+    /// would miss every gesture that finished just before its last frame.
+    /// </summary>
+    internal (GestureCompletion Completion, GestureFrame Frame)? TakePracticeCompletion() =>
+        practiceCompletions.TryDequeue(out var next) ? next : null;
 
     internal void ShowGesturePractice(IWin32Window owner, Guid id)
     {

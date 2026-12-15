@@ -78,6 +78,17 @@ internal sealed class GestureRuntime
     /// never finish it. An unassigned (uncertain) hand never counts as absent.
     /// </summary>
     internal const int HandAbsenceMilliseconds = 500;
+    /// <summary>The time between two pictures that the configured holds were made for: a camera at 30 pictures a second.</summary>
+    private const long UsualPicture100ns = 333_334;
+    private const long MaximumPictureCredit100ns = 1_000_000;
+    /// <summary>
+    /// The processor or a small graphics chip does the work, so pictures come slower than the camera takes them. A sign
+    /// was shown before its first picture and after its last one: what each gap exceeds 1/30 s then counts as held, and
+    /// a sign still needs two pictures. Off, or at 30 pictures a second, the timing is exactly the configured one.
+    /// The shorter of the last two gaps decides, so one hiccup adds nothing.
+    /// </summary>
+    internal bool CountsSlowPictures { get; set; }
+    private long _lastGap100ns, _pictureCredit100ns;
     private Candidate[] _candidates = [];
     // A passive start can accumulate hand-absence evidence before the attempt clock begins.
     // Such libraries use the full matcher even while idle. So do starts that ask for Present:
@@ -167,6 +178,10 @@ internal sealed class GestureRuntime
             frame.Sequence < 0 || frame.Sequence <= _lastSequence || timestamp <= _lastTimestamp100ns)
             return Cancel("An old camera frame was ignored. Start the gesture again.");
         bool gap = _lastTimestamp100ns >= 0 && timestamp - _lastTimestamp100ns > MaximumFrameGapMilliseconds * 10_000L;
+        long sincePrevious100ns = _lastTimestamp100ns >= 0 && !gap ? timestamp - _lastTimestamp100ns : 0;
+        _pictureCredit100ns = CountsSlowPictures
+            ? Math.Clamp(Math.Min(sincePrevious100ns, _lastGap100ns) - UsualPicture100ns, 0, MaximumPictureCredit100ns) : 0;
+        _lastGap100ns = sincePrevious100ns;
         _lastSequence = frame.Sequence;
         _lastTimestamp100ns = timestamp;
         _lastFrame = frame;
@@ -241,7 +256,7 @@ internal sealed class GestureRuntime
                     candidate.FirstPairObserved = true;
                 }
                 // A locked stage is kept, and may finish, on weaker evidence than it took to start.
-                bool ready = candidate.Observe(state, frame, out bool held);
+                bool ready = candidate.Observe(state, frame, _pictureCredit100ns, out bool held);
                 if (pair || held) candidate.PendingId = state.Id;
                 if (ready) { next = state; break; }
             }
@@ -342,7 +357,7 @@ internal sealed class GestureRuntime
                 if (!pair || !candidate.StartedAt100ns.HasValue) continue;
                 candidate.FirstPairObserved = true;
             }
-            bool stageReady = candidate.Observe(state, frame, out bool held);
+            bool stageReady = candidate.Observe(state, frame, _pictureCredit100ns, out bool held);
             candidate.PendingId = pair || held ? state.Id : null;
             if (stageReady) ready = true;
         }
@@ -556,15 +571,15 @@ internal sealed class GestureRuntime
             foreach (var edge in definition.Sequence.Transitions) edges[edge.From].Add(States[edge.To]);
             Next = edges.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray());
         }
-        internal bool Observe(GestureState state, GestureFrame frame, out bool held)
+        internal bool Observe(GestureState state, GestureFrame frame, long credit100ns, out bool held)
         {
             if (!_holds.TryGetValue(state.Id, out var hold)) _holds[state.Id] = hold = new StageHold();
-            return hold.Update(state, frame, Definition.MinimumConfidence, _lock100ns, out held);
+            return hold.Update(state, frame, Definition.MinimumConfidence, _lock100ns, credit100ns, out held);
         }
         // Keeps the parked stage's lock current, so brief noise never unparks it.
         internal void KeepParked(GestureFrame frame)
         {
-            if (_park is not null && CurrentId is Guid id) _park.Update(States[id], frame, Definition.MinimumConfidence, _lock100ns, out _);
+            if (_park is not null && CurrentId is Guid id) _park.Update(States[id], frame, Definition.MinimumConfidence, _lock100ns, 0, out _);
         }
         internal void Accept(GestureState next)
         {
@@ -603,15 +618,15 @@ internal sealed class GestureRuntime
     {
         private readonly LaneHold _left = new(), _right = new();
         // `held`: every lane matches this frame, clearly or on the weaker evidence that keeps a lock.
-        internal bool Update(GestureState state, GestureFrame frame, float confidence, long lock100ns, out bool held)
+        internal bool Update(GestureState state, GestureFrame frame, float confidence, long lock100ns, long credit100ns, out bool held)
         {
             bool distinct = !GestureHandCondition.NeedsHand(state.LeftSign) || !GestureHandCondition.NeedsHand(state.RightSign) ||
                 frame.Left.TrackId != frame.Right.TrackId;
             bool leftReady = _left.Update(state.LeftSign, state.LeftHoldMilliseconds, frame.Left, confidence,
-                distinct && (!frame.HandPresenceUncertain || state.LeftSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns,
+                distinct && (!frame.HandPresenceUncertain || state.LeftSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns, credit100ns,
                 out bool leftHeld);
             bool rightReady = _right.Update(state.RightSign, state.RightHoldMilliseconds, frame.Right, confidence,
-                distinct && (!frame.HandPresenceUncertain || state.RightSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns,
+                distinct && (!frame.HandPresenceUncertain || state.RightSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns, credit100ns,
                 out bool rightHeld);
             held = leftHeld && rightHeld;
             return leftReady && rightReady;
@@ -642,7 +657,8 @@ internal sealed class GestureRuntime
         // sign is seen again. Missing for the lock time or longer unlocks it. A different physical
         // hand unlocks it at once.
         // The lane is ready after lock time + hold, counted from the lock's first sample, on a
-        // sample that matches. Holding longer keeps it ready: every hold is an "at least".
+        // sample that matches. Holding longer keeps it ready: every hold is an "at least". A sign of
+        // a visible hand is also credited with the time that slow pictures stand for (_pictureCredit100ns).
         private long _track, _since100ns, _firstSeen100ns, _firstSeenTrack;
         private long? _missingSince100ns;
         private int _seen;
@@ -651,7 +667,7 @@ internal sealed class GestureRuntime
         internal bool Holding => Locked || _seen > 0;
 
         internal bool Update(string? condition, int milliseconds, GestureHandSample hand, float confidence, bool eligible,
-            long now, long lock100ns, out bool matched)
+            long now, long lock100ns, long credit100ns, out bool matched)
         {
             matched = eligible && GestureHandCondition.Matches(hand, condition, confidence);
             if (condition == GestureHandCondition.Indifferent) return matched;
@@ -686,6 +702,7 @@ internal sealed class GestureRuntime
                 _track = track;
             }
             _missingSince100ns = null;
+            if (GestureHandCondition.NeedsHand(condition)) now += credit100ns; // always two pictures or more
             return now - _since100ns >= lock100ns + milliseconds * 10_000L;
         }
     }

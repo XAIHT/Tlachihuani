@@ -65,7 +65,7 @@ public static class HandGraphs
     public const string PreviewAffine = "preview_affine";
     public const string PreviewOut = "preview_bgra";
 
-    public static byte[] BuildPalm(byte[] palmModel, FrameLayout layout, YuvRange range)
+    public static byte[] BuildPalm(byte[] palmModel, FrameLayout layout, YuvRange range, PictureSampling sampling)
     {
         var info = OnnxModelInfo.Parse(palmModel);
         var input = ImageInput(info, PalmSize);
@@ -78,7 +78,7 @@ public static class HandGraphs
         var frame = g.Input(Frame, OnnxType.UInt8, layout.ByteLength);
         var affine = g.Input(PalmAffine, OnnxType.Float, 2, 3);
 
-        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, PalmSize, PalmSize, bilinear: true, range);
+        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, PalmSize, PalmSize, sampling.Interpolated, range, sampling.Palm);
         EmitModelInput(g, rgb, input, PalmSize);
         g.MarkModelPosition();
 
@@ -107,7 +107,7 @@ public static class HandGraphs
         return OnnxModelSurgeon.Compose(palmModel, g, input.Name);
     }
 
-    public static byte[] BuildHand(byte[] handModel, FrameLayout layout, YuvRange range, MediaPipeGestureModel gestures)
+    public static byte[] BuildHand(byte[] handModel, FrameLayout layout, YuvRange range, MediaPipeGestureModel gestures, PictureSampling sampling)
     {
         var info = OnnxModelInfo.Parse(handModel);
         var input = ImageInput(info, HandSize);
@@ -133,7 +133,7 @@ public static class HandGraphs
         var b3 = g.Input(ClfB3, OnnxType.Float, 1, MaxClasses);
         var mask = g.Input(ClfMask, OnnxType.Float, 1, MaxClasses);
 
-        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, HandSize, HandSize, bilinear: true, range);
+        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, HandSize, HandSize, sampling.Interpolated, range, sampling.Hand);
         EmitModelInput(g, rgb, input, HandSize);
         g.MarkModelPosition();
 
@@ -182,12 +182,12 @@ public static class HandGraphs
     }
 
     /// <summary>A standalone sampler graph (used by the self-test to compare GPU sampling with a CPU reference).</summary>
-    public static byte[] BuildSamplerProbe(FrameLayout layout, int outW, int outH, bool bilinear, YuvRange range)
+    public static byte[] BuildSamplerProbe(FrameLayout layout, int outW, int outH, bool bilinear, YuvRange range, int samples = 1)
     {
         var g = new OnnxGraph("hgi_");
         var frame = g.Input(Frame, OnnxType.UInt8, layout.ByteLength);
         var affine = g.Input(RoiAffine, OnnxType.Float, 2, 3);
-        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, outW, outH, bilinear, range);
+        var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, outW, outH, bilinear, range, samples);
         g.IdentityTo(rgb, "rgb");
         g.Output("rgb", OnnxType.Float, outW * outH, 3);
         return g.ToModel("handgi_sampler_probe");

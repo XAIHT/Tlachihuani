@@ -249,11 +249,11 @@
         <text x="410" y="85" fill="#C9A9B1" font-size="9.5">chosen in Camera…</text>
         <rect x="500" y="54" width="150" height="38" rx="9" fill="#1E1419" stroke="#6B3F4C"/>
         <text x="575" y="70" fill="#FFE1E6" font-size="11.5" font-weight="700">3 hand models</text>
-        <text x="575" y="85" fill="#C9A9B1" font-size="9.5">DirectML · NVIDIA GPU</text>
+        <text x="575" y="85" fill="#C9A9B1" font-size="9.5">Graphics chip or processor</text>
         <rect x="676" y="54" width="100" height="38" rx="9" fill="#1E1419" stroke="#6B3F4C"/>
         <text x="726" y="70" fill="#FFE1E6" font-size="11.5" font-weight="700">Windows actions</text>
         <text x="726" y="85" fill="#C9A9B1" font-size="9.5">Volume · desktop</text>
-        <text x="563" y="108" fill="#A8B9C0" font-size="10">Needs a GTX 1060 or newer · or CPU compatibility mode (≤ 4 threads)</text>
+        <text x="563" y="108" fill="#A8B9C0" font-size="10">NVIDIA card, another DirectX 12 chip or the processor (≤ 4 threads)</text>
       </g>
       <line x1="473" y1="73" x2="496" y2="73" stroke="#FDA4AF" stroke-width="1.6" marker-end="url(#arrow-rose)"/>
       <line x1="653" y1="73" x2="672" y2="73" stroke="#FDA4AF" stroke-width="1.6" marker-end="url(#arrow-rose)"/>
