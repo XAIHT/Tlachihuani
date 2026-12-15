@@ -87,16 +87,16 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.7.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 15 December 2026 gives a new Windows user the following six gestures. All of them start switched on except **Next Page**. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.7.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 15 December 2026 enables the following six gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
 
-| Gesture in Dynamics | Hand | Sequence after Present | Starts |
-|---|---|---|---|
-| **Minimize Window** | Right | Open hand → Closed fist | On |
-| **Maximize-Window** | Right | Closed fist → Open hand | On |
-| **Open Start** | Left | Closed fist → Open hand | On |
-| **Move Window** | Right | Claw open → Claw closed, with **Lock** | On |
-| **Prev Page**, presses Page Up | Left | Back of the hand → Open hand | On |
-| **Next Page**, presses Page Down | Right | Back of the hand → Open hand | Off |
+| Gesture in Dynamics | Hand | Sequence after Present |
+|---|---|---|
+| **Minimize Window** | Right | Open hand → Closed fist |
+| **Maximize-Window** | Right | Closed fist → Open hand |
+| **Open Start** | Left | Closed fist → Open hand |
+| **Move Window** | Right | Claw open → Claw closed, with **Lock** |
+| **Prev Page**, presses Page Up | Left | Back of the hand → Open hand |
+| **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
 
 Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 

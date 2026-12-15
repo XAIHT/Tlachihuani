@@ -355,7 +355,7 @@
       {
         "Id": "6753f698-74f5-4cb9-88c2-bf6a7a70e20d",
         "Name": "Next Page",
-        "Enabled": false,
+        "Enabled": true,
         "Action": 8,
         "MinimumConfidence": 0.55,
         "Sequence": {
