@@ -1,6 +1,6 @@
 # Integration checks
 
-For **[1.6.0](../../docs/releases/v1.6.0.md)**, run the source tests from
+For **[1.7.0](../../docs/releases/v1.7.0.md)**, run the source tests from
 one verified visible foreground console with the prepared Python environment and
 the private libtorrent package on its module path:
 

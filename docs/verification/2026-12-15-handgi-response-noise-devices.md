@@ -3,7 +3,7 @@
 Ángela reported that a correct gesture sometimes did nothing, not even in Practice's sample
 window. She asked whether the picture analysis is free of noise and whether recognition and
 response can improve. HandGI is open source, so it also has to work on computers without an
-NVIDIA card. This work follows [Tlachihuani 1.6.0](../releases/v1.6.0.md).
+NVIDIA card. This work is in [Tlachihuani 1.7.0](../releases/v1.7.0.md).
 
 ## What was wrong
 

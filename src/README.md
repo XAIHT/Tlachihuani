@@ -1,6 +1,6 @@
 # Source components
 
-The [1.6.0](../docs/releases/v1.6.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
+The [1.7.0](../docs/releases/v1.7.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
 
 | Release component | Role |
 |---|---|
