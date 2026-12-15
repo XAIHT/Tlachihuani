@@ -4,7 +4,7 @@
 
 ## HandGI static signs, lock and page keys · 1.6.0
 
-[1.6.0](docs/releases/v1.6.0.md) gives Statics eight ready-made signs: Thumb up, Thumb down and Peace and love (mute) start on; Open hand, Back of the hand, Closed fist, Claw open and Claw closed start off with no action. Page Up and Page Down are new actions. A sign used by an enabled Dynamics gesture is locked (🔒) in Statics. Back of the hand is a sign choice in Dynamics, and Statics and Dynamics share the Gestures page evenly. The source builds cleanly and eight HandGI check groups and the visible layout check pass with the camera off; recognizing Back of the hand with a live camera has not been tried yet. [Using HandGI](docs/handgi.md)
+[1.6.0](docs/releases/v1.6.0.md) gives Statics eight ready-made signs: Thumb up, Thumb down and Peace and love (mute) start on; Open hand, Back of the hand, Closed fist, Claw open and Claw closed start off with no action. Page Up and Page Down are new actions for both static signs and Dynamics gestures. A sign used by an enabled Dynamics gesture is locked (🔒) in Statics. Back of the hand is a sign choice in Dynamics, and Statics and Dynamics share the Gestures page evenly. The source builds cleanly and eight HandGI check groups, the visible layout check, the gesture editor's 180 checks and the window-action checks pass with the camera off; recognizing Back of the hand with a live camera has not been tried yet. [Using HandGI](docs/handgi.md)
 
 ## HandGI capture after uninstall · 1.5.2
 

@@ -74,7 +74,8 @@ internal sealed class MoveWindowForm : Form
         BackColor = Studio.Surface;
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size(1240, 730);
-        MinimumSize = SizeFromClientSize(new Size(940, 580));
+        // Wide enough that each hand field shows the longest sign name, "Back of the hand", in full.
+        MinimumSize = SizeFromClientSize(new Size(1000, 580));
         StartPosition = FormStartPosition.CenterParent;
         // A minimized modal editor needs its own taskbar entry so the user can
         // restore it while its owner is disabled by ShowDialog.

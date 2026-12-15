@@ -90,7 +90,7 @@
   <tr>
     <td colspan="2" valign="top">
       <h3>HandGI gestures</h3>
-      <p>Adjust or mute the volume, or press Page Up and Page Down, with a static sign, or build a sequence that moves, closes, minimizes, maximizes or restores the active window, or opens Start. Camera images are processed on your PC.</p>
+      <p>Adjust or mute the volume, or press Page Up and Page Down, with a static sign, or build a sequence that moves, closes, minimizes, maximizes or restores the active window, opens Start, or presses Page Up or Page Down. Camera images are processed on your PC.</p>
       <ul>
         <li>Eight ready-made signs: <b>Thumb up</b> and <b>Thumb down</b> turn the volume up and down and <b>Peace and love</b> (the V sign) mutes or unmutes. <b>Open hand</b>, <b>Back of the hand</b>, <b>Closed fist</b>, <b>Claw open</b> and <b>Claw closed</b> start switched off, ready for an action such as Page Up or Page Down. A sign that an enabled gesture uses is locked (🔒) here. Teach your own sign by showing it three times.</li>
         <li>In <b>Gestures → Dynamics</b>, choose a sign or hand condition for each side at each stage. Practice on a sample window, then turn on the gesture and hand control.</li>
@@ -353,7 +353,7 @@ This development profile does not enable Internet access, modify installed appli
 
 ## What's new in 1.6.0
 
-Released 15 December 2026, [**1.6.0**](docs/releases/v1.6.0.md) gives HandGI's **Statics** eight ready-made signs. The V sign (**Peace and love**) mutes or unmutes; **Open hand**, **Back of the hand**, **Closed fist**, **Claw open** and **Claw closed** start switched off for you to assign. Two new actions, **Page Up (Re Pág)** and **Page Down (Av Pág)**, can be given to any sign. A sign that an enabled gesture in **Dynamics** uses is locked (🔒) in Statics, so it never also changes the sound or presses a key. **Back of the hand** is also a sign choice for gestures, and Statics and Dynamics now share the Gestures page evenly. [Release notes](docs/releases/v1.6.0.md) · [Using HandGI](docs/handgi.md)
+Released 15 December 2026, [**1.6.0**](docs/releases/v1.6.0.md) gives HandGI's **Statics** eight ready-made signs. The V sign (**Peace and love**) mutes or unmutes; **Open hand**, **Back of the hand**, **Closed fist**, **Claw open** and **Claw closed** start switched off for you to assign. Two new actions, **Page Up (Re Pág)** and **Page Down (Av Pág)**, can be given to any sign in Statics and to any gesture in Dynamics; none is assigned to begin with. A sign that an enabled gesture in **Dynamics** uses is locked (🔒) in Statics, so it never also changes the sound or presses a key. **Back of the hand** is also a sign choice for gestures, and Statics and Dynamics now share the Gestures page evenly. [Release notes](docs/releases/v1.6.0.md) · [Using HandGI](docs/handgi.md)
 
 ### 1.5.2 · Saved HandGI settings after uninstall
 

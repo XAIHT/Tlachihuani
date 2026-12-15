@@ -399,6 +399,8 @@ internal sealed class GestureActionPreview : Control
         if (action == GestureDesktopAction.CloseWindow) { title = "Sample window closed ✓"; window = area; }
         else if (action == GestureDesktopAction.MinimizeWindow) { title = "Minimized ✓"; window = new Rectangle(area.Left, area.Bottom - 32, area.Width / 2, 32); }
         else if (action == GestureDesktopAction.OpenStart) { title = "Start menu opened ✓"; window = area; }
+        else if (action == GestureDesktopAction.PageUp) title = "Page Up pressed ✓";
+        else if (action == GestureDesktopAction.PageDown) title = "Page Down pressed ✓";
         else if (action == GestureDesktopAction.MoveWindow && heldCompletion?.Holds == true)
             title = grab is not null ? look switch
             {

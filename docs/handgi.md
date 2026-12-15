@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions with user-defined gestures in [Tlachihuani 1.6.0](releases/v1.6.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.6.0](releases/v1.6.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -10,7 +10,7 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 |---|---|
 | **Start** / **Stop** | Starts or stops installed HandGI. Closing its settings window keeps it running; the separate preview launcher exits when its main window closes. |
 | **Pause** / **Turn on** | Pauses hand control (HandGI still watches and shows what it sees, but changes nothing) or turns it back on. **Ctrl+Alt+H** does the same. |
-| **Signs…** | Opens the **Gestures** tab. **Statics** switches the ready-made signs and the signs you teach on or off and gives each one an action: a sound action, or Page Up or Page Down. **Dynamics** creates, edits, enables and practices desktop gestures. |
+| **Signs…** | Opens the **Gestures** tab. **Statics** switches the ready-made signs and the signs you teach on or off and gives each one an action: a sound action, or Page Up or Page Down. **Dynamics** creates, edits, enables and practices desktop gestures; their actions include Page Up and Page Down. |
 | **Camera…** | Which camera, mirror the picture, the volume display and gesture banner, start paused, or turn the camera off. |
 | **Try it…** | Lists what each hand shows as you make it: every sign, and when a hand comes into view or leaves. |
 
@@ -35,7 +35,7 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 
 Each sign, ready-made or taught, can do one of these: nothing, turn the volume up or down,
 mute or unmute, work as a **Volume lever** (raise or lower the hand to set the volume), or press
-**Page Up (Re Pág)** or **Page Down (Av Pág)**. No sign has Page Up or Page Down until you choose it.
+**Page Up (Re Pág)** or **Page Down (Av Pág)**. No sign has Page Up or Page Down until you choose it. A gesture in **Dynamics** can press them too; it presses the key once each time the gesture completes (see the action table under [Create and edit gestures](#create-and-edit-gestures)).
 A page key is pressed once when the sign is recognized and, after a short pause, repeats while you
 hold the sign, at the same pace as the volume signs. HandGI never presses it while Shift, Ctrl, Alt
 or the Windows key is held down, so it cannot turn into a shortcut. Page keys go to the program you
@@ -218,6 +218,7 @@ their process-identity, session and window eligibility checks.
 | Close window | Sends Alt+F4 to the active visible window; the application may ask to save. |
 | Minimize / Maximize / Restore window | Requests the corresponding native window operation. |
 | Open Start | Sends a Windows-key press and release. |
+| Page Up (Re Pág) / Page Down (Av Pág) | Sends one press of that key to the active window. Never sent while Shift, Ctrl, Alt or the Windows key is held. No gesture has it until you choose it. |
 | Does nothing | Available while designing or practicing. |
 
 HandGI checks both hands in the same fresh camera frame. Each required sign must

@@ -92,6 +92,14 @@ internal sealed partial class WindowGestureActions
                 return LastResult = new(false, "Window-scoped checks cannot send Windows Start input.");
             return LastResult = OpenStart();
         }
+        if (completion.Action is GestureDesktopAction.PageUp or GestureDesktopAction.PageDown)
+        {
+            StopMoving();
+            if (_ownedTestWindows is not null || _verifiedExternalTestWindow is not null)
+                return LastResult = new(false, "Window-scoped checks cannot send Page Up or Page Down.");
+            // The key goes to the active window, which was checked against the gesture just above.
+            return LastResult = PressPage(completion.Action == GestureDesktopAction.PageUp);
+        }
         StopMoving();
         // Resolve the foreground only now, when the complete gesture is ready to act.
         // No remembered selection or earlier stage can redirect it to another window.
@@ -433,6 +441,23 @@ internal sealed partial class WindowGestureActions
         return new(count == inputs.Length, count == inputs.Length ? "Windows Start requested." : "Windows did not accept the Start request.");
     }
 
+    // One Page Up (Re Pág) or Page Down (Av Pág) press for the active window. Never with a
+    // modifier held, so it cannot turn into a shortcut such as Ctrl+Page Down.
+    private static WindowActionResult PressPage(bool up)
+    {
+        string key = up ? "Page Up" : "Page Down";
+        if (new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0))
+            return new(false, "Release the keyboard modifier keys and repeat the gesture.");
+        ushort virtualKey = (ushort)(up ? 0x21 : 0x22);
+        ushort scan = (ushort)MapVirtualKeyW(virtualKey, 0);
+        // Flag 1 marks the navigation-key block's Page Up/Down, not the numeric keypad's; 2 releases it.
+        Input[] inputs = [new() { Type = 1, Data = new InputUnion { Keyboard = new KeyboardInput { VirtualKey = virtualKey, Scan = scan, Flags = 1 } } },
+            new() { Type = 1, Data = new InputUnion { Keyboard = new KeyboardInput { VirtualKey = virtualKey, Scan = scan, Flags = 1 | 2 } } }];
+        uint count = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (count == 1) SendInput(1, [inputs[1]], Marshal.SizeOf<Input>());
+        return new(count == inputs.Length, count == inputs.Length ? $"{key} pressed." : $"Windows did not accept {key}.");
+    }
+
     private sealed class Move(WindowTarget target, GestureCompletion completion, GestureFrame frame, Rectangle rectangle, bool restoring,
         (float X, float Y) center)
     {
@@ -475,6 +500,7 @@ internal sealed partial class WindowGestureActions
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(nint handle, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint mapType);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseHandle(nint handle);
     [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool OpenProcessToken(nint process, uint access, out nint token);

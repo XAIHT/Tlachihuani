@@ -7,7 +7,8 @@ namespace HandGI.App;
 
 internal enum GestureDesktopAction
 {
-    None, MoveWindow, CloseWindow, MinimizeWindow, MaximizeWindow, RestoreWindow, OpenStart
+    // New actions go at the end, so gestures saved earlier keep their meaning.
+    None, MoveWindow, CloseWindow, MinimizeWindow, MaximizeWindow, RestoreWindow, OpenStart, PageUp, PageDown
 }
 
 internal sealed record GestureLibrarySummary(Guid Id, string Name, bool Enabled, GestureDesktopAction Action, int StageCount);
@@ -101,6 +102,8 @@ internal sealed class GestureLibrary
         GestureDesktopAction.MaximizeWindow => "Maximize window",
         GestureDesktopAction.RestoreWindow => "Restore window",
         GestureDesktopAction.OpenStart => "Open Start",
+        GestureDesktopAction.PageUp => "Page Up (Re Pág)",
+        GestureDesktopAction.PageDown => "Page Down (Av Pág)",
         _ => "Does nothing"
     };
 
