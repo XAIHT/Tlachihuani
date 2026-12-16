@@ -303,7 +303,7 @@
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,
-          "TimeWindowSeconds": 1,
+          "TimeWindowSeconds": 0.5,
           "LockMilliseconds": 25,
           "WaitWhileOpeningPoseHeld": false,
           "StartStateId": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
