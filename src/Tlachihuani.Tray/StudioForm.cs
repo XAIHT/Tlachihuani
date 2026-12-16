@@ -135,6 +135,29 @@ internal sealed class StudioButton : Button
     }
 }
 
+// A short fact beside a window's title, drawn as a rounded tag.
+internal sealed class StudioBadge : Label
+{
+    internal StudioBadge(string text)
+    {
+        Text = text; Font = Studio.Strong; ForeColor = Studio.AccentHover; UseMnemonic = false;
+        AutoSize = true; Anchor = AnchorStyles.Left; TextAlign = ContentAlignment.MiddleCenter;
+        Margin = new Padding(0, 2, 0, 0); Padding = new Padding(7, 3, 7, 2);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        float radius = 6f * DeviceDpi / 96;
+        using var shape = new GraphicsPath();
+        shape.AddRoundedRectangle(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), new SizeF(radius, radius));
+        using var fill = new SolidBrush(Studio.Pane);
+        using var border = new Pen(Studio.Line);
+        e.Graphics.FillPath(fill, shape); e.Graphics.DrawPath(border, shape);
+    }
+}
+
 internal class StudioForm : Form
 {
     protected Panel BodyArea { get; }
@@ -142,7 +165,7 @@ internal class StudioForm : Form
     protected FlowLayoutPanel HeaderCommands { get; }
     protected Label FooterNote { get; }
 
-    protected StudioForm(Icon? icon, string caption, string section, string title, Size size, Size minimum)
+    protected StudioForm(Icon? icon, string caption, string section, string title, Size size, Size minimum, string? badge = null)
     {
         SuspendLayout();
         if (icon == null)
@@ -165,7 +188,16 @@ internal class StudioForm : Form
         header.Controls.Add(mark, 0, 0);
         var titles = Studio.Grid([-1], [21, -1]);
         titles.Controls.Add(Studio.Label(section.ToUpperInvariant(), Studio.Caption, Studio.AccentHover), 0, 0);
-        titles.Controls.Add(Studio.Label(title, Studio.Heading, Studio.Text), 0, 1);
+        var heading = Studio.Label(title, Studio.Heading, Studio.Text);
+        if (badge is null) titles.Controls.Add(heading, 0, 1);
+        else
+        {
+            var line = Studio.Grid([0, 0, -1], [-1]);
+            line.ColumnStyles[0].SizeType = line.ColumnStyles[1].SizeType = SizeType.AutoSize;
+            heading.AutoSize = true; heading.AutoEllipsis = false; heading.Padding = new Padding(0, 0, 14, 0);
+            line.Controls.Add(heading, 0, 0); line.Controls.Add(new StudioBadge(badge), 1, 0);
+            titles.Controls.Add(line, 0, 1);
+        }
         header.Controls.Add(titles, 1, 0);
         HeaderCommands = Studio.Actions(); HeaderCommands.AutoSize = true; HeaderCommands.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         HeaderCommands.FlowDirection = FlowDirection.RightToLeft; HeaderCommands.Padding = new Padding(0, 13, 0, 0);

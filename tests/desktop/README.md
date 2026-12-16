@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.7.0](../../docs/releases/v1.7.0.md)** workspace, use
+For the **[1.7.1](../../docs/releases/v1.7.1.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -81,7 +81,7 @@ and the layout screenshots.
 
 For the installer and uninstaller UI and their transactions (`SetupWizard.ps1`, `SetupTransactions.ps1`), use [the setup acceptance commands](../../packaging/setup/README.md#reproduce-a-build). [SetupFolderRelease.ps1](SetupFolderRelease.ps1) checks external and registered-MSI removal using a separately registered QA package and inert processes. It requires a verified visible administrator console. [Folder-release results](../../docs/verification/2026-12-06-installer-folder-release.md)
 
-From a verified foreground PowerShell console, build the solution in Release, then run the native dialog audit at the desktop DPI and the Windows 96-DPI baseline. Both runs display the production forms, measure their controls at default and minimum size, and save screenshots. Credential and erasure views use fixtures.
+From a verified foreground PowerShell console, build the solution in Release, then run the native dialog audit at the desktop DPI and the Windows 96-DPI baseline. Both runs display the production forms, measure their controls at default and minimum size, and save screenshots. They also confirm that the overview's title names Tlachihuani's version in every service state. Credential and erasure views use fixtures.
 
 ```powershell
 $checks = '.\tests\Tlachihuani.Checks\bin\Release\net10.0-windows\Tlachihuani.Checks.exe'

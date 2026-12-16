@@ -53,11 +53,15 @@ internal static class TrayLayoutChecks
             Console.WriteLine($"PASS {name}: {count} visible controls, {dialog.DeviceDpi} DPI, client {dialog.ClientSize}.");
         }
 
-        Render("stopped", "unknown"); Snap(owner, "overview-stopped");
+        Render("stopped", "unknown"); Snap(owner, "overview-stopped"); Photo($"overview-{mode}");
         owner.Size = owner.MinimumSize;
         foreach (var scm in new[] { "stopped", "start_pending", "running", "stop_pending", "paused", "not_installed", "unknown" })
         {
             Render(scm, scm == "running" ? "healthy" : "unknown"); Snap(owner, "overview-min-" + scm);
+            // The title names Tlachihuani's own version in every state; the card holds the service's ("0.1.0" here).
+            string[] tags = All(owner).OfType<StudioBadge>().Where(tag => tag.Visible).Select(tag => tag.Text).ToArray();
+            if (tags is not [var tag] || tag != "Version " + typeof(StatusForm).Assembly.GetName().Version!.ToString(3))
+                throw new Exception($"overview-min-{scm}: the title shows [{string.Join(", ", tags)}] instead of Tlachihuani's version.");
         }
         Render("stop_pending", "unknown", new("timeout", "The service did not reach the requested state before the deadline. Refresh its status; no force termination was attempted."));
         Snap(owner, "overview-min-timeout");

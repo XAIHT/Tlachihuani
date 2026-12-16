@@ -19,7 +19,8 @@ internal sealed class StatusForm : StudioForm
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool AllowExit { get; set; }
 
-    public StatusForm(Icon icon) : base(icon, "Tlachihuani", "XAIHT   /   Tlachihuani", "Service overview", new(706, 434), new(620, 420))
+    public StatusForm(Icon icon) : base(icon, "Tlachihuani", "XAIHT   /   Tlachihuani", "Service overview", new(706, 434), new(620, 420),
+        $"Version {Application.ProductVersion.Split('+')[0]}") // XT's own version: known also while every service is stopped
     {
         StartPosition = FormStartPosition.CenterScreen;
         var services = Command("Services…", () => { using var panel = new ServicesForm(icon); panel.ShowDialog(this); });
@@ -46,7 +47,7 @@ internal sealed class StatusForm : StudioForm
             var card = Studio.Card(group, new Padding(12, 5, 8, 6));
             card.Margin = new Padding(0, 0, column == 2 ? 0 : 8, 0); metrics.Controls.Add(card, column, 0);
         }
-        Metric(0, "VERSION", version); Metric(1, "PROCESS ID", pid); Metric(2, "UPTIME", uptime);
+        Metric(0, "SERVICE VERSION", version); Metric(1, "PROCESS ID", pid); Metric(2, "UPTIME", uptime);
         content.Controls.Add(metrics, 0, 3);
         start = Command("Start", () => Requested?.Invoke("start"), ButtonTone.Primary);
         stop = Command("Stop", () => Requested?.Invoke("stop"));

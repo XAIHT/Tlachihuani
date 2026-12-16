@@ -1,6 +1,6 @@
-# Project files · 1.7.0
+# Project files · 1.7.1
 
-[**Tlachihuani 1.7.0**](releases/v1.7.0.md) was released on 15 December 2026. This inventory covers the source checkout on 15 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.7.1**](releases/v1.7.1.md) was released on 15 December 2026. This inventory covers the source checkout on 15 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -73,6 +73,7 @@ docs/releases/v1.5.1.md
 docs/releases/v1.5.2.md
 docs/releases/v1.6.0.md
 docs/releases/v1.7.0.md
+docs/releases/v1.7.1.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
