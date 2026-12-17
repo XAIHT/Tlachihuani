@@ -3,7 +3,7 @@
 Ángela noticed that dragging a window with the mouse to the top of the screen shows Windows'
 snap layouts and maximizes the window there, and that a corner snaps it into a quarter, while the
 claw moved windows without any of this. She asked that the claw do what the mouse does. This work
-comes after [Tlachihuani 1.7.1](../releases/v1.7.1.md) and is not part of a release yet.
+comes after [Tlachihuani 1.7.1](../releases/v1.7.1.md) and is released in [Tlachihuani 1.8.0](../releases/v1.8.0.md).
 
 ## Why the claw did not snap
 

@@ -3,7 +3,7 @@
 Ángela asked for four new signs, two for each hand, that frame the corners of a window, and for a hold
 that moves and resizes the window while both hands keep two opposite corners. She recorded the signs in
 26 photographs and three videos. This work comes after [Tlachihuani 1.7.1](../releases/v1.7.1.md) and is
-not part of a release yet.
+released in [Tlachihuani 1.8.0](../releases/v1.8.0.md).
 
 ## The signs
 

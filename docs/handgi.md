@@ -1,6 +1,6 @@
 # HandGI · hand gestures
 
-HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.7.1](releases/v1.7.1.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.8.0](releases/v1.8.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
 ## Using it
 
@@ -92,7 +92,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.7.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 15 December 2026 enables the following six gestures for a new Windows user. Each starts when the specified hand is **Present**. The other hand is **Indifferent** throughout.
+Tlachihuani 1.8.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. Each starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout; Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -102,8 +102,9 @@ Tlachihuani 1.7.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.js
 | **Move Window** | Right | Claw open → Claw closed, with **Lock** |
 | **Prev Page**, presses Page Up | Left | Back of the hand → Open hand |
 | **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
+| **Resize Window** | Both | Front Left Hand Frame and Back Right Hand Frame, both with **Lock** |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw, and Windows snaps it at the top, the corners and the sides of the screen as it does for the mouse ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw, and Windows snaps it at the top, the corners and the sides of the screen as it does for the mouse ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; HandGI reads it as the action **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -118,7 +119,7 @@ gesture you made earlier keeps working: it gets the 150 ms lock time, and holdin
 no longer uses up its timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.7.1 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.8.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -557,7 +558,7 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.7.1 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.8.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

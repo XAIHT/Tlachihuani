@@ -1,12 +1,12 @@
-# Implementation status · 1.7.1
+# Implementation status · 1.8.0
 
-Latest version: **[1.7.1](releases/v1.7.1.md)**, released 15 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.8.0](releases/v1.8.0.md)**, released 16 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
 
-## After 1.7.1 · HandGI hand frames and the two-hand hold · 16 December 2026
+## 1.8.0 · HandGI hand frames and the two-hand hold · 16 December 2026
 
 [HandGI](handgi.md#move-and-resize-a-window-with-both-hands) has four new signs, two for each hand, and Statics now lists twelve. Two locked frames on opposite corners hold the active window, move it and resize it, with the new action **Resize window**. On 16 December the visible camera-off checks `--hand-frame-regressions` and `--hand-frame-windows` passed on two screens with different scales, with replays of recorded joints. Ángela confirmed the hold in her installed HandGI before the action was added. [Checks and limits](verification/2026-12-16-handgi-frame-signs.md)
 
-## After 1.7.1 · HandGI claw snaps like the mouse · 16 December 2026
+## 1.8.0 · HandGI claw snaps like the mouse · 16 December 2026
 
 [HandGI](handgi.md#grab-a-window-with-the-claw)'s claw holds a window through Windows' own drag, so Windows shows its snap layouts at the top of the screen and maximizes the window there, and snaps it into a quarter at a corner and a half at a side, as for the mouse. On 16 December the visible camera-off check `--windows-snap-drag` passed on one 2560 × 1600 screen at 150 %, together with the existing window-action and claw checks. A real hand with the camera, two screens and other applications have not been tried. [Checks and limits](verification/2026-12-16-handgi-windows-snap.md)
 
@@ -242,7 +242,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.7.1](releases/v1.7.1.md)**. The 0.3.3 documentation was
+Latest version: **[1.8.0](releases/v1.8.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -256,7 +256,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.7.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.8.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -333,7 +333,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.7.1 feature inventory.
+historical list as the current 1.8.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 
