@@ -113,7 +113,7 @@ try {
     }
     $steps['Crear el MSI, Installer.exe y el ZIP'] = {
         & "$PSScriptRoot\Build-Setup.ps1" -PublishDirectory $publish -WorkDirectory $setupWork -OutputDirectory $setupOutput
-        $archive=Join-Path $setupOutput "$version\Tlachihuani-$version-windows-x64.zip"
+        $archive=Join-Path $setupOutput "$version\Tlachihuani_Release_v${version}_Win11x64.zip"
     }
     $steps['Verificar los archivos del MSI y el primer inicio de HandGI'] = {
         $handGiChecks=Join-Path $root 'tests\Tlachihuani.HandGI.Checks\bin\Release\net10.0-windows10.0.19041.0\Tlachihuani.HandGI.Checks.dll'

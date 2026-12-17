@@ -267,7 +267,7 @@ separate **Panels → Tlachihuani** lifecycle panel remains a design target.
 
 ## Release command and optional tray startup — 2026-11-04
 
-`Build-Release.cmd` now generates `dist/Tlachihuani-<version>-windows-x64.zip`
+`Build-Release.cmd` generates the Windows ZIP
 and its SHA-256 from the latest numeric stable local Git tag and the current
 checkout. Each run freshly stages all four self-contained components, setup,
 the offline guide and the six-file public bundle. The builder neither commits

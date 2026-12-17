@@ -223,7 +223,7 @@ if not isolated:
     names.append("manifest.json")
     (OUT/"SHA256SUMS.txt").write_text("".join(hashlib.sha256((OUT/name).read_bytes()).hexdigest()+"  "+name+"\n" for name in names),encoding="ascii")
     names.append("SHA256SUMS.txt")
-    archive=OUT.parent/(f"Tlachihuani-{VERSION}-windows-x64.zip")
+    archive=OUT.parent/(f"Tlachihuani_Release_v{VERSION}_Win11x64.zip")
     with zipfile.ZipFile(str(archive)+".new","w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for name in names:z.write(OUT/name,"Tlachihuani-"+VERSION+"/"+name)
     Path(str(archive)+".new").replace(archive)

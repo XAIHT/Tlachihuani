@@ -61,7 +61,9 @@ archive, output = map(Path, sys.argv[1:3])
 expected = {"Installer.exe", "Uninstaller.exe", "START-HERE.html",
             "READ-ME-FIRST.txt", "manifest.json", "SHA256SUMS.txt"}
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-assert Path(str(archive) + ".sha256").read_text().split()[0] == digest
+record = Path(str(archive) + ".sha256").read_text(encoding="ascii").splitlines()
+if record != [f"{digest}  {archive.name}"]:
+    raise ValueError("SHA-256 or ZIP filename mismatch")
 assert not output.exists(), "Use a fresh application-owned extraction folder"
 with zipfile.ZipFile(archive) as z:
     assert z.testzip() is None

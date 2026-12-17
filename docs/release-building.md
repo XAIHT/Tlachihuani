@@ -60,7 +60,7 @@ comprueba su SHA-256 contra la captura inicial y vuelve a leer tus datos con el
 lector de la captura y con el del MSI. Si guardas parámetros distintos después
 de la captura, la comparación indica el campo que cambió y conserva el ZIP anterior.
 
-Cuando veas **READY**, tendrás `dist\Tlachihuani-<versión>-windows-x64.zip` y
+Cuando veas **READY**, tendrás `dist\Tlachihuani_Release_v<versión>_Win11x64.zip` y
 su archivo `.zip.sha256`. Si abriste el lanzador con doble clic, pulsa una tecla
 después de leer el resultado. Desde PowerShell o CI, el lanzador devuelve el
 código de salida de la compilación, disponible en PowerShell como `$LASTEXITCODE`.
@@ -194,7 +194,7 @@ Ordinary builds read the versioned file directly. The MSI installs exactly one c
 7. Checks every MSI cabinet file against the published bytes, the startup-choice
    condition, shortcuts, service startup types, Windows registration metadata, the
    packaged HandGI settings bytes and HandGI's first start with the camera off.
-8. Checks the six-file ZIP allowlist, CRC, manifest, file sizes and SHA-256 hashes,
+8. Checks the ZIP name and digest in the checksum file, the six-file ZIP allowlist, CRC, manifest, file sizes and SHA-256 hashes,
    and that Installer.exe embeds exactly the verified MSI.
 9. For a capture build, verifies the MSI settings against the initial capture
    and compares how the original capture reader and the MSI reader interpret
@@ -206,8 +206,8 @@ Ordinary builds read the versioned file directly. The MSI installs exactly one c
 The console counts 7 stages for `Build-Release.cmd` and 9 for
 `Build-Release-With-Installed-HandGI.cmd`.
 
-Upload `dist/Tlachihuani-<version>-windows-x64.zip` and its `.zip.sha256` to the
-GitHub Release you create. Do not upload the checkout or `artifacts` directory.
+Ángela uploads `dist/Tlachihuani_Release_v<version>_Win11x64.zip` and its `.zip.sha256` to the
+corresponding GitHub release together. Keep both filenames unchanged. Do not upload the checkout or `artifacts` directory.
 
 ## New-user experience
 

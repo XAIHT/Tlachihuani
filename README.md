@@ -269,7 +269,7 @@ Requires **Windows 11 x64**. The offline package bundles private **.NET 10** and
 
 ### Install with the Windows wizard
 
-1. **Extract the release archive.** Download `Tlachihuani-1.8.0-windows-x64.zip` (and its `.zip.sha256`) from the GitHub release, right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
+1. **Extract the release archive.** Download `Tlachihuani_Release_v1.8.0_Win11x64.zip` from [GitHub](https://github.com/XAIHT/Tlachihuani/releases/tag/v1.8.0), compare its SHA-256 with the [published digest](docs/releases/v1.8.0.md#download-checksum), right-click → **Extract All**, and open **START-HERE.html** for the offline illustrated guide. If Tlachihuani is already installed, even an earlier 1.x release, [uninstall it](#uninstall-and-keep-your-downloads) first: the installer does not install over an existing installation. Your downloads and job journal remain on disk.
 2. **Run Installer.exe as your normal Windows operator.** Choose whether **XT should appear at Windows sign-in** (applies to all users on the PC). Select **Review**, verify version **1.8.0**, operator, destination and startup choice, then choose **Install** and approve the Windows administrator prompt.
 3. **Locate XT.** After **Installation complete**, XT opens gray in your normal session (check the hidden-icons arrow beside the clock). **Start menu** and **Desktop** shortcuts always reopen it. If the wizard itself was launched elevated, launch XT from either shortcut in your normal desktop session.
 4. **Start services on demand.** All three services remain **Stopped / Manual** after installation and reboot. Signing in opens XT only if you opted in. Choose **XT → Start Services** when you want the components online. This also launches HandGI, which opens the selected or available camera on a fresh installed start. **HandGI → Camera → Turn the camera off** stops capture.
@@ -307,8 +307,8 @@ Build-Release.cmd
 
 Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.8.0, `v1.8.0`; suffixed tags like `v1.8.0-rc.1` are ignored; the tag must be an ancestor of the current checkout, and uncommitted changes are built and recorded in `source.json`), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
 
-* `dist\Tlachihuani-<version>-windows-x64.zip`
-* `dist\Tlachihuani-<version>-windows-x64.zip.sha256`
+* `dist\Tlachihuani_Release_v<version>_Win11x64.zip`
+* `dist\Tlachihuani_Release_v<version>_Win11x64.zip.sha256`
 
 The ordinary build packages the versioned HandGI settings. To capture your Windows account’s saved HandGI settings and build with them, use `Build-Release-With-Installed-HandGI.cmd`. This also works after uninstalling Tlachihuani. The launcher uses the new build’s HandGI reader if the installed copy is gone. It replaces `config/HandGI.ReleaseSettings.json` in this checkout with the captured settings, so later ordinary builds package them too. Logs and source provenance stay under `artifacts/release-builds/`. See the [release command guide](docs/release-building.md) for prerequisites and version selection. The first build that includes HandGI downloads its graphics-card packages into the builder's own package folder. If that restore stalls, see [when restore stalls](docs/release-building.md#when-restore-stalls).
 

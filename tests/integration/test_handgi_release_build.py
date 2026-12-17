@@ -1,15 +1,17 @@
 """Exercise the real release orchestrator with a private installation and tiny package doubles."""
+import hashlib
 import os
 import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-BUNDLE = "Tlachihuani-1.3.0-windows-x64.zip"
+BUNDLE = "Tlachihuani_Release_v1.3.0_Win11x64.zip"
 MASTER = "HandGI.ReleaseSettings.json"
 
 # The builder invokes these project scripts normally. Only expensive leaf operations
@@ -38,7 +40,7 @@ if ($env:HANDGI_TEST_CASE -eq 'uninstalled-edited') {
 [IO.File]::WriteAllText((Join-Path $WorkDirectory 'Tlachihuani.msi'), 'fixture MSI')
 $dir = Join-Path $OutputDirectory '1.3.0'
 [void][IO.Directory]::CreateDirectory($dir)
-$archive = Join-Path $dir 'Tlachihuani-1.3.0-windows-x64.zip'
+$archive = Join-Path $dir 'Tlachihuani_Release_v1.3.0_Win11x64.zip'
 [IO.File]::WriteAllText($archive, 'new archive')
 [IO.File]::WriteAllText(($archive+'.sha256'), 'new checksum')
 """,
@@ -190,6 +192,21 @@ if (!$?) { exit 1 }
         if capture and scenario != "source-replaced":
             self.assertEqual(Path((repo / "verified.path").read_text(encoding="utf-8-sig")),
                              runs[0] / "payload-check/installed-layout/Setup" / MASTER)
+
+    def test_renamed_zip_requires_matching_checksum_filename(self):
+        scratch = ROOT / "artifacts/verification/handgi-release-build-tests"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as folder:
+            archive = Path(folder) / BUNDLE
+            archive.write_bytes(b"fixture")
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            archive.with_suffix(".zip.sha256").write_text(f"{digest}  old.zip\n", encoding="ascii")
+            output = Path(folder) / "unpacked"
+            result = subprocess.run([sys.executable, ROOT / "tests/integration/check_setup_zip.py",
+                                     archive, output], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("SHA-256 or ZIP filename mismatch", result.stderr)
+            self.assertFalse(output.exists())
 
     def test_ordinary_build_keeps_existing_master_and_does_not_capture(self):
         self.run_build("ordinary-build")
