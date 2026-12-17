@@ -52,8 +52,9 @@ internal static class GestureStateMachineUiChecks
                         Require(form.Document.States.Count == 0, "New two-hand diagram is blank");
                         Require(!Button(form, "Accept").Enabled, "Empty diagram cannot be accepted");
                         foreach (var field in new[] { "New stage left hand sign", "New stage right hand sign", "Left hand sign", "Right hand sign" })
-                            Require(Choice(form, field).Items.Cast<string>().SequenceEqual(GestureStateMachine.HandConditions),
-                                field + " offers seven signs plus Present, Not present and Indifferent");
+                            Require(Choice(form, field).Items.Cast<string>().SequenceEqual(GestureStateMachine.ConditionsFor(field.Contains("right", StringComparison.OrdinalIgnoreCase))) &&
+                                Choice(form, field).Items.Count == 13,
+                                field + " offers ten signs (its own hand's two frames among them) plus Present, Not present and Indifferent");
                         Require(All(form).OfType<Label>().Any(label => label.Text.Equals("Left hand", StringComparison.OrdinalIgnoreCase)) &&
                             All(form).OfType<Label>().Any(label => label.Text.Equals("Right hand", StringComparison.OrdinalIgnoreCase)), "Both hand columns are labeled");
                         Capture(form, "blank-editor.png");
@@ -92,7 +93,7 @@ internal static class GestureStateMachineUiChecks
                     Open(name, form =>
                     {
                         All(form).OfType<TextBox>().Single(box => box.AccessibleName == "Gesture name").Text = "Close";
-                        Choice(form, "Gesture action").SelectedIndex = (int)GestureDesktopAction.CloseWindow;
+                        Choice(form, "Gesture action").SelectedItem = GestureLibrary.Describe(GestureDesktopAction.CloseWindow);
                         All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Total gesture time limit in seconds").Value = 1;
                         All(form).OfType<NumericUpDown>().Single(input => input.AccessibleName == "Minimum sign confidence percent").Value = 80;
                         AddPair(form, "Not present", "Not present");
@@ -132,7 +133,7 @@ internal static class GestureStateMachineUiChecks
                     Open(name, form =>
                     {
                         All(form).OfType<TextBox>().Single(box => box.AccessibleName == "Gesture name").Text = "Move window";
-                        Choice(form, "Gesture action").SelectedIndex = (int)GestureDesktopAction.MoveWindow;
+                        Choice(form, "Gesture action").SelectedItem = GestureLibrary.Describe(GestureDesktopAction.MoveWindow);
                         AddPair(form, "Open hand", "Closed fist");
                         AddPair(form, "Open hand", "Thumb up");
                         AddPair(form, "Peace and love", "Open hand");
@@ -440,7 +441,7 @@ internal static class GestureStateMachineUiChecks
     private static void ShowClawGesture(MoveWindowForm form)
     {
         All(form).OfType<TextBox>().Single(box => box.AccessibleName == "Gesture name").Text = "Move with the claw";
-        Choice(form, "Gesture action").SelectedIndex = (int)GestureDesktopAction.MoveWindow;
+        Choice(form, "Gesture action").SelectedItem = GestureLibrary.Describe(GestureDesktopAction.MoveWindow);
         foreach (var field in new[] { "New stage left hand sign", "New stage right hand sign", "Left hand sign", "Right hand sign" })
         {
             var choice = Choice(form, field);

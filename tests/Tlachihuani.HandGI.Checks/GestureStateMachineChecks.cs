@@ -58,8 +58,9 @@ internal static class GestureStateMachineChecks
     private static void Choices()
     {
         Require(GestureStateMachine.Signs.SequenceEqual(new[] { "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
-                GestureHandCondition.BackOfHand, GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed }),
-            "The editor's sign list differs from the requested choices (the five model signs, Back of the hand, then Claw open and Claw closed).");
+                GestureHandCondition.BackOfHand, GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
+                "Front Left Hand Frame", "Back Left Hand Frame", "Front Right Hand Frame", "Back Right Hand Frame" }),
+            "The editor's sign list differs from the requested choices (the five model signs, Back of the hand, the two claws, then the four hand frames).");
         Require(!GestureHandCondition.Overlaps("Open hand", GestureHandCondition.BackOfHand) &&
                 GestureHandCondition.Overlaps(GestureHandCondition.ClawOpen, GestureHandCondition.BackOfHand),
             "Open hand and Back of the hand must exclude each other (one face is seen), while an open claw can show with either.");
@@ -484,10 +485,11 @@ internal static class GestureStateMachineChecks
     private static GestureStateMachine Chain(int count)
     {
         var graph = new GestureStateMachine();
+        // The signs that suit both hands: a hand frame belongs to one.
+        var signs = GestureStateMachine.Signs.Where(sign => GestureHandCondition.Suits(sign, false) && GestureHandCondition.Suits(sign, true)).ToArray();
         for (int index = 0; index < count; index++)
         {
-            var state = graph.AddState(GestureStateMachine.Signs[index % GestureStateMachine.Signs.Count],
-                GestureStateMachine.Signs[(index + 1) % GestureStateMachine.Signs.Count], 80, index * 120 + 80);
+            var state = graph.AddState(signs[index % signs.Length], signs[(index + 1) % signs.Length], 80, index * 120 + 80);
             state.IsFinish = index == count - 1;
             if (index > 0) graph.Connect(graph.States[index - 1].Id, state.Id);
         }

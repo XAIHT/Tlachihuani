@@ -169,7 +169,14 @@ For a standalone capture while HandGI is installed, run the first command from t
 .\scripts\Capture-HandGIReleaseSettings.ps1 -VerifyOnly
 ```
 
-To check whether another build interprets the same settings, profiles and gestures identically, add `-CompareDirectory` to `-VerifyOnly` and supply the directory containing that build's `Tlachihuani.HandGI.dll` and `Tlachihuani.HandGI.Core.dll`.
+To compare another build with the installed reader, add `-CompareDirectory` to `-VerifyOnly` and supply the directory containing that build's `Tlachihuani.HandGI.dll` and `Tlachihuani.HandGI.Core.dll`.
+
+Older HandGI builds saved a two-hand resize as **Move window** (1). On first use,
+HandGI reads it as **Resize window** (9) only when every finish stage locks
+both hands on opposite corners. The first-use and reader checks allow this
+one-way migration. A one-hand claw stays **Move window**. The captured file
+and its copy in the MSI must still match byte for byte. Gesture order, enabled
+states, timings, confidence and ordered transitions must match as well.
 
 Ordinary builds read the versioned file directly. The MSI installs exactly one copy under `Setup/HandGI.ReleaseSettings.json`. Before copying the ZIP to `dist`, the builder verifies the installed path and cabinet bytes against the master, then tests first-run behavior with the HandGI binaries extracted from that MSI and the camera off. See [how HandGI handles existing profiles and gestures](handgi.md#gestures-on-first-use).
 

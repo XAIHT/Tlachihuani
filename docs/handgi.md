@@ -16,9 +16,9 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 
 **Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. These lines name the hand and show a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a static sign acts, the list also says what it did, as `<sign> · <action>`, or `<sign> · would do: <action> (hand control paused)` while hand control is paused; a sign you taught is listed as `<sign> · seen`. These lines name no hand. Holding a sign repeats its action, but the same action is listed at most once every 2 seconds. The list keeps the last 14 lines.
 
-**Statics** starts with eight ready-made signs. Three are switched on: **Thumb up** turns the
+**Statics** starts with twelve ready-made signs. Three are switched on: **Thumb up** turns the
 volume up, **Thumb down** turns it down and **Peace and love** (the V sign) mutes or unmutes.
-The other five start switched off with no action; to use one, switch it on and choose its action.
+The other nine start switched off with no action; to use one, switch it on and choose its action.
 HandGI works only on this computer; it never saves or sends pictures of you. The expert view
 (from HandGI settings) opens the full engine tools and turns the camera on.
 
@@ -32,6 +32,10 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 | **Closed fist** | Off | None |
 | **Claw open** | Off | None |
 | **Claw closed** | Off | None |
+| **Front Left Hand Frame** | Off | None |
+| **Back Left Hand Frame** | Off | None |
+| **Front Right Hand Frame** | Off | None |
+| **Back Right Hand Frame** | Off | None |
 
 Each sign, ready-made or taught, can do one of these: nothing, turn the volume up or down,
 mute or unmute, work as a **Volume lever** (raise or lower the hand to set the volume), or press
@@ -51,9 +55,10 @@ it. Your own on or off choice is kept, and it applies again once no enabled gest
 switching that gesture off, or changing its signs, unlocks it. Two tracked hands also suppress
 static actions, so a sign shown inside a two-hand sequence does not act in Statics.
 
-Dynamics uses eight signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**,
-**Open hand**, **Back of the hand**, **Peace and love**, **Claw open** and **Claw closed**, plus
-the hand conditions **Present**, **Not present** and **Indifferent**.
+Dynamics uses ten signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**,
+**Open hand**, **Back of the hand**, **Peace and love**, **Claw open**, **Claw closed** and that hand's own
+two [hand frames](#move-and-resize-a-window-with-both-hands), plus the hand conditions **Present**,
+**Not present** and **Indifferent**.
 The two claw signs are measured from the hand's landmarks; see [Grab a window with the claw](#grab-a-window-with-the-claw).
 **Open hand** and **Back of the hand** are the same open shape: HandGI tells them apart by which side
 of the hand faces the camera, measured from the hand's joints together with whether it is the left
@@ -98,7 +103,7 @@ Tlachihuani 1.7.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.js
 | **Prev Page**, presses Page Up | Left | Back of the hand → Open hand |
 | **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 1-second time limit. Its **Lock** keeps the active window following your hand until you open the claw, and Windows snaps it at the top, the corners and the sides of the screen as it does for the mouse ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -219,6 +224,7 @@ their process-identity, session and window eligibility checks.
 | Action | Completed gesture behavior |
 |---|---|
 | Move window | Hold the final conditions and move the hand(s) assigned an actual sign. One required hand moves the window directly; two use their midpoint. An Indifferent hand never pulls the window. Change a required condition or lose a required track to release it. Every finish stage needs at least one actual sign. With **Lock** ticked on a finish sign, the window is grabbed at its top-left corner instead; see [Grab a window with the claw](#grab-a-window-with-the-claw). |
+| Resize window | Both hands hold the window by two opposite corners, then move and resize it. Every finish stage needs two locked Hand Frames on opposite corners; see [Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands). |
 | Close window | Sends Alt+F4 to the active visible window; the application may ask to save. |
 | Minimize / Maximize / Restore window | Requests the corresponding native window operation. |
 | Open Start | Sends a Windows-key press and release. |
@@ -367,7 +373,7 @@ New users already have this gesture, enabled, as **Move Window** ([Gestures on f
 4. Practice the gesture, then switch it **On**.
 
 **Lock** belongs to a sign. It is offered only in a finish stage and only for an actual sign,
-never for Present, Not present or Indifferent. A gesture with a Lock must use **Move window**.
+never for Present, Not present or Indifferent. A gesture with a Lock must use **Move window**, or **Resize window** for two locked hand frames.
 
 **Use it.** Open your claw, then close it. HandGI grips the active window at its top-left
 corner and draws a teal bracket with a padlock there. Move your hand: the window follows in the
@@ -375,9 +381,26 @@ same direction. Open your claw to let go. The window stops the moment your finge
 open and stays where it was last held; the bracket turns amber while your fingers open, then
 fades.
 
+**Snap it, as with the mouse.** HandGI holds the window the way the mouse does: it puts the pointer
+on the window's title bar, presses the left mouse button there and moves the pointer with your hand,
+so Windows itself moves the window. Bring your hand to the top of the camera's view and the pointer
+reaches the top of the screen: Windows shows its snap layouts, and when you open the claw the window
+fills the screen, or takes the layout under the pointer. At a corner of the screen the window snaps
+into that quarter, at the left or right side into that half, and Windows may then offer your other
+windows for the rest of the screen, as it does for the mouse. After you let go, the pointer goes back
+where it was. If you move the mouse while you hold a window, the mouse takes over: the window stays
+where the mouse leaves it and the pointer stays with the mouse. Do not press a mouse button while you
+hold a window.
+
+HandGI presses only a point that Windows itself calls the window's title bar, never a button, a tab
+or a link. When it finds none, when a mouse button is already held, when ClickLock or Snap windows is
+off in the Windows settings, and for HandGI's own windows, HandGI moves the window itself, as before,
+and nothing snaps; its log says why.
+
 **The camera's edges are the screen's edges.** Wherever you close the claw, moving your hand
 to the place where the camera is about to lose your fingers brings the window to that edge of
-the screen. Closing the claw never makes the window jump: from where your hand and the window
+the screen; when Windows moves the window, the pointer reaches that edge, so Windows can snap there.
+Closing the claw never makes the window jump: from where your hand and the window
 are, the window moves faster toward a camera edge that is near (up to three times) and slower
 toward one that is far (at least half). HandGI measures this room from your hand's joints on
 every camera frame.
@@ -400,19 +423,68 @@ through an edge of the camera, the map marks that edge red, the message names it
 left the camera on the left*), and HandGI waits 1.2 seconds instead. When your hand comes back,
 the window moves on from where it is, without a jump.
 
-A maximized or minimized window is restored and peeled off at the screen's corner first. Part of the
-window always stays on a screen. Switching to another application lets go, and one grab lasts
-at most two minutes. While you hold a window, other gestures do not act. **Practice** shows the
-same bracket, camera map and glide on its sample window.
+When Windows moves the window, a maximized window comes off the top under the pointer, as with the
+mouse. When HandGI moves it itself, a maximized or minimized window is restored and peeled off at the
+screen's corner first. Part of the window always stays on a screen. Switching to another application
+lets go, and one grab lasts at most two minutes. While you hold a window, other gestures do not act.
+**Practice** shows the same bracket, camera map and glide on its sample window; nothing snaps there.
 
-**Two screens with different scales.** Windows enlarges or shrinks the window of an older program
-itself, and changes its size while you carry it from one screen to the other. Windows cannot draw
+**Two screens with different scales.** When HandGI moves an older program's window itself, Windows
+enlarges or shrinks it, and changes its size while you carry it from one screen to the other. Windows cannot draw
 such a window at every place along that border, so it waits there for a moment and then follows
 your hand again. The bracket always shows where the window is.
 [How it was measured](verification/2026-12-15-handgi-response-noise-devices.md#the-claw-and-older-programs-on-a-second-screen).
 
 Like every window action, the grab uses the **active window when the gesture completes**.
-[Research and checks](verification/2026-12-11-handgi-claw-grab.md).
+[Research and checks](verification/2026-12-11-handgi-claw-grab.md) ·
+[Windows snapping](verification/2026-12-16-handgi-windows-snap.md).
+
+## Move and resize a window with both hands
+
+Frame the window with your two hands, as a photographer frames a picture. Each hand holds one corner,
+and the two corners are opposite.
+
+**The signs.** Straighten your index finger, keep your thumb apart from it and fold the other three
+fingers. Your left hand always points right and your right hand always points left.
+
+| Sign | Your hand | Corner it holds |
+|---|---|---|
+| **Front Left Hand Frame** | Left palm to the camera, thumb down | Upper left |
+| **Back Left Hand Frame** | Back of the left hand to the camera, thumb up | Lower left |
+| **Front Right Hand Frame** | Right palm to the camera, thumb down | Upper right |
+| **Back Right Hand Frame** | Back of the right hand to the camera, thumb up | Lower right |
+
+Each hand has only its own two frames, in the lists and in front of the camera. HandGI measures them
+from your hand's joints. An index finger that points up is not a frame.
+
+**Set it up.** In **Gestures → Dynamics**, choose **⋯ → Add preset · Move and resize with both hands**.
+It starts Off: **Practice** it, then switch it **On**. It works with both pairs of opposite corners:
+
+- **Front Left** with **Back Right**: upper left and lower right.
+- **Back Left** with **Front Right**: lower left and upper right.
+
+To make your own, choose the action **Resize window**, put the two frames in a finish stage and tick
+**Left lock** and **Right lock**. The editor says so when the two corners are not opposite. A single
+locked frame uses **Move window**: it holds its own corner and moves the window as the claw does.
+A two-hand gesture saved earlier with Move window changes to Resize window by itself.
+
+**Use it.** Show both frames. A bracket with a padlock appears on each corner you hold.
+
+- Move both hands the same way and the window moves without changing size.
+- Spread your hands to enlarge the window, bring them closer to shrink it.
+- Keep one hand still and only the other hand's corner moves.
+- Open either hand to let go. The window stays where it was when that hand began to open.
+
+Taking hold never makes the window jump. A window stops at its own smallest size and, while you stretch
+it, at the edges of the screen. A dialog or another window with a fixed size moves and keeps its size.
+A maximized window comes off the top filling the screen, with its corners in your hands, and shrinks
+from there. This hold does not snap; the [claw](#grab-a-window-with-the-claw) does.
+
+If a hand leaves the camera or your hands cross, the window waits up to 1.2 seconds and then goes on
+without a jump. Switching to another application lets go, and one hold lasts at most two minutes.
+**Practice** moves and resizes its sample window in the same way.
+
+[How it was measured and checked](verification/2026-12-16-handgi-frame-signs.md)
 
 ## Camera and teaching reliability
 
@@ -489,8 +561,9 @@ The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,
-graph, temporal matcher, host/coordinator, native owned-window, UI and preview
-lifecycle checks. UI checks cover 96 DPI and the desktop DPI. Model self-tests run
+graph, temporal matcher, host/coordinator, native owned-window, Windows snapping,
+UI and preview lifecycle checks. The snapping check moves the mouse pointer and presses
+its left button on the check's own window: do not touch the mouse while it runs. UI checks cover 96 DPI and the desktop DPI. Model self-tests run
 sequentially with owned process handles and recorded exit codes. All output and
 scratch files remain under repository artifacts by default.
 
@@ -542,7 +615,14 @@ The claw checks are separate modes of `Tlachihuani.HandGI.Checks.exe`, all with 
 `--claw-grab-regressions <output> [frames]` checks the claw signs, Lock, grab tracking, the
 camera map and the edge glide; `--claw-grab-demo <output>` grabs one owned window with a
 scripted claw so the lock shape can be watched; `--claw-editor-preview <output>` keeps the
-gesture editor open on a claw Move window gesture. No runner in `tests\desktop` calls them.
+gesture editor open on a claw Move window gesture. No runner in `tests\desktop` calls these
+three. `--hand-frame-regressions <output> [frames.jsonl …]` checks the four hand
+frames, their Lock rules, the two-hand preset and the hold of two opposite corners on owned windows on
+every screen; `--hand-frame-windows <output>` repeats the windows for a program that follows each
+screen's scale and shows the editor. `--windows-snap-drag <output>` holds an owned window through Windows' own drag, with the
+real pointer and left button, and checks the top of the screen (maximize), a corner (quarter), a
+side (half), the pointer's return, the mouse taking over and the windows HandGI still moves itself;
+`HandGIGestureSequences.ps1` runs it ([16 December checks](verification/2026-12-16-handgi-windows-snap.md)).
 The **Try it → Last signs** checks are part of `--ui-regressions`, which
 `HandGIGestureSequences.ps1` and `GestureControlAudit.ps1` run. See the
 [11–12 December 2026 checks](verification/2026-12-11-handgi-claw-grab.md).

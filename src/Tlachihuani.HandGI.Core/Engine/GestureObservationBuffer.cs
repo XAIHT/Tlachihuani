@@ -20,8 +20,16 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     public bool ClawOpen { get; init; }
     public bool ClawClosedHeld { get; init; }
     public bool ClawOpenHeld { get; init; }
-    /// <summary>How far the hand can move before a held claw, or any of its joints, leaves the picture; null when unmeasured.</summary>
+    /// <summary>The window corner a hand frame shows, or still holds on weaker evidence (CornerEvidence); None without one.</summary>
+    public Vision.WindowCorner Corner { get; init; }
+    public Vision.WindowCorner CornerHeld { get; init; }
+    /// <summary>Index straight, the other fingers folded: no fist and no thumb sign.</summary>
+    public bool Framing { get; init; }
+    /// <summary>The joints of a hand frame are out of the picture: neither holding nor letting go.</summary>
+    public bool CornerUnsure { get; init; }
+    /// <summary>How far the hand can move before a held claw, a held hand frame, or any of its joints, leaves the picture; null when unmeasured.</summary>
     public Vision.FrameRoom? ClawRoom { get; init; }
+    public Vision.FrameRoom? CornerRoom { get; init; }
     public Vision.FrameRoom? HandRoom { get; init; }
 
     internal static GestureObservedHand From(HandFrame hand) => new(hand.HasHand, hand.TrackId, hand.SignName,
@@ -31,7 +39,9 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
         BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
         PinchRatio = hand.HasHand ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
-        ClawRoom = hand.HasHand ? hand.ClawRoom : null, HandRoom = hand.HasHand ? hand.HandRoom : null,
+        Corner = hand.Corner, CornerHeld = hand.CornerHeld, Framing = hand.Framing, CornerUnsure = hand.CornerUnsure,
+        ClawRoom = hand.HasHand ? hand.ClawRoom : null, CornerRoom = hand.HasHand ? hand.CornerRoom : null,
+        HandRoom = hand.HasHand ? hand.HandRoom : null,
     };
 }
 

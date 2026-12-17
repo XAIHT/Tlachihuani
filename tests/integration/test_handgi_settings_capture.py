@@ -17,6 +17,47 @@ APP = Path(os.environ.get("HANDGI_CAPTURE_TEST_APP", Path(os.environ.get("Progra
 READER = ROOT / "tools/ReleaseSettingsReader/bin/Release/net10.0-windows/ReleaseSettingsReader.dll"
 
 
+class ReaderParityTests(unittest.TestCase):
+    def setUp(self):
+        self.finish = {"IsFinish": True, "LeftSign": "Front Left Hand Frame", "RightSign": "Back Right Hand Frame",
+                       "LeftLock": True, "RightLock": True}
+        self.gesture = {"Action": 1, "Enabled": True, "MinimumConfidence": 0.55,
+                        "Sequence": {"States": [{"IsFinish": False}, self.finish],
+                                     "Transitions": [{"From": "a", "To": "b"}, {"From": "b", "To": "c"}]}}
+
+    def compare(self, **changes):
+        old = {"Gestures": [self.gesture]}
+        new = {"Gestures": [{**self.gesture, "Action": 9, **changes}]}
+        return list(capture.reader_differences(old, new))
+
+    def test_only_two_locked_opposite_frames_migrate_and_capture_stays_original(self):
+        self.assertEqual(self.compare(), [])
+        self.assertEqual(self.gesture["Action"], 1)
+        second = {**self.finish, "LeftSign": "Back Left Hand Frame", "RightSign": "Front Right Hand Frame"}
+        self.gesture["Sequence"]["States"].append(second)
+        self.assertEqual(self.compare(), [])
+        second["RightLock"] = False
+        self.assertEqual(self.compare(), ["$.Gestures[0].Action"])
+
+    def test_other_actions_and_nonqualifying_finishes_still_fail(self):
+        self.assertEqual(self.compare(Action=3), ["$.Gestures[0].Action"])
+        for change in ({"LeftLock": False}, {"RightLock": False}, {"LeftSign": "Claw closed"},
+                       {"RightSign": "Front Right Hand Frame"}, {"IsFinish": False}):
+            with self.subTest(change=change), patch.dict(self.finish, change):
+                self.assertEqual(self.compare(), ["$.Gestures[0].Action"])
+        self.gesture["Action"] = 9
+        self.assertEqual(self.compare(Action=1), ["$.Gestures[0].Action"])
+
+    def test_migration_cannot_hide_other_changes(self):
+        seq = self.gesture["Sequence"]
+        changed = self.compare(Enabled=False, MinimumConfidence=0.7,
+                               Sequence={**seq, "Transitions": seq["Transitions"][::-1]})
+        self.assertIn("$.Gestures[0].Enabled", changed)
+        self.assertIn("$.Gestures[0].MinimumConfidence", changed)
+        self.assertIn("$.Gestures[0].Sequence.Transitions[0].From", changed)
+        self.assertEqual(list(capture.differences({"Action": 1}, {"Action": 9})), ["$.Action"])
+
+
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         scratch = ROOT / "artifacts/verification/handgi-capture-tests"

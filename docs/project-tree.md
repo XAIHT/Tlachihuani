@@ -1,6 +1,6 @@
 # Project files · 1.7.1
 
-[**Tlachihuani 1.7.1**](releases/v1.7.1.md) was released on 15 December 2026. This inventory covers the source checkout on 15 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.7.1**](releases/v1.7.1.md) was released on 15 December 2026. This inventory covers the source checkout on 16 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -116,6 +116,8 @@ docs/verification/2026-12-06-installer-folder-release.md
 docs/verification/2026-12-11-handgi-claw-grab.md
 docs/verification/2026-12-13-torrenter.md
 docs/verification/2026-12-15-handgi-response-noise-devices.md
+docs/verification/2026-12-16-handgi-frame-signs.md
+docs/verification/2026-12-16-handgi-windows-snap.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -131,6 +133,7 @@ packaging/handgi-preview/examples/MoveWindow.handgi.json
 packaging/handgi-preview/examples/OpenStart.handgi.json
 packaging/handgi-preview/examples/RestoreWindow.handgi.json
 packaging/handgi-preview/examples/alternatives/CloseActiveWindowRightHand.handgi.json
+packaging/handgi-preview/examples/alternatives/MoveAndResizeWithBothHands.handgi.json
 packaging/setup/Explain.cs
 packaging/setup/Fixture.cs
 packaging/setup/Guard.cs
@@ -244,6 +247,7 @@ src/Tlachihuani.HandGI.Core/Util/Native.cs
 src/Tlachihuani.HandGI.Core/Util/QpcClock.cs
 src/Tlachihuani.HandGI.Core/Vision/BackOfHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/ClawEvidence.cs
+src/Tlachihuani.HandGI.Core/Vision/CornerEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FistEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameLayout.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameRoom.cs
@@ -260,6 +264,7 @@ src/Tlachihuani.HandGI/CameraReach.cs
 src/Tlachihuani.HandGI/CameraStartGate.cs
 src/Tlachihuani.HandGI/ConfirmForm.cs
 src/Tlachihuani.HandGI/ControlPipe.cs
+src/Tlachihuani.HandGI/CornerGrip.cs
 src/Tlachihuani.HandGI/Expert/AppController.cs
 src/Tlachihuani.HandGI/Expert/Controls/Charts.cs
 src/Tlachihuani.HandGI/Expert/Controls/PreviewView.cs
@@ -302,8 +307,10 @@ src/Tlachihuani.HandGI/SignLearning.cs
 src/Tlachihuani.HandGI/TeachForm.cs
 src/Tlachihuani.HandGI/Tlachihuani.HandGI.csproj
 src/Tlachihuani.HandGI/Tools.cs
+src/Tlachihuani.HandGI/WindowCornerGrab.cs
 src/Tlachihuani.HandGI/WindowGestureActions.cs
 src/Tlachihuani.HandGI/WindowGestureGrab.cs
+src/Tlachihuani.HandGI/WindowsDrag.cs
 src/Tlachihuani.HandGI/packages.lock.json
 src/Tlachihuani.Jobs/JobsHost.cs
 src/Tlachihuani.Jobs/OwnedProcesses.cs
@@ -484,6 +491,7 @@ tests/Tlachihuani.HandGI.Checks/GestureTimingSweep.cs
 tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoCadenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoReplayChecks.cs
+tests/Tlachihuani.HandGI.Checks/HandFrameSignChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGIReleaseDefaultsChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
@@ -496,6 +504,7 @@ tests/Tlachihuani.HandGI.Checks/Program.cs
 tests/Tlachihuani.HandGI.Checks/RealHandReplayChecks.cs
 tests/Tlachihuani.HandGI.Checks/Tlachihuani.HandGI.Checks.csproj
 tests/Tlachihuani.HandGI.Checks/WindowGestureActionChecks.cs
+tests/Tlachihuani.HandGI.Checks/WindowsDragChecks.cs
 tests/Tlachihuani.HandGI.Checks/packages.lock.json
 tests/Tlachihuani.RC.Checks/AdapterChecks.cs
 tests/Tlachihuani.RC.Checks/MobileChecks.cs

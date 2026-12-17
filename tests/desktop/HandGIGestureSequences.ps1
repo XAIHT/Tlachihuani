@@ -59,6 +59,15 @@ try {
     }
     & $exe --gesture-window-regressions
     if ($LASTEXITCODE) { throw 'Owned-window native action checks failed.' }
+    # Moves the real pointer and presses its button on the check's own window: do not touch the mouse.
+    [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
+    Assert-VisibleDevelopmentConsole
+    & $exe --hand-frame-regressions (Join-Path $Output 'hand-frames')
+    if ($LASTEXITCODE) { throw ('Hand frames and the two-hand hold failed (exit ' + $LASTEXITCODE + ').') }
+    & $exe --hand-frame-windows (Join-Path $Output 'hand-frame-windows')
+    if ($LASTEXITCODE) { throw ('The two-hand hold at each screen''s scale failed (exit ' + $LASTEXITCODE + ').') }
+    & $exe --windows-snap-drag (Join-Path $Output 'windows-snap-drag')
+    if ($LASTEXITCODE) { throw ('Windows snapping with the claw failed (exit ' + $LASTEXITCODE + ').') }
     foreach ($mode in @('96dpi','desktop')) {
         [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
         Assert-VisibleDevelopmentConsole

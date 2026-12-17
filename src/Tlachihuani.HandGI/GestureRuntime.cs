@@ -27,6 +27,16 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     internal bool ClawClosedHeld { get; init; }
     /// <summary>Weaker evidence that keeps a held open claw (hysteresis); it never starts one.</summary>
     internal bool ClawOpenHeld { get; init; }
+    /// <summary>The window corner the joints show this hand framing (the four Hand Frame signs); None without a frame.</summary>
+    internal global::HandGI.Core.Vision.WindowCorner Corner { get; init; }
+    /// <summary>Weaker evidence that keeps a held hand frame (hysteresis); it never starts one.</summary>
+    internal global::HandGI.Core.Vision.WindowCorner CornerHeld { get; init; }
+    /// <summary>The joints show a straight index finger over folded ones: no fist and no thumb sign.</summary>
+    internal bool Framing { get; init; }
+    /// <summary>The joints of a hand frame are out of the picture: neither holding nor letting go.</summary>
+    internal bool CornerUnsure { get; init; }
+    /// <summary>How far the hand can move before the camera stops seeing a held hand frame; null when unmeasured.</summary>
+    internal global::HandGI.Core.Vision.FrameRoom? CornerRoom { get; init; }
     /// <summary>How far the hand can move before the camera stops seeing a held claw (camera coordinates); null when unmeasured.</summary>
     internal global::HandGI.Core.Vision.FrameRoom? ClawRoom { get; init; }
     /// <summary>How far the hand can move before any of its joints leaves the picture; null when unmeasured.</summary>
@@ -126,7 +136,7 @@ internal sealed class GestureRuntime
             prepared.Add(new Candidate(definition.Clone()));
         }
         _candidates = prepared.ToArray();
-        // Claw signs come from the joints, not the classifier's named sign, so a lookup by that sign cannot find them.
+        // Claws and hand frames come from the joints, not the classifier's named sign, so a lookup by that sign cannot find them.
         _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState) && !AsksPresence(candidate.StartState) &&
                 !GestureHandCondition.IsJointSign(candidate.StartState.LeftSign) && !GestureHandCondition.IsJointSign(candidate.StartState.RightSign))
             ? _candidates.Select(candidate => (candidate.StartState.LeftSign!, candidate.StartState.RightSign!)).ToHashSet()

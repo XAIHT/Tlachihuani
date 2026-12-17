@@ -46,12 +46,15 @@ internal static class GestureStartIndexChecks
         var inputs = GestureStateMachine.Signs.Select(sign => Seen(sign)).Concat(new[] {
             Missing, Seen(null), Seen("unknown"), Seen(Absent), Seen(Any), Seen("Open hand", 0),
             Seen("Closed fist", score: .24f), Seen("Open hand", score: .25f),
-            Seen("Closed fist", score: float.NaN), Seen("Closed fist") with { CenterX = float.NaN }
+            Seen("Closed fist", score: float.NaN), Seen("Closed fist") with { CenterX = float.NaN },
+            Seen(null) with { Corner = HandGI.Core.Vision.WindowCorner.UpperLeft, Framing = true },
+            Seen(null) with { Corner = HandGI.Core.Vision.WindowCorner.LowerRight, Framing = true }
         }).ToArray();
         foreach (string left in GestureStateMachine.HandConditions)
         foreach (string right in GestureStateMachine.HandConditions)
         {
             if (!GestureHandCondition.IsSign(left) && !GestureHandCondition.IsSign(right)) continue;
+            if (!GestureHandCondition.Suits(left, false) || !GestureHandCondition.Suits(right, true)) continue;
             var definition = GestureRuntimeChecks.Definition((left, right));
             definition.MinimumConfidence = .25f;
             var reference = Configure([definition], false);

@@ -2,6 +2,7 @@
 // tlachihuani:trace-off (live feedback is repainted from the camera report; actions are logged by the coordinator)
 using HandGI.App.Controls;
 using HandGI.Core.Engine;
+using HandGI.Core.Vision;
 using Tlachihuani.Tray;
 
 namespace HandGI.App;
@@ -225,6 +226,7 @@ internal sealed class GesturePracticeForm : StudioForm
         null => $"Choose a condition for the {side.ToLowerInvariant()} hand.",
         GestureHandCondition.ClawOpen => $"{side} hand: open the claw — thumb apart from the index fingertip, other fingers up.",
         GestureHandCondition.ClawClosed => $"{side} hand: close the claw — touch your thumb tip to your index fingertip, other fingers up.",
+        _ when GestureHandCondition.Corner(condition) != WindowCorner.None => $"{condition}: {char.ToLowerInvariant(GestureHandCondition.Hint(condition)[0])}{GestureHandCondition.Hint(condition)[1..]}",
         _ when GestureRuntime.ValidTrack(hand) && hand.Sign == condition && float.IsFinite(hand.Confidence) &&
             hand.Confidence >= 0 && hand.Confidence < definition.MinimumConfidence =>
             $"{side} hand: {condition} detected below the {(decimal)definition.MinimumConfidence:0.#####%} minimum.",
@@ -251,7 +253,10 @@ internal sealed class GesturePracticeForm : StudioForm
         if (condition == GestureHandCondition.Present)
             return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (hand.Sign is null ? "" : " · " + hand.Sign) : "\nNot in view\nShow this hand");
         if (!hand.Visible) return name + "\nNot seen";
-        if (GestureHandCondition.IsJointSign(condition))
+        // The hand frames are measured from the index finger, the thumb and the side the hand shows.
+        if (GestureHandCondition.Corner(condition) != WindowCorner.None)
+            return name + (hand.Corner == WindowCorner.None ? "\nFrame unclear" : $"\nFrame · {GestureHandCondition.CornerName(hand.Corner)} corner");
+        if (GestureHandCondition.IsClaw(condition))
         {
             // The claws are measured from the hand's landmarks (thumb-to-index gap), not by the sign model.
             string claw = hand.ClawClosed ? "Claw closed" : hand.ClawOpen ? "Claw open" : "Claw unclear";
@@ -283,7 +288,7 @@ internal sealed class GestureActionPreview : Control
     private GestureFrame? origin;
     private GestureCompletion? heldCompletion;
     private float offsetX, offsetY;
-    // A locked Move window: the same grip tracking as the real grab, drawn with the same lock shape.
+    // A locked Move window or Resize window: the same grip tracking as the real grab, drawn with the same lock shape.
     private GrabTracker? grab;
     private GrabIndicator.Look look = GrabIndicator.Look.Hidden;
     private long lookSince;
@@ -294,6 +299,12 @@ internal sealed class GestureActionPreview : Control
     private int mapAnchors = -1;
     private long followedAt = -1;
     private CameraView? camera;
+    // Two locked hand frames: the sample window held by two opposite corners, moved and resized by the real grip.
+    private CornerGrip? corners;
+    private (WindowCorner Left, WindowCorner Right) heldCorners;
+    private Edges? stretched;
+    private CameraView? secondCamera;
+    private const double SmallestSample = .28;
     internal GestureActionPreview()
     {
         DoubleBuffered = true; BackColor = Studio.Pane; ForeColor = Studio.Text;
@@ -302,7 +313,8 @@ internal sealed class GestureActionPreview : Control
     internal void Reset()
     {
         action = GestureDesktopAction.None; completed = false; origin = null; heldCompletion = null; offsetX = offsetY = 0;
-        map = null; camera = null; followedAt = -1;
+        map = null; camera = secondCamera = null; followedAt = -1;
+        corners = null; stretched = null;
         grab = null; look = GrabIndicator.Look.Hidden; Invalidate();
     }
     /// <summary>The sample window shows a completed gesture (closed, maximized, minimized, moved…).</summary>
@@ -319,25 +331,30 @@ internal sealed class GestureActionPreview : Control
         GestureDesktopAction.PageDown => "Page Down pressed ✓",
         GestureDesktopAction.MoveWindow when heldCompletion?.Holds != true =>
             origin is null ? "Moved ✓" : "Moving ✓ · keep the sign and move your hand",
-        GestureDesktopAction.MoveWindow => grab is null ? "Placed ✓" : look switch
+        GestureDesktopAction.ResizeWindow when !Holding => "Resized ✓",
+        GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow => !Holding ? "Placed ✓" : look switch
         {
             GrabIndicator.Look.Slipping => "Letting go…",
-            GrabIndicator.Look.Lost when camera is { Exited: not CameraEdge.None } => "Your hand left the camera · bring it back",
-            GrabIndicator.Look.Lost => "Waiting for your hand",
+            GrabIndicator.Look.Lost when camera is { Exited: not CameraEdge.None } || secondCamera is { Exited: not CameraEdge.None } =>
+                "Your hand left the camera · bring it back",
+            GrabIndicator.Look.Lost => "Waiting for " + (corners?.Waiting ?? "your hand"),
+            _ when corners is not null => "Held by two corners · move, spread or close your hands",
             _ when camera is { Pushing: not CameraEdge.None } => "Gliding · your hand is at the camera's edge",
             _ => "Held · move your hand, then let go",
         },
         _ => "Recognized ✓ · no action assigned",
     };
     /// <summary>The sample window is held by a locked sign (Practice of a grab).</summary>
-    internal bool Holding => grab is not null;
+    internal bool Holding => grab is not null || corners is not null;
     internal GrabIndicator.Look GripLook => look;
     /// <summary>What the camera map on the sample window shows now; null when there is no map.</summary>
     internal CameraView? Camera => camera;
     /// <summary>The sample window's top-left corner in the practice area (0 to 1 each way).</summary>
-    internal (double X, double Y) SampleCorner => (SampleStart + offsetX, SampleStart + offsetY);
+    internal (double X, double Y) SampleCorner => (Sample.Left, Sample.Top);
+    /// <summary>The sample window's edges in the practice area (0 to 1 each way).</summary>
+    internal Edges Sample => stretched ?? new(SampleStart + offsetX, SampleStart + offsetY, SampleStart + SampleSize + offsetX, SampleStart + SampleSize + offsetY);
     /// <summary>Shows the sample window again for the next attempt; repaints only when it changes.</summary>
-    internal void Restore() { if (ShowsResult && grab is null) Reset(); }
+    internal void Restore() { if (ShowsResult && !Holding) Reset(); }
     internal void Complete(GestureDesktopAction value, GestureFrame? frame, GestureCompletion? completion = null)
     {
         action = value; completed = true; origin = frame;
@@ -345,11 +362,20 @@ internal sealed class GestureActionPreview : Control
             Guid.Empty, frame.Left.Sign ?? GestureHandCondition.NotPresent, frame.Right.Sign ?? GestureHandCondition.NotPresent,
             frame.Left.TrackId, frame.Right.TrackId));
         offsetX = offsetY = 0;
-        grab = null;
-        map = null; camera = null; followedAt = -1;
+        grab = null; corners = null; stretched = null;
+        map = null; camera = secondCamera = null; followedAt = -1;
         look = GrabIndicator.Look.Hidden;
-        if (value == GestureDesktopAction.MoveWindow && heldCompletion is { Holds: true } locked && frame is not null)
+        if (value is GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow && heldCompletion is { Holds: true } locked && frame is not null)
         {
+            heldCorners = (GestureHandCondition.Corner(locked.LeftSign), GestureHandCondition.Corner(locked.RightSign));
+            if (CornerGrip.Fits(locked))
+            {
+                var grip = new CornerGrip(locked, frame);
+                if (grip.Anchored) { corners = grip; stretched = Sample; SetLook(GrabIndicator.Look.Gripping); }
+                Invalidate();
+                return;
+            }
+            heldCorners = (locked.LeftLock ? heldCorners.Left : heldCorners.Right, WindowCorner.None);
             var tracker = new GrabTracker(locked, frame);
             if (tracker.Anchored) { grab = tracker; SetLook(GrabIndicator.Look.Gripping); }
         }
@@ -392,6 +418,11 @@ internal sealed class GestureActionPreview : Control
         }
         else followedAt = -1;
         camera = CameraView.Of(map, tracker.Position, pushing, hold == GrabHold.Lost ? tracker.LostEdge : CameraEdge.None);
+        ShowHold(hold);
+    }
+
+    private void ShowHold(GrabHold hold)
+    {
         var next = hold switch
         {
             GrabHold.Slipping => GrabIndicator.Look.Slipping,
@@ -401,6 +432,26 @@ internal sealed class GestureActionPreview : Control
         };
         if (next != look) SetLook(next);
         Invalidate();
+    }
+
+    // Both hands on two opposite corners: the real grip moves and resizes the sample window, with the practice
+    // area as the screen.
+    private void FollowCorners(CornerGrip grip, GestureFrame? frame)
+    {
+        var hold = frame is null ? GrabHold.Lost : grip.Update(frame);
+        if (frame is null || hold == GrabHold.Released)
+        {
+            corners = null;
+            camera = secondCamera = null;
+            SetLook(GrabIndicator.Look.Releasing);
+            Invalidate();
+            return;
+        }
+        var area = new Edges(0, 0, 1, 1);
+        if (hold == GrabHold.Held) stretched = grip.Follow(Sample, area, (SmallestSample, SmallestSample), resizable: true).Inside(area);
+        camera = grip.Camera(rightHand: false);
+        secondCamera = grip.Camera(rightHand: true);
+        ShowHold(hold);
     }
 
     // A map from the hand's current place to this corner of the sample window (area units); the map it replaces
@@ -413,6 +464,7 @@ internal sealed class GestureActionPreview : Control
 
     internal void Follow(GestureFrame? frame)
     {
+        if (corners is CornerGrip grip) { FollowCorners(grip, frame); return; }
         if (grab is GrabTracker tracker) { FollowGrab(tracker, frame); return; }
         if (look == GrabIndicator.Look.Releasing)
         {
@@ -438,6 +490,9 @@ internal sealed class GestureActionPreview : Control
         window.Offset((int)(offsetX * area.Width), (int)(offsetY * area.Height));
         window.X = Math.Clamp(window.X, area.Left, Math.Max(area.Left, area.Right - window.Width));
         window.Y = Math.Clamp(window.Y, area.Top, Math.Max(area.Top, area.Bottom - window.Height));
+        if (stretched is Edges edges)
+            window = Rectangle.FromLTRB(area.X + (int)Math.Round(edges.Left * area.Width), area.Y + (int)Math.Round(edges.Top * area.Height),
+                area.X + (int)Math.Round(edges.Right * area.Width), area.Y + (int)Math.Round(edges.Bottom * area.Height));
         if (action is GestureDesktopAction.CloseWindow or GestureDesktopAction.OpenStart) window = area;
         else if (action == GestureDesktopAction.MinimizeWindow) window = new Rectangle(area.Left, area.Bottom - 32, area.Width / 2, 32);
         using var fill = new SolidBrush(action == GestureDesktopAction.CloseWindow ? Studio.Pane : Studio.Raised);
@@ -445,13 +500,17 @@ internal sealed class GestureActionPreview : Control
         using var line = new Pen(completed ? Color.LightGreen : Studio.Accent, 2);
         e.Graphics.FillRectangle(fill, window); e.Graphics.DrawRectangle(line, window);
         TextRenderer.DrawText(e.Graphics, Title, Studio.Strong, window, Studio.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
-        if (look != GrabIndicator.Look.Hidden && action == GestureDesktopAction.MoveWindow)
+        if (look != GrabIndicator.Look.Hidden && action is GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow)
         {
-            // The lock shape on the sample window's top-left corner, exactly as on a real window.
+            // The lock shape on the sample window's held corner (the top-left one for the claw), exactly as on a real window.
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float scale = DeviceDpi / 96f;
-            GrabIndicator.DrawGrip(e.Graphics, new PointF(window.Left, window.Top), scale, 0,
-                GrabIndicator.Style(look, Environment.TickCount64 - lookSince), look == GrabIndicator.Look.Releasing ? null : camera);
+            var style = GrabIndicator.Style(look, Environment.TickCount64 - lookSince);
+            bool releasing = look == GrabIndicator.Look.Releasing;
+            var first = heldCorners.Left == WindowCorner.None ? WindowCorner.UpperLeft : heldCorners.Left;
+            GrabIndicator.DrawGrip(e.Graphics, Edges.At(window, first), scale, 0, style, releasing ? null : camera, first);
+            if (heldCorners.Right != WindowCorner.None)
+                GrabIndicator.DrawGrip(e.Graphics, Edges.At(window, heldCorners.Right), scale, 0, style, releasing ? null : secondCamera, heldCorners.Right);
         }
     }
 }

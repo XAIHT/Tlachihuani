@@ -5,9 +5,12 @@ namespace HandGI.Core.Gestures;
 
 /// <summary>
 /// What the hand's joints show in one frame, for the ready-made signs that are not a classifier row:
-/// which face of the hand the camera sees (from the joints and the hand's side) and the two claws.
+/// which face of the hand the camera sees (from the joints and the hand's side), the two claws and the hand frame.
 /// </summary>
-public readonly record struct HandShapeSignals(bool BackFacing, bool ClawOpen, bool ClawClosed);
+/// <param name="Corner">The window corner a hand frame shows; None without one.</param>
+/// <param name="Framing">The index finger is straight and the others folded: no fist and no thumb sign, whatever the classifier says.</param>
+public readonly record struct HandShapeSignals(bool BackFacing, bool ClawOpen, bool ClawClosed,
+    WindowCorner Corner = WindowCorner.None, bool Framing = false);
 
 /// <summary>
 /// Turns the GPU's answers for one frame into one probability per gesture of the profile, the way
@@ -32,7 +35,7 @@ public sealed class GestureFusion
     /// <summary>Cosine similarity of this frame to the centre of each of your gestures (by your-gesture position), for the hand it resembles more.</summary>
     public float[] Similarity { get; } = new float[HandGraphs.MaxOwnGestures];
 
-    /// <param name="shape">The joints' view of this hand; the default (nothing seen) leaves the back of the hand and the claws at 0.</param>
+    /// <param name="shape">The joints' view of this hand; the default (nothing seen) leaves the back of the hand, the claws and the hand frames at 0.</param>
     public void Fuse(GestureProfile profile, MediaPipeGestureModel model, ReadOnlySpan<float> ready, ReadOnlySpan<float> own, ReadOnlySpan<float> embedding, Span<float> fused,
         HandShapeSignals shape = default)
     {
@@ -85,14 +88,17 @@ public sealed class GestureFusion
 
     /// <summary>
     /// One ready-made sign's evidence in this frame. The classifier's open-hand row belongs to Open hand while
-    /// the palm (or an unknown face) is toward the camera, and to Back of the hand while its back is.
+    /// the palm (or an unknown face) is toward the camera, and to Back of the hand while its back is. A hand frame
+    /// looks like a thumb sign to the classifier, so its fist and thumb rows count for nothing while one shows.
     /// </summary>
     public static float ReadyScore(ReadyGesture sign, ReadOnlySpan<float> ready, HandShapeSignals shape) => sign.Source switch
     {
-        ReadySignSource.Classifier => sign.Label == ReadyGestures.OpenPalmLabel && shape.BackFacing ? 0f : Row(ready, sign.Label),
+        ReadySignSource.Classifier => sign.Label == ReadyGestures.OpenPalmLabel && shape.BackFacing ||
+            ReadyGestures.Folded(sign.Label) && shape.Framing ? 0f : Row(ready, sign.Label),
         ReadySignSource.BackOfHand => shape.BackFacing ? Row(ready, sign.Label) : 0f,
         ReadySignSource.ClawOpen => shape.ClawOpen ? 1f : 0f,
         ReadySignSource.ClawClosed => shape.ClawClosed ? 1f : 0f,
+        ReadySignSource.HandFrame => sign.Corner != WindowCorner.None && shape.Corner == sign.Corner ? 1f : 0f,
         _ => 0f,
     };
 

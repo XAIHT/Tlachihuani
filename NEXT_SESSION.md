@@ -1,6 +1,14 @@
-# Tlachihuani handoff · 15 December 2026
+# Tlachihuani handoff · 16 December 2026
 
 **[Tlachihuani 1.7.1](docs/releases/v1.7.1.md)** was released on 15 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges set to the December preview in 12 lockfiles at that time. The 1.7.1 builder also stamps these ranges.
+
+## HandGI hand frames and the two-hand hold · after 1.7.1
+
+Not part of a release yet. Four new signs, two for each hand, frame a corner of a window: **Front Left Hand Frame** (upper left), **Back Left Hand Frame** (lower left), **Front Right Hand Frame** (upper right) and **Back Right Hand Frame** (lower right). Two locked frames on opposite corners hold the active window: both hands together move it, apart or closer they resize it, and opening either hand lets it go. The gesture uses its own action, **Resize window**; a two-hand gesture saved with Move window changes to it by itself. The preset **Move and resize with both hands** is in the gesture menu and starts Off; the release master is unchanged. On 16 December the new visible checks passed with the camera off on a 2560 × 1600 screen at 150 % and a 1920 × 1080 one at 100 %, and replays of Ángela's photographs and videos gave one hold per two-hand video. Ángela confirmed the hold in her installed HandGI before Resize window became its own action. [Checks and limits](docs/verification/2026-12-16-handgi-frame-signs.md) · [Using it](docs/handgi.md#move-and-resize-a-window-with-both-hands)
+
+## HandGI claw snaps like the mouse · after 1.7.1
+
+Not part of a release yet. The claw now holds a window through Windows' own drag: HandGI puts the pointer on the window's title bar, presses the left button and moves the pointer with the hand, so Windows shows its snap layouts at the top of the screen and maximizes the window there, and snaps it into a quarter at a corner and a half at a side. Afterwards the pointer goes back where it was, and moving the mouse takes over at once. On 16 December the new visible check `--windows-snap-drag` passed every case on one 2560 × 1600 screen at 150 % with the camera off, and the window-action and claw checks still pass. Not tried yet: a real hand with the camera, two screens, and dragging other applications. [Checks and limits](docs/verification/2026-12-16-handgi-windows-snap.md) · [Using HandGI](docs/handgi.md#grab-a-window-with-the-claw)
 
 ## Version in the main window · 1.7.1
 

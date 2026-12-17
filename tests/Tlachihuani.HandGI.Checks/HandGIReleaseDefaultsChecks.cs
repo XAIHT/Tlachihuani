@@ -63,7 +63,7 @@ internal static class HandGIReleaseDefaultsChecks
         {
             Require(controller.Engine is null && controller.Cameras.Count == 0, "Loading release configuration started hardware.");
             Same(expected, controller.Settings, "Every effective camera, audio and banner setting must match the release.");
-            Same(section.GetProperty("Gestures"), controller.GestureLibrary.Items, "Every gesture field and ordered transition must match.");
+            CheckGestures(section.GetProperty("Gestures"), controller.GestureLibrary.Items);
             foreach (var profile in section.GetProperty("Profiles").EnumerateObject())
             {
                 string file = Path.Combine(AppPaths.ProfilesDir, profile.Name);
@@ -86,6 +86,21 @@ internal static class HandGIReleaseDefaultsChecks
         Require(AppSettings.Load(log).ShowGestureBanner != expected.ShowGestureBanner, "Release defaults overwrote an edited setting.");
         Require(new GestureLibrary().Items.Count == Math.Max(0, section.GetProperty("Gestures").GetArrayLength() - 1),
             "A deleted gesture reappeared.");
+    }
+
+    private static void CheckGestures(JsonElement captured, IReadOnlyList<GestureDefinition> loaded)
+    {
+        Require(captured.GetArrayLength() == loaded.Count, "The number of gestures changed on first use.");
+        for (int i = 0; i < loaded.Count; i++)
+        {
+            // Compare the original JSON so extra fields, missing fields and reordered transitions cannot disappear
+            // in a typed round trip. Only the old two-corner Move action changes on first use.
+            var expected = JsonNode.Parse(captured[i].GetRawText())!.AsObject();
+            if (captured[i].GetProperty("Action").GetInt32() == (int)GestureDesktopAction.MoveWindow &&
+                GestureLibrary.ResizesWindow(captured[i].GetProperty("Sequence").Deserialize<GestureStateMachine>()!))
+                expected["Action"] = (int)GestureDesktopAction.ResizeWindow;
+            Same(expected, loaded[i], $"HandGI.Gestures[{i}] changed on first use. Check its fields and ordered transitions.");
+        }
     }
 
     private static void PreserveExistingData(string evidence, JsonElement section)
@@ -189,6 +204,11 @@ internal static class HandGIReleaseDefaultsChecks
         seq.Connect(second.Id, final.Id);
         var gesture = new GestureDefinition { Name = "Close sample", Enabled = true,
             Action = GestureDesktopAction.CloseWindow, MinimumConfidence = .6f, Sequence = seq };
+        var legacy = new GestureDefinition { Name = "Two-hand hold", Enabled = true, Action = GestureDesktopAction.MoveWindow };
+        var grip = legacy.Sequence.AddState(GestureHandCondition.FrontLeftFrame, GestureHandCondition.BackRightFrame, 0, 0);
+        grip.LeftLock = grip.RightLock = true;
+        var move = new GestureDefinition { Name = "Claw move", Enabled = true, Action = GestureDesktopAction.MoveWindow };
+        move.Sequence.AddState(GestureHandCondition.Indifferent, GestureHandCondition.ClawClosed, 0, 0).RightLock = true;
         var settings = new AppSettings { CameraGroupId = "fixture-group", CameraSourceId = "fixture-source", Adapter = -1,
             Mirror = false, AllowCpuFallback = true, StartArmed = true, ShowOsd = false, ShowGestureBanner = false,
             PreviewWidth = 800, LastProfile = "active.json" };
@@ -197,7 +217,7 @@ internal static class HandGIReleaseDefaultsChecks
             ["Profiles"] = new JsonObject {
                 ["active.json"] = JsonNode.Parse(active.ToJson()),
                 [".other.handgi.json"] = JsonNode.Parse(other.ToJson()) },
-            ["Gestures"] = JsonSerializer.SerializeToNode(new[] { gesture }),
+            ["Gestures"] = JsonSerializer.SerializeToNode(new[] { gesture, legacy, move }),
             ["Models"] = new JsonObject() } };
     }
 

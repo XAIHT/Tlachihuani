@@ -25,10 +25,15 @@ internal sealed class GestureStateMachine
     internal static IReadOnlyList<string> Signs { get; } = Array.AsReadOnly(new[]
     {
         "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand", GestureHandCondition.BackOfHand,
-        GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed
+        GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
+        GestureHandCondition.FrontLeftFrame, GestureHandCondition.BackLeftFrame,
+        GestureHandCondition.FrontRightFrame, GestureHandCondition.BackRightFrame
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
         Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
+    /// <summary>The choices for one hand: every condition except the Hand Frames of the other hand.</summary>
+    internal static IReadOnlyList<string> ConditionsFor(bool rightHand) =>
+        HandConditions.Where(condition => GestureHandCondition.Suits(condition, rightHand)).ToArray();
 
     public int FormatVersion { get; set; } = 2;
     /// <summary>Time allowed for moving between signs. Holding a sign never uses it up.</summary>
@@ -59,6 +64,8 @@ internal sealed class GestureStateMachine
         if (States.Count >= MaxStates) throw new InvalidOperationException("A gesture can contain up to 100 states.");
         if (leftSign is not null && !GestureHandCondition.IsCondition(leftSign)) throw new ArgumentException("Choose a left-hand sign or condition from the list.", nameof(leftSign));
         if (rightSign is not null && !GestureHandCondition.IsCondition(rightSign)) throw new ArgumentException("Choose a right-hand sign or condition from the list.", nameof(rightSign));
+        if (!GestureHandCondition.Suits(leftSign, rightHand: false)) throw new ArgumentException(WrongHand(leftSign!), nameof(leftSign));
+        if (!GestureHandCondition.Suits(rightSign, rightHand: true)) throw new ArgumentException(WrongHand(rightSign!), nameof(rightSign));
         if (!ValidCoordinate(x) || !ValidCoordinate(y)) throw new ArgumentOutOfRangeException(nameof(x));
         var state = new GestureState { LeftSign = leftSign, RightSign = rightSign, X = x, Y = y, IsFinish = States.Count == 0 };
         if (States.Count == 0) StartStateId = state.Id;
@@ -105,6 +112,7 @@ internal sealed class GestureStateMachine
             return "A finish state ends the gesture. Remove its outgoing transitions or turn off Finish state.";
         if (States.Any(state => state.HasLock && !state.IsFinish))
             return "Lock holds what the gesture grabbed after it finishes. Tick Lock only in a finish stage.";
+        if (States.Select(GestureHandCondition.LockProblem).FirstOrDefault(problem => problem is not null) is string locks) return locks;
 
         var reachable = Walk([start], reverse: false);
         if (reachable.Count != States.Count) return "Connect every state to the start, or remove the unused states.";
@@ -146,6 +154,8 @@ internal sealed class GestureStateMachine
                 return "Every state needs its own valid identifier.";
             if (state.LeftSign is not null && !GestureHandCondition.IsCondition(state.LeftSign) ||
                 state.RightSign is not null && !GestureHandCondition.IsCondition(state.RightSign)) return "Every hand must use a sign or condition from the list.";
+            if (!GestureHandCondition.Suits(state.LeftSign, rightHand: false)) return WrongHand(state.LeftSign!);
+            if (!GestureHandCondition.Suits(state.RightSign, rightHand: true)) return WrongHand(state.RightSign!);
             if (state.LeftHoldMilliseconds is < 1 or > 10_000 || state.RightHoldMilliseconds is < 1 or > 10_000)
                 return "Set each hand's stage hold between 1 and 10,000 milliseconds.";
             if (state.LeftLock && !GestureHandCondition.IsSign(state.LeftSign) || state.RightLock && !GestureHandCondition.IsSign(state.RightSign))
@@ -185,6 +195,9 @@ internal sealed class GestureStateMachine
         return seen;
     }
 
+    private static string WrongHand(string sign) =>
+        $"{sign} is a {(GestureHandCondition.Suits(sign, rightHand: true) ? "right" : "left")}-hand sign. Choose it for that hand.";
+
     private static bool ValidCoordinate(float value) => float.IsFinite(value) && Math.Abs(value) <= CoordinateLimit;
 }
 
@@ -201,7 +214,7 @@ internal sealed class GestureState
     public bool IsFinish { get; set; }
     /// <summary>
     /// Lock, per hand sign: once the gesture finishes on this stage, this hand's sign holds what the
-    /// gesture grabbed (with Move window, the window) until the hand releases the sign. Files saved
+    /// gesture grabbed (with Move window or Resize window, the window) until the hand releases the sign. Files saved
     /// before Lock existed load with both locks off. A lock is written only when it is on, so a
     /// gesture without Lock saves exactly as it did before Lock existed: the release settings file
     /// and its first-run check compare every gesture field by field.

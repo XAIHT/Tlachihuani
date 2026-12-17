@@ -88,6 +88,28 @@ internal static class SignIcons
 
     private static readonly Hand ThumbDownHand = Flip(ThumbUpHand);
 
+    // A right hand frame, palm to the camera: the wrist at the right, the index finger to the left over the window's
+    // top edge, the thumb down its side, the other fingers folded onto the palm.
+    private static readonly Hand FramePalmHand = new(
+        [P(97, 29), P(97, 58), P(84, 63), P(66, 60), P(50, 55), P(43, 46), P(42, 24), P(48, 12), P(64, 8), P(82, 17)],
+    [
+        new([P(54, 47), P(30, 47.5), P(8, 47)], 11),
+        new([P(62, 14), P(47, 13)], 8.6f, false),
+        new([P(63, 23.5), P(41, 22.5)], 9.6f, false),
+        new([P(62, 34), P(38, 33.5)], 10.2f, false),
+        new([P(85, 53), P(76, 68), P(66, 84)], 12),
+    ]);
+
+    // The same hand turned round: thumb up, the folded fingers behind the hand, only their knuckles in front.
+    private static readonly Hand FrameBackHand = new(FramePalmHand.Palm.Select(p => P(p.X, 100 - p.Y)).ToArray(),
+    [
+        new([P(50, 87), P(45, 87)], 8.6f, false),
+        new([P(47, 77), P(40, 77.5)], 9.6f, false),
+        new([P(46, 66), P(38, 66.5)], 10.2f, false),
+        new([P(54, 53), P(30, 52.5), P(8, 53)], 11),
+        new([P(85, 47), P(76, 32), P(66, 16)], 12),
+    ]);
+
     private static Hand Flip(Hand hand) => new(hand.Palm.Select(p => P(p.X, 100 - p.Y)).ToArray(),
         hand.Limbs.Select(limb => limb with { Points = limb.Points.Select(p => P(p.X, 100 - p.Y)).ToArray() }).ToArray());
 
@@ -102,6 +124,10 @@ internal static class SignIcons
         GestureHandCondition.BackOfHand => "Every finger straight, the back of the hand to the camera",
         GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
         GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
+        GestureHandCondition.FrontLeftFrame => "Palm, index pointing right, thumb down: upper left corner",
+        GestureHandCondition.BackLeftFrame => "Back, index pointing right, thumb up: lower left corner",
+        GestureHandCondition.FrontRightFrame => "Palm, index pointing left, thumb down: upper right corner",
+        GestureHandCondition.BackRightFrame => "Back, index pointing left, thumb up: lower right corner",
         GestureHandCondition.Present => "This hand in view, with any sign",
         GestureHandCondition.NotPresent => "This hand out of the camera's view",
         GestureHandCondition.Indifferent => "This hand is ignored, visible or not",
@@ -154,7 +180,19 @@ internal static class SignIcons
             case GestureHandCondition.BackOfHand:
                 // The open hand turned round: its thumb on the other side, its nails and knuckles to the camera.
                 DrawHand(g, OpenHand, box, !mirror, Skin);
-                BackMarks(g, box, !mirror, accent);
+                BackMarks(g, box, !mirror, accent, OpenHand.Limbs, [P(41, 54), P(51, 51), P(60, 53), P(67.5, 58)]);
+                break;
+            // A hand frame belongs to one hand, so its picture is always that hand, whatever list shows it.
+            case GestureHandCondition.FrontLeftFrame or GestureHandCondition.FrontRightFrame:
+                mirror = condition == GestureHandCondition.FrontLeftFrame;
+                WindowCorner(g, box, mirror, lower: false, accent);
+                DrawHand(g, FramePalmHand, box, mirror, Skin);
+                break;
+            case GestureHandCondition.BackLeftFrame or GestureHandCondition.BackRightFrame:
+                mirror = condition == GestureHandCondition.BackLeftFrame;
+                WindowCorner(g, box, mirror, lower: true, accent);
+                DrawHand(g, FrameBackHand, box, mirror, Skin);
+                BackMarks(g, box, mirror, accent, FrameBackHand.Limbs[3..], [P(54, 53), P(53, 66), P(54, 77), P(56, 87)]);
                 break;
             case GestureHandCondition.Present:
                 Viewfinder(g, box, accent);
@@ -240,13 +278,13 @@ internal static class SignIcons
     }
 
     // Back of the hand: a nail on every fingertip and the four knuckles in the lane colour, which only the back shows.
-    private static void BackMarks(Graphics g, RectangleF box, bool mirror, Color accent)
+    private static void BackMarks(Graphics g, RectangleF box, bool mirror, Color accent, Limb[] nails, PointF[] knuckles)
     {
         float scale = box.Width / 100f;
         float width = Math.Max(1f, 4.6f * scale), outline = Math.Max(1f, 1.5f * scale);
         using var edge = new Pen(SkinEdge, width + outline) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var nail = new Pen(Color.FromArgb(255, 246, 238), width) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        foreach (var limb in OpenHand.Limbs)
+        foreach (var limb in nails)
         {
             PointF tip = limb.Points[^1], before = limb.Points[^2];
             float dx = before.X - tip.X, dy = before.Y - tip.Y, length = MathF.Sqrt(dx * dx + dy * dy);
@@ -258,11 +296,23 @@ internal static class SignIcons
         }
         using var knuckle = new SolidBrush(accent);
         float r = Math.Max(1f, 2.4f * scale);
-        foreach (var point in new[] { P(41, 54), P(51, 51), P(60, 53), P(67.5, 58) })
+        foreach (var point in knuckles)
         {
             var at = Map(point, box, mirror);
             g.FillEllipse(knuckle, at.X - r, at.Y - r, r * 2, r * 2);
         }
+    }
+
+    // Hand frame: the corner of the window that the index finger and the thumb enclose, in the lane colour.
+    private static void WindowCorner(Graphics g, RectangleF box, bool mirror, bool lower, Color accent)
+    {
+        float scale = box.Width / 100f;
+        PointF At(float x, float y) => Map(P(x, lower ? 100 - y : y), box, mirror);
+        PointF[] edge = [At(10, 61), At(53, 61), At(53, 95)];
+        using (var glow = new Pen(Color.FromArgb(70, accent), Math.Max(2, 9 * scale)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+            g.DrawLines(glow, edge);
+        using var line = new Pen(accent, Math.Max(1.4f, 4 * scale)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLines(line, edge);
     }
 
     // Claw open: a dashed arc across the open gap between thumb tip and index tip.

@@ -1,5 +1,6 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // tlachihuani:trace-off (per-frame grip tracking shared by practice and native window control)
+using Corner = HandGI.Core.Vision.WindowCorner;
 using FrameRoom = HandGI.Core.Vision.FrameRoom;
 
 namespace HandGI.App;
@@ -45,13 +46,21 @@ internal sealed class GrabTracker
     internal const long LostMilliseconds = 400;
     /// <summary>A hand that left through an edge of the camera view is waited for this long instead.</summary>
     internal const long OutOfViewMilliseconds = 1200;
+    /// <summary>
+    /// Two hands that hold two corners of one window hide each other for a moment whenever they pass. Letting go must
+    /// then show for longer before it counts, and a hand out of view is always waited for as if it left through an edge.
+    /// The window stands still meanwhile, so the longer proof costs nothing.
+    /// </summary>
+    internal const int PairedReleaseFrames = 3;
+    internal const long PairedReleaseMilliseconds = 130;
     /// <summary>A hand last held this close (camera widths or heights) to where the camera stops seeing its grip left through that edge.</summary>
     internal const double EdgeZone = .06;
     // One Euro filter in frame-width units: about 1 Hz at rest, about 6 Hz at half a frame per second.
     internal const double MinimumCutoffHz = 1.0, SpeedCoefficient = 10.0, DerivativeCutoffHz = 1.0;
 
     private readonly GestureCompletion completion;
-    private readonly bool left, right;
+    private readonly bool left, right, paired;
+    private bool covered;
     private long leftTrack, rightTrack;
     private readonly OneEuroFilter filter = new(MinimumCutoffHz, SpeedCoefficient, DerivativeCutoffHz);
     private (double X, double Y) anchor, lastPoint;
@@ -60,8 +69,10 @@ internal sealed class GrabTracker
     private int slippingFrames;
     private long slippingSince = -1, lostSince = -1, lastTimestamp = -1;
 
-    internal GrabTracker(GestureCompletion completion, GestureFrame frame)
+    /// <param name="paired">This tracker follows one of two hands that hold a window together (<see cref="CornerGrip"/>).</param>
+    internal GrabTracker(GestureCompletion completion, GestureFrame frame, bool paired = false)
     {
+        this.paired = paired;
         this.completion = completion ?? throw new ArgumentNullException(nameof(completion));
         ArgumentNullException.ThrowIfNull(frame);
         // A gesture without a lock follows every hand assigned a sign, as Move window always has.
@@ -106,10 +117,12 @@ internal sealed class GrabTracker
     /// <summary>Starts the accumulated movement, and any map of the hand, again from here (after Windows restored a maximized window).</summary>
     internal void Rebase() { OffsetX = OffsetY = 0; Anchors++; }
 
-    internal GrabHold Update(GestureFrame frame)
+    /// <param name="covered">The other hand is in front of or behind this one: a sign that cannot be read is then not a release.</param>
+    internal GrabHold Update(GestureFrame frame, bool covered = false)
     {
         ArgumentNullException.ThrowIfNull(frame);
         if (State == GrabHold.Released) return State;
+        this.covered = covered;
         long now = frame.TimestampMilliseconds;
         if (now <= lastTimestamp) return State;
         lastTimestamp = now;
@@ -138,14 +151,15 @@ internal sealed class GrabTracker
             case GrabHold.Slipping:
                 wasHeld = false; lostSince = -1; LostEdge = CameraEdge.None;
                 if (slippingFrames++ == 0) slippingSince = now;
-                if (slippingFrames >= ReleaseFrames && now - slippingSince >= ReleaseMilliseconds)
+                if (slippingFrames >= (paired ? PairedReleaseFrames : ReleaseFrames) &&
+                    now - slippingSince >= (paired ? PairedReleaseMilliseconds : ReleaseMilliseconds))
                     return Release(GestureHandCondition.IsJointSign(LockSign) && LockSign == GestureHandCondition.ClawClosed
                         ? "the claw opened" : $"{LockSign} was released");
                 return State = GrabHold.Slipping;
             default:
                 wasHeld = false; slippingFrames = 0; slippingSince = -1;
                 Lose(now);
-                if (now - lostSince >= (LostEdge == CameraEdge.None ? LostMilliseconds : OutOfViewMilliseconds))
+                if (now - lostSince >= (LostEdge == CameraEdge.None && !paired ? LostMilliseconds : OutOfViewMilliseconds))
                     return Release("the hand left the camera");
                 return State = GrabHold.Lost;
         }
@@ -188,9 +202,10 @@ internal sealed class GrabTracker
         return new CameraLimits(point.X - found.Left, point.Y - found.Up, point.X + found.Right, point.Y + found.Down);
     }
 
-    // A claw is held while its gap can be measured; any other sign while the whole hand can be read.
+    // A claw is held while its gap can be measured, a hand frame while its thumb and index finger can; any other sign
+    // while the whole hand can be read.
     private static FrameRoom? Room(GestureHandSample hand, string sign) =>
-        GestureHandCondition.IsJointSign(sign) ? hand.ClawRoom : hand.HandRoom;
+        GestureHandCondition.IsClaw(sign) ? hand.ClawRoom : GestureHandCondition.IsJointSign(sign) ? hand.CornerRoom : hand.HandRoom;
 
     private static bool Include(ref FrameRoom? room, FrameRoom? hand)
     {
@@ -220,8 +235,13 @@ internal sealed class GrabTracker
             return GrabHold.Lost;
         }
         // A claw whose gap cannot be measured this frame (a fingertip out of view) is not a release.
-        if (GestureHandCondition.IsJointSign(sign) && !float.IsFinite(hand.PinchRatio)) return GrabHold.Lost;
-        return Keeps(hand, sign, completion.MinimumConfidence) ? GrabHold.Held : GrabHold.Slipping;
+        if (GestureHandCondition.IsClaw(sign) && !float.IsFinite(hand.PinchRatio)) return GrabHold.Lost;
+        if (Keeps(hand, sign, completion.MinimumConfidence)) return GrabHold.Held;
+        // Neither is a hand frame whose thumb or index finger is out of the picture, nor a hand hidden by the other
+        // one, unless it plainly shows an open hand or a fist.
+        if (GestureHandCondition.Corner(sign) != Corner.None && hand.CornerUnsure || covered && !hand.OpenShape && !hand.FistShape)
+            return GrabHold.Lost;
+        return GrabHold.Slipping;
     }
 
     /// <summary>

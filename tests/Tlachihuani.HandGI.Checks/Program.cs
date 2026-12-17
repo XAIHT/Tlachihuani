@@ -21,6 +21,9 @@ if (args.Length > 0 && args[0] == "--gesture-recording-session") return GestureR
 if (args is ["--logged-close-replay"]) return GestureRuntimeChecks.RunLoggedClose();
 if (args is ["--gesture-timing-sweep"]) return GestureTimingSweep.Run();
 if (args is ["--gesture-window-regressions"]) return WindowGestureActionChecks.Run();
+if (args is ["--hand-frame-windows", var frameWindowOutput]) return HandFrameSignChecks.RunWindows(frameWindowOutput);
+if (args is ["--hand-frame-regressions", var frameOutput, .. var frameRecordings]) return HandFrameSignChecks.Run(frameOutput, frameRecordings);
+if (args is ["--windows-snap-drag", var snapOutput]) return WindowsDragChecks.Run(snapOutput);
 if (args is ["--claw-grab-regressions", var clawOutput]) return ClawGrabChecks.Run(clawOutput);
 if (args is ["--claw-grab-regressions", var clawPhotoOutput, var clawFrames]) return ClawGrabChecks.Run(clawPhotoOutput, clawFrames);
 // Opens one owned window and grabs it with a scripted claw at camera pace, so the lock shape can be watched
@@ -42,5 +45,5 @@ if (args is ["--gesture-graph-layout", var diagramMode, var diagramOutput]) retu
 if (args is ["--gesture-graph-regressions", var graphOutput]) return GestureStateMachineChecks.Run(graphOutput);
 if (args is ["--ui-regressions"]) return GestureUiChecks.Run();
 if (args is ["--engine-regressions"]) { await GestureEngineChecks.Run(); return 0; }
-Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT");
+Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT | --hand-frame-regressions OUTPUT [FRAMES.jsonl ...] | --hand-frame-windows OUTPUT");
 return 2;

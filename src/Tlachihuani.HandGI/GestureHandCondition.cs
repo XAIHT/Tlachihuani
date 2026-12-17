@@ -1,5 +1,7 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // tlachihuani:trace-off (per-frame hand-condition matching)
+using HandGI.Core.Vision;
+
 namespace HandGI.App;
 
 /// <summary>
@@ -20,10 +22,60 @@ internal static class GestureHandCondition
     /// face the camera sees comes from the joints and the hand's side, so it never also counts as Open hand.
     /// </summary>
     internal const string BackOfHand = global::HandGI.Core.Engine.HandFrame.BackOfHand;
+    /// <summary>
+    /// The four hand frames: index finger straight, thumb apart, the other fingers folded, read from the joints.
+    /// The left hand points right and the right hand points left. Each belongs to one hand and holds one corner of
+    /// a window: the palm an upper corner, the back of the hand a lower one (<see cref="CornerEvidence"/>).
+    /// </summary>
+    internal const string FrontLeftFrame = "Front Left Hand Frame", BackLeftFrame = "Back Left Hand Frame",
+        FrontRightFrame = "Front Right Hand Frame", BackRightFrame = "Back Right Hand Frame";
 
     internal static bool IsSign(string? condition) => condition is not null && GestureStateMachine.Signs.Contains(condition);
-    /// <summary>Claw signs come from the finger joints (ClawEvidence), never from the sign classifier.</summary>
-    internal static bool IsJointSign(string? condition) => condition is ClawOpen or ClawClosed;
+    /// <summary>The claws and the hand frames come from the finger joints, never from the sign classifier.</summary>
+    internal static bool IsJointSign(string? condition) => IsClaw(condition) || Corner(condition) != WindowCorner.None;
+    internal static bool IsClaw(string? condition) => condition is ClawOpen or ClawClosed;
+    /// <summary>The window corner a hand frame holds; None for every other condition.</summary>
+    internal static WindowCorner Corner(string? condition) => condition switch
+    {
+        FrontLeftFrame => WindowCorner.UpperLeft,
+        BackLeftFrame => WindowCorner.LowerLeft,
+        FrontRightFrame => WindowCorner.UpperRight,
+        BackRightFrame => WindowCorner.LowerRight,
+        _ => WindowCorner.None,
+    };
+    /// <summary>A hand frame belongs to one hand; every other condition suits both.</summary>
+    internal static bool Suits(string? condition, bool rightHand) => Corner(condition) switch
+    {
+        WindowCorner.UpperLeft or WindowCorner.LowerLeft => !rightHand,
+        WindowCorner.UpperRight or WindowCorner.LowerRight => rightHand,
+        _ => true,
+    };
+    internal static string CornerName(WindowCorner corner) => corner switch
+    {
+        WindowCorner.LowerLeft => "lower left",
+        WindowCorner.UpperRight => "upper right",
+        WindowCorner.LowerRight => "lower right",
+        _ => "upper left",
+    };
+    /// <summary>Two corners across the window from each other: with both held, the window can be moved and resized.</summary>
+    internal static bool Opposite(WindowCorner first, WindowCorner second) =>
+        (first, second) is (WindowCorner.UpperLeft, WindowCorner.LowerRight) or (WindowCorner.LowerRight, WindowCorner.UpperLeft)
+            or (WindowCorner.LowerLeft, WindowCorner.UpperRight) or (WindowCorner.UpperRight, WindowCorner.LowerLeft);
+    /// <summary>
+    /// Why the two locks of a stage cannot hold one window together; null when they can. One hand alone may lock any
+    /// sign. Two hand frames hold two corners, which must be opposite; a frame cannot share a window with another sign.
+    /// </summary>
+    internal static string? LockProblem(GestureState state)
+    {
+        if (!state.LeftLock || !state.RightLock) return null;
+        var left = Corner(state.LeftSign);
+        var right = Corner(state.RightSign);
+        if (left == WindowCorner.None && right == WindowCorner.None || Opposite(left, right)) return null;
+        return left == WindowCorner.None || right == WindowCorner.None
+            ? "A locked Hand Frame holds one corner. Lock it together with the Hand Frame of the opposite corner, or untick the other Lock."
+            : $"These two frames both hold {(left == WindowCorner.UpperLeft ? "upper" : "lower")} corners. Two locked frames hold opposite corners: " +
+                "Front Left with Back Right, or Back Left with Front Right.";
+    }
     /// <summary>The lane needs a tracked hand in view: a sign, or Present.</summary>
     internal static bool NeedsHand(string? condition) => IsSign(condition) || condition == Present;
     internal static bool IsCondition(string? condition) => IsSign(condition) || condition is Present or NotPresent or Indifferent;
@@ -36,6 +88,10 @@ internal static class GestureHandCondition
         ClawOpen => "Hold the thumb apart from the index fingertip, other fingers up, ready to grip.",
         ClawClosed => "Touch the thumb tip to the index fingertip, other fingers up: the grip.",
         BackOfHand => "Show the back of the hand to the camera, every finger straight.",
+        FrontLeftFrame => "Palm to the camera, index finger pointing right, thumb down, other fingers folded.",
+        BackLeftFrame => "Back of the hand to the camera, index finger pointing right, thumb up, other fingers folded.",
+        FrontRightFrame => "Palm to the camera, index finger pointing left, thumb down, other fingers folded.",
+        BackRightFrame => "Back of the hand to the camera, index finger pointing left, thumb up, other fingers folded.",
         null => "Choose a sign or hand condition.",
         _ => "Show this sign clearly and hold it briefly."
     };
@@ -52,8 +108,10 @@ internal static class GestureHandCondition
         if (condition == NotPresent) return !hand.Visible;
         // Present asks only for a tracked hand in view: any sign, an unclear one, or none.
         if (condition == Present) return GestureRuntime.ValidTrack(hand);
-        // A claw is measured from the joints. The classifier's confidence does not apply to it.
-        if (IsJointSign(condition))
+        // A hand frame and a claw are measured from the joints. The classifier's confidence does not apply to them.
+        if (Corner(condition) is var corner && corner != WindowCorner.None)
+            return GestureRuntime.ValidTrack(hand) && hand.Corner == corner && !Contradicted(hand, condition);
+        if (IsClaw(condition))
             return GestureRuntime.ValidTrack(hand) && (condition == ClawClosed ? hand.ClawClosed : hand.ClawOpen) && !Contradicted(hand, condition);
         return IsSign(condition) && GestureRuntime.ValidTrack(hand) && hand.Sign == condition &&
             float.IsFinite(hand.Confidence) && hand.Confidence >= minimumConfidence && hand.Confidence <= 1 &&
@@ -69,7 +127,9 @@ internal static class GestureHandCondition
         // A thumb resting on the index fingertip is a grip, not an open hand; nor is the back of the hand.
         "Open hand" => hand.FistShape || hand.ClawClosed || hand.BackFacing,
         BackOfHand => hand.FistShape || hand.ClawClosed || hand.PalmFacing,
-        "Closed fist" or "Thumb up" or "Thumb down" => hand.OpenShape,
+        // A straight index finger over folded ones is a hand frame, which the classifier often takes for a thumb sign.
+        "Closed fist" or "Thumb up" or "Thumb down" => hand.OpenShape || hand.Framing,
+        FrontLeftFrame or BackLeftFrame or FrontRightFrame or BackRightFrame => hand.OpenShape || hand.FistShape,
         ClawOpen => hand.FistShape || hand.ClawClosed,
         ClawClosed => hand.FistShape || hand.OpenShape,
         _ => false,
@@ -85,8 +145,9 @@ internal static class GestureHandCondition
     {
         if (condition == Present) return hand.Visible && hand.TrackId > 0;
         if (!IsSign(condition) || !GestureRuntime.ValidTrack(hand) || Contradicted(hand, condition)) return false;
-        // A held claw is kept by the looser of its two joint thresholds; the classifier's sign does not compete with it.
-        if (IsJointSign(condition)) return condition == ClawClosed ? hand.ClawClosedHeld : hand.ClawOpenHeld;
+        // A held frame or claw is kept by the looser of its joint thresholds; the classifier's sign does not compete with it.
+        if (Corner(condition) is var corner && corner != WindowCorner.None) return hand.CornerHeld == corner;
+        if (IsClaw(condition)) return condition == ClawClosed ? hand.ClawClosedHeld : hand.ClawOpenHeld;
         if (IsSign(hand.Sign) && hand.Sign != condition && hand.Confidence >= minimumConfidence) return false;
         return (condition == "Open hand" && hand.OpenShape) || (condition == BackOfHand && hand.OpenShape && hand.BackFacing) ||
             (condition == "Closed fist" && hand.FistShape) ||

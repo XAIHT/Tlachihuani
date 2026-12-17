@@ -1,0 +1,63 @@
+{
+  "FormatVersion": 1,
+  "Gesture": {
+    "Id": "889efb21-953b-54ca-a584-d765a9da07cb",
+    "Name": "Move and resize with both hands",
+    "Enabled": false,
+    "Action": 9,
+    "MinimumConfidence": 0.55,
+    "Sequence": {
+      "FormatVersion": 2,
+      "TimeWindowSeconds": 2,
+      "LockMilliseconds": 25,
+      "WaitWhileOpeningPoseHeld": true,
+      "StartStateId": "70ada6c8-56b6-520a-849c-98b83dd99f13",
+      "States": [
+        {
+          "Id": "70ada6c8-56b6-520a-849c-98b83dd99f13",
+          "LeftSign": "Present",
+          "RightSign": "Present",
+          "LeftHoldMilliseconds": 100,
+          "RightHoldMilliseconds": 100,
+          "X": 0,
+          "Y": 80,
+          "IsFinish": false
+        },
+        {
+          "Id": "8dba1439-1b75-584f-a1d0-35eeecbe8f0a",
+          "LeftSign": "Front Left Hand Frame",
+          "RightSign": "Back Right Hand Frame",
+          "LeftHoldMilliseconds": 200,
+          "RightHoldMilliseconds": 200,
+          "X": 0,
+          "Y": 192,
+          "IsFinish": true,
+          "LeftLock": true,
+          "RightLock": true
+        },
+        {
+          "Id": "03dd1ff1-0d70-5dff-84b0-7fc1fe302e2b",
+          "LeftSign": "Back Left Hand Frame",
+          "RightSign": "Front Right Hand Frame",
+          "LeftHoldMilliseconds": 200,
+          "RightHoldMilliseconds": 200,
+          "X": 0,
+          "Y": 304,
+          "IsFinish": true,
+          "LeftLock": true,
+          "RightLock": true
+        }
+      ],
+      "Transitions": [
+        {
+          "From": "70ada6c8-56b6-520a-849c-98b83dd99f13",
+          "To": "8dba1439-1b75-584f-a1d0-35eeecbe8f0a"
+        },
+        {
+          "From": "70ada6c8-56b6-520a-849c-98b83dd99f13",
+          "To": "03dd1ff1-0d70-5dff-84b0-7fc1fe302e2b"
+        }
+      ]
+    }
+  }
+}

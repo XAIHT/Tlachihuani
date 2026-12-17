@@ -2,6 +2,14 @@
 
 Latest version: **[1.7.1](releases/v1.7.1.md)**, released 15 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
 
+## After 1.7.1 · HandGI hand frames and the two-hand hold · 16 December 2026
+
+[HandGI](handgi.md#move-and-resize-a-window-with-both-hands) has four new signs, two for each hand, and Statics now lists twelve. Two locked frames on opposite corners hold the active window, move it and resize it, with the new action **Resize window**. On 16 December the visible camera-off checks `--hand-frame-regressions` and `--hand-frame-windows` passed on two screens with different scales, with replays of recorded joints. Ángela confirmed the hold in her installed HandGI before the action was added. [Checks and limits](verification/2026-12-16-handgi-frame-signs.md)
+
+## After 1.7.1 · HandGI claw snaps like the mouse · 16 December 2026
+
+[HandGI](handgi.md#grab-a-window-with-the-claw)'s claw holds a window through Windows' own drag, so Windows shows its snap layouts at the top of the screen and maximizes the window there, and snaps it into a quarter at a corner and a half at a side, as for the mouse. On 16 December the visible camera-off check `--windows-snap-drag` passed on one 2560 × 1600 screen at 150 %, together with the existing window-action and claw checks. A real hand with the camera, two screens and other applications have not been tried. [Checks and limits](verification/2026-12-16-handgi-windows-snap.md)
+
 ## 1.7.1 · Version in the main window · 15 December 2026
 
 XT's [main window](panel-and-tray.md#tray) shows Tlachihuani's version beside its title in every service state. [1.7.1 notes](releases/v1.7.1.md)

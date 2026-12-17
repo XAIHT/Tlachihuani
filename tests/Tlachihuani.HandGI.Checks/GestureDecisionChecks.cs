@@ -64,7 +64,8 @@ internal static class GestureDecisionChecks
     private static void SupportedBuiltIns()
     {
         var profile = GestureProfile.CreateDefault();
-        string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed"];
+        string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed",
+            "Front_Left_Hand_Frame", "Back_Left_Hand_Frame", "Front_Right_Hand_Frame", "Back_Right_Hand_Frame"];
         Require(profile.Classes.Count == ids.Length && profile.MineCount == 0 && profile.IsUsable,
             "A new profile must contain exactly the ready-made signs.");
         Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(ids),

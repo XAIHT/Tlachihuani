@@ -116,8 +116,18 @@ public sealed class HandFrame
     public bool ClawClosedHeld;
     /// <summary>Weaker evidence that keeps an open claw already held (hysteresis); it never starts one.</summary>
     public bool ClawOpenHeld;
+    /// <summary>The window corner this hand clearly frames (see CornerEvidence); None without a hand frame. Never changes SignName.</summary>
+    public WindowCorner Corner;
+    /// <summary>Weaker evidence that keeps a hand frame already held (hysteresis); it never starts one.</summary>
+    public WindowCorner CornerHeld;
+    /// <summary>The joints show a straight index finger over folded ones: the classifier's fist and thumb signs are then wrong.</summary>
+    public bool Framing;
+    /// <summary>The joints that make a hand frame are out of the picture: neither holding nor letting go.</summary>
+    public bool CornerUnsure;
     /// <summary>How far this hand can move before a held closed claw leaves the picture (FrameRoom); null when unmeasured.</summary>
     public FrameRoom? ClawRoom;
+    /// <summary>How far this hand can move before a held hand frame leaves the picture; null when unmeasured.</summary>
+    public FrameRoom? CornerRoom;
     /// <summary>How far this hand can move before any of its joints leaves the picture; null when unmeasured.</summary>
     public FrameRoom? HandRoom;
     /// <summary>The classifier's strongest named sign, ignoring "None", and its raw score.</summary>
@@ -139,7 +149,9 @@ public sealed class HandFrame
         OpenShape = FistShape = BackFacing = PalmFacing = false;
         PinchRatio = float.NaN;
         ClawClosed = ClawOpen = ClawClosedHeld = ClawOpenHeld = false;
-        ClawRoom = HandRoom = null;
+        Corner = CornerHeld = WindowCorner.None;
+        Framing = CornerUnsure = false;
+        ClawRoom = CornerRoom = HandRoom = null;
         NamedSign = null;
         NamedScore = 0;
         Array.Clear(Landmarks);
@@ -162,7 +174,12 @@ public sealed class HandFrame
         destination.ClawOpen = ClawOpen;
         destination.ClawClosedHeld = ClawClosedHeld;
         destination.ClawOpenHeld = ClawOpenHeld;
+        destination.Corner = Corner;
+        destination.CornerHeld = CornerHeld;
+        destination.Framing = Framing;
+        destination.CornerUnsure = CornerUnsure;
         destination.ClawRoom = ClawRoom;
+        destination.CornerRoom = CornerRoom;
         destination.HandRoom = HandRoom;
         destination.NamedSign = NamedSign;
         destination.NamedScore = NamedScore;
@@ -222,6 +239,7 @@ public sealed class HandFrame
         // How far the hand can move before the camera stops seeing a held sign: the window grab maps this
         // room onto the screen, so the hand never runs out of camera before the window reaches an edge.
         ClawRoom = FrameRoom.ForClaw(observation.Landmarks, width, height);
+        CornerRoom = FrameRoom.ForCorner(observation.Landmarks, width, height);
         HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
         NamedSign = NamedWinner(Ready, out NamedScore);
         // The classifier's open hand does not say which face the camera sees; the joints and the hand's side do.
@@ -233,6 +251,18 @@ public sealed class HandFrame
             if (SignName == "Open hand") SignName = BackOfHand;
             if (NamedSign == "Open hand") NamedSign = BackOfHand;
         }
+        // The hand frame: which window corner the hand frames, from the joints, its side and the face it shows.
+        var corner = CornerEvidence.Measure(observation, width, height, side);
+        Corner = present && !FistShape && !OpenShape ? corner.Shown : WindowCorner.None;
+        CornerHeld = corner.Held;
+        Framing = corner.Framing && !FistShape;
+        CornerUnsure = corner.Unsure;
+        // The classifier takes a framing hand for a thumb sign, and those signs change the sound: the joints decide.
+        if (Framing && SignName is "Thumb up" or "Thumb down" or "Closed fist")
+        {
+            SignName = null;
+            Confidence = 0;
+        }
     }
 
     /// <summary>The sign name of an open hand that shows its back to the camera.</summary>
@@ -240,7 +270,7 @@ public sealed class HandFrame
 
     /// <summary>
     /// The joints' view of one hand for the ready-made static signs that are not classifier rows, measured with
-    /// the same rules as <see cref="Set"/>: which face the camera sees and the two claws.
+    /// the same rules as <see cref="Set"/>: which face the camera sees, the two claws and the hand frame.
     /// </summary>
     internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
     {
@@ -248,7 +278,9 @@ public sealed class HandFrame
         bool open = OpenPalmEvidence.Shape(observation, width, height) > 0;
         bool fist = !open && FistEvidence.Shape(observation, width, height);
         var claw = ClawEvidence.Measure(observation, width, height);
-        return new HandShapeSignals(BackOfHandEvidence.Facing(observation, side) > 0, claw.Open && !fist, claw.Closed && !fist && !open);
+        var corner = CornerEvidence.Measure(observation, width, height, side);
+        return new HandShapeSignals(BackOfHandEvidence.Facing(observation, side) > 0, claw.Open && !fist, claw.Closed && !fist && !open,
+            !fist && !open ? corner.Shown : WindowCorner.None, corner.Framing && !fist);
     }
 
     internal static string? SequenceSign(float[]? ready, out float confidence)

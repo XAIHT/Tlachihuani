@@ -755,13 +755,13 @@ internal static class WindowGestureActionChecks
     // unrelated app might take focus while the test is running.
     private static WindowTarget? ReadTarget(WindowGestureActions actions, nint handle)
     {
-        object?[] arguments = [handle, null, null];
+        object?[] arguments = [handle, null, null, false];
         bool accepted = (bool)typeof(WindowGestureActions).GetMethod("TryReadTarget", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(actions, arguments)!;
         return accepted ? (WindowTarget?)arguments[1] : null;
     }
     private static bool ValidTarget(WindowGestureActions actions, WindowTarget target)
     {
-        object?[] arguments = [target, null];
+        object?[] arguments = [target, null, false];
         return (bool)typeof(WindowGestureActions).GetMethod("Validate", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(actions, arguments)!;
     }
     [DllImport("user32.dll")] private static extern nint SetThreadDpiAwarenessContext(nint context);

@@ -13,6 +13,10 @@ import tempfile
 LIBRARY_NAMES = tuple(base + slot for base in ("gestures.library.json", "move-window.gesture.json")
                       for slot in (".slot-a", ".slot-b"))
 ASSEMBLIES = ("Tlachihuani.HandGI.dll", "Tlachihuani.HandGI.Core.dll")
+# Persisted GestureDesktopAction numbers, independent of their order in the editor.
+MOVE_WINDOW, RESIZE_WINDOW = 1, 9
+OPPOSITE_FRAMES = (("Front Left Hand Frame", "Back Right Hand Frame"),
+                   ("Back Left Hand Frame", "Front Right Hand Frame"))
 
 
 def read_json(path):
@@ -139,7 +143,7 @@ def capture(installed, user_dir, reader, scratch, compare=None, *, require_saved
             readings.append(read_json(dump))
         effective = readings[0]
         if compare is not None:
-            changed = list(differences(effective, readings[1]))
+            changed = list(reader_differences(effective, readings[1]))
             if changed:
                 raise ValueError("Installed and development readers differ: " + ", ".join(changed[:20]))
         models = capture_models(effective["ModelCatalog"], installed, user_dir)
@@ -154,6 +158,24 @@ def capture(installed, user_dir, reader, scratch, compare=None, *, require_saved
         profiles = {key.split("/", 1)[1]: read_json(snapshot / key) for key in paths if key.startswith("profiles/")}
         return {"FormatVersion": 1, "HandGI": {"Settings": settings, "Profiles": profiles,
                                               "Gestures": effective["Gestures"], "Models": models}}
+
+
+def reader_differences(installed, packaged):
+    """Allow only GestureLibrary.Upgrade's one-way migration between readers.
+
+    Keep the original capture intact for the separate, strict comparison with the MSI.
+    """
+    expected = installed["Gestures"].copy()
+    for i, (old, new) in enumerate(zip(expected, packaged["Gestures"])):
+        if (type(old.get("Action")) is not int or old["Action"] != MOVE_WINDOW
+                or new.get("Action") != RESIZE_WINDOW):
+            continue
+        finishes = [s for s in old["Sequence"]["States"] if s.get("IsFinish") is True]
+        if finishes and all(s.get("LeftLock") is True and s.get("RightLock") is True
+                            and (s.get("LeftSign"), s.get("RightSign")) in OPPOSITE_FRAMES
+                            for s in finishes):
+            expected[i] = {**old, "Action": RESIZE_WINDOW}
+    yield from differences({**installed, "Gestures": expected}, packaged)
 
 
 def differences(left, right, path="$"):

@@ -363,6 +363,7 @@ internal sealed partial class AppController
                 RememberActionMessage(action.Message);
                 Log.Info($"Gesture {completion.Name}: {action.Message}" +
                     (action.Target is { } target ? $" Target: {target.Title}; PID {target.ProcessId}; window 0x{target.Handle:X}." : "") +
+                    (WindowActions.IsGrabbing && WindowActions.GrabSnapProblem is { Length: > 0 } snap ? $" Moved without Windows snapping: {snap}." : "") +
                     (!action.Success && WindowActions.LastTargetDiagnostic is { Length: > 0 } diagnostic ? $" Native target: {diagnostic}" : ""));
                 NotifyGestureCompletion(completion, action.Success ? GestureNotificationKind.Success : GestureNotificationKind.Failure,
                     action.Message, action.Target?.Handle ?? 0);
@@ -448,8 +449,9 @@ internal sealed partial class AppController
     {
         if (!hand.Visible) return side + (uncertain ? ": tracking uncertain" : ": no hand");
         if (hand.TrackId <= 0) return side + ": hand detected · tracking";
-        // The claws come from the hand's shape (thumb-to-index gap), not from the sign model.
-        string claw = hand.ClawClosed ? " · claw closed" : hand.ClawOpen ? " · claw open" : "";
+        // The claws and the hand frames come from the hand's shape, not from the sign model.
+        string claw = hand.Corner != HandGI.Core.Vision.WindowCorner.None ? $" · frame, {GestureHandCondition.CornerName(hand.Corner)}"
+            : hand.ClawClosed ? " · claw closed" : hand.ClawOpen ? " · claw open" : "";
         if (string.IsNullOrWhiteSpace(hand.Sign)) return side + (claw.Length > 0 ? ": " + claw[3..] : ": hand detected · unknown sign");
         float confidence = float.IsFinite(hand.Confidence) ? Math.Clamp(hand.Confidence, 0, 1) : 0;
         return $"{side}: {hand.Sign} {confidence:P0}" + (hand.LandmarkCorroborated ? " (shape + model)" : "") + claw;
@@ -522,7 +524,9 @@ internal sealed partial class AppController
         NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
         PinchRatio = hand.Visible ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
-        ClawRoom = hand.Visible ? hand.ClawRoom : null, HandRoom = hand.Visible ? hand.HandRoom : null,
+        Corner = hand.Corner, CornerHeld = hand.CornerHeld, Framing = hand.Framing, CornerUnsure = hand.CornerUnsure,
+        ClawRoom = hand.Visible ? hand.ClawRoom : null, CornerRoom = hand.Visible ? hand.CornerRoom : null,
+        HandRoom = hand.Visible ? hand.HandRoom : null,
     };
 
     internal void BeginGesturePractice(Guid id)

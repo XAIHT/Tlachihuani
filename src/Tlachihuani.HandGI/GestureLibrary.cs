@@ -8,7 +8,9 @@ namespace HandGI.App;
 internal enum GestureDesktopAction
 {
     // New actions go at the end, so gestures saved earlier keep their meaning.
-    None, MoveWindow, CloseWindow, MinimizeWindow, MaximizeWindow, RestoreWindow, OpenStart, PageUp, PageDown
+    None, MoveWindow, CloseWindow, MinimizeWindow, MaximizeWindow, RestoreWindow, OpenStart, PageUp, PageDown,
+    /// <summary>Two locked hand frames hold opposite corners: move and resize. Last, so saved gestures keep their numbers.</summary>
+    ResizeWindow
 }
 
 internal sealed record GestureLibrarySummary(Guid Id, string Name, bool Enabled, GestureDesktopAction Action, int StageCount);
@@ -94,9 +96,14 @@ internal sealed class GestureLibrary
     internal bool ContainsName(string name, Guid? except = null)
     { lock (gate) return items.Any(item => item.Id != except && item.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)); }
 
+    /// <summary>The actions in the order the lists show them, with Resize window beside Move window.</summary>
+    internal static IReadOnlyList<GestureDesktopAction> Actions { get; } = [GestureDesktopAction.None, GestureDesktopAction.MoveWindow, GestureDesktopAction.ResizeWindow,
+        .. Enum.GetValues<GestureDesktopAction>().Where(action => action is not (GestureDesktopAction.None or GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow))];
+
     internal static string Describe(GestureDesktopAction action) => action switch
     {
         GestureDesktopAction.MoveWindow => "Move window",
+        GestureDesktopAction.ResizeWindow => "Resize window",
         GestureDesktopAction.CloseWindow => "Close window",
         GestureDesktopAction.MinimizeWindow => "Minimize window",
         GestureDesktopAction.MaximizeWindow => "Maximize window",
@@ -186,6 +193,7 @@ internal sealed class GestureLibrary
         var item = imported.Gesture;
         // A shared file must never turn on desktop actions merely by being imported.
         item.Enabled = false; item.Id = Guid.NewGuid();
+        Upgrade(item);
         var problem = ValidateDefinition(item);
         if (problem is not null) throw new InvalidDataException(problem);
         item.Name = AvailableName(item.Name);
@@ -218,14 +226,30 @@ internal sealed class GestureLibrary
         return item.Sequence.Validate() ?? ActionProblem(item.Sequence, item.Action);
     }
 
+    /// <summary>Every finish stage holds the window by two opposite corners: what Resize window is for.</summary>
+    internal static bool ResizesWindow(GestureStateMachine sequence) => sequence.States.Any(state => state.IsFinish) &&
+        sequence.States.Where(state => state.IsFinish).All(state => state.LeftLock && state.RightLock &&
+            GestureHandCondition.Opposite(GestureHandCondition.Corner(state.LeftSign), GestureHandCondition.Corner(state.RightSign)));
+
+    // The two-hand hold was first saved as Move window. Such a gesture becomes Resize window when it is read.
+    internal static void Upgrade(GestureDefinition? item)
+    {
+        if (item is { Action: GestureDesktopAction.MoveWindow, Sequence.States: { } states } && states.TrueForAll(state => state is not null) && ResizesWindow(item.Sequence))
+            item.Action = GestureDesktopAction.ResizeWindow;
+    }
+
     internal static string? ActionProblem(GestureStateMachine sequence, GestureDesktopAction action)
     {
+        if (action == GestureDesktopAction.ResizeWindow && !ResizesWindow(sequence))
+            return "Resize window needs both hands in every finish stage: two locked Hand Frames on opposite corners, Front Left with Back Right or Back Left with Front Right.";
+        if (action == GestureDesktopAction.MoveWindow && ResizesWindow(sequence))
+            return "Two locked Hand Frames also resize the window. Choose the action Resize window.";
         if (action == GestureDesktopAction.MoveWindow && sequence.States.Any(state => state.IsFinish && state.HasSigns &&
             !GestureHandCondition.IsSign(state.LeftSign) && !GestureHandCondition.IsSign(state.RightSign)))
             return "Move window needs a recognized hand sign in every finish stage. That hand controls the movement.";
-        // Lock holds something after the gesture finishes; of the actions, only Move window holds anything.
-        if (action is not (GestureDesktopAction.MoveWindow or GestureDesktopAction.None) && sequence.States.Any(state => state.HasLock))
-            return "Lock holds a window while your hand keeps its sign. Choose Move window, or untick Lock.";
+        // Lock holds something after the gesture finishes; of the actions, only Move window and Resize window hold anything.
+        if (action is not (GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow or GestureDesktopAction.None) && sequence.States.Any(state => state.HasLock))
+            return "Lock holds a window while your hand keeps its sign. Choose Move window or Resize window, or untick Lock.";
         return null;
     }
 
@@ -290,7 +314,9 @@ internal sealed class GestureLibrary
             if (!HasVersionOne(header.RootElement) || !header.RootElement.TryGetProperty("Gestures", out var entries) || entries.ValueKind != JsonValueKind.Array)
                 return new(true, null);
             var data = JsonSerializer.Deserialize<LibraryDocument>(file.Payload, Json);
-            if (data?.FormatVersion != 1 || data.Gestures is null || ValidateLibrary(data.Gestures) is not null) return new(true, null);
+            if (data?.FormatVersion != 1 || data.Gestures is null) return new(true, null);
+            data.Gestures.ForEach(Upgrade);
+            if (ValidateLibrary(data.Gestures) is not null) return new(true, null);
             return new(true, new Snapshot(index, file.Revision, data.Gestures));
         }
         catch (JsonException) { return new(true, null); }

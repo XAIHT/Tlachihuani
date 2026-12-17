@@ -34,6 +34,9 @@
     <None Include="../../packaging/handgi-preview/examples/alternatives/CloseActiveWindowRightHand.handgi.json"
           Link="examples/alternatives/CloseActiveWindowRightHand.handgi.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../packaging/handgi-preview/examples/alternatives/MoveAndResizeWithBothHands.handgi.json"
+          Link="examples/alternatives/MoveAndResizeWithBothHands.handgi.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Tlachihuani.Checks" />
     <InternalsVisibleTo Include="Tlachihuani.HandGI.Checks" />
   </ItemGroup>

@@ -34,6 +34,23 @@ public readonly record struct FrameRoom(float Left, float Up, float Right, float
         return room.Room;
     }
 
+    /// <summary>
+    /// A hand frame is measured while the thumb tip, the index knuckle and the index tip are inside the picture; the
+    /// folded side of the hand may lie up to one knuckle width past the edge, the wrist two (see <see cref="CornerEvidence"/>).
+    /// </summary>
+    internal static FrameRoom? ForCorner(ReadOnlySpan<float> landmarks, int width, int height)
+    {
+        if (landmarks.Length < 63 || width <= 0 || height <= 0) return null;
+        float knuckles = Distance(landmarks, 5, 17);
+        if (!float.IsFinite(knuckles)) return null;
+        var room = new Bounds();
+        if (!room.Include(landmarks, 0, 2 * knuckles, width, height) || !room.Include(landmarks, 9, knuckles, width, height) ||
+            !room.Include(landmarks, 17, knuckles, width, height)) return null;
+        foreach (int index in CornerEvidence.Required)
+            if (!room.Include(landmarks, index, 0, width, height)) return null;
+        return room.Room;
+    }
+
     /// <summary>Any other held sign is read from the whole hand: every joint must stay inside the picture.</summary>
     internal static FrameRoom? ForHand(ReadOnlySpan<float> landmarks, int width, int height)
     {

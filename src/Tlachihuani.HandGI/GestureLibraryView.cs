@@ -8,6 +8,8 @@ internal sealed class GestureLibraryView : UserControl
 {
     private const int PageSize = 50;
     internal static string RightHandClosePresetPath => Path.Combine(AppContext.BaseDirectory, "examples", "alternatives", "CloseActiveWindowRightHand.handgi.json");
+    /// <summary>Both hands hold two opposite corners of the active window: move and resize it (the four Hand Frames).</summary>
+    internal static string BothHandsPresetPath => Path.Combine(AppContext.BaseDirectory, "examples", "alternatives", "MoveAndResizeWithBothHands.handgi.json");
     private readonly AppController app;
     private readonly GestureLibrary library;
     private readonly TextBox search = new() { Dock = DockStyle.Fill, PlaceholderText = "Find a gesture…",
@@ -72,7 +74,7 @@ internal sealed class GestureLibraryView : UserControl
         var action = new DataGridViewComboBoxColumn { Name = "Action", HeaderText = "Action", Width = 156,
             FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton,
             SortMode = DataGridViewColumnSortMode.NotSortable };
-        foreach (var value in Enum.GetValues<GestureDesktopAction>()) action.Items.Add(GestureLibrary.Describe(value));
+        foreach (var value in GestureLibrary.Actions) action.Items.Add(GestureLibrary.Describe(value));
         grid.Columns.Add(action);
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Stages", HeaderText = "Stages", Width = 52,
             ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -85,6 +87,7 @@ internal sealed class GestureLibraryView : UserControl
         layout.Controls.Add(feedback, 0, 3);
         Controls.Add(layout);
         fileMenu.Items.Add("Add preset · Close with right hand", null, (_, _) => Run(() => Select(library.Import(RightHandClosePresetPath))));
+        fileMenu.Items.Add("Add preset · Move and resize with both hands", null, (_, _) => Run(() => Select(library.Import(BothHandsPresetPath))));
         fileMenu.Items.Add(new ToolStripSeparator());
         fileMenu.Items.Add("Import gesture…", null, (_, _) => Import());
         fileMenu.Items.Add(export);
@@ -218,7 +221,7 @@ internal sealed class GestureLibraryView : UserControl
             else if (columnIndex == 2)
             {
                 string? label = grid.Rows[rowIndex].Cells[2].Value as string;
-                var action = Enum.GetValues<GestureDesktopAction>().First(value => GestureLibrary.Describe(value) == label);
+                var action = GestureLibrary.Actions.First(value => GestureLibrary.Describe(value) == label);
                 library.SetAction(id, action);
             }
         });

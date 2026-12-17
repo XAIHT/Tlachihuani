@@ -79,6 +79,7 @@ internal static class HandGIReleaseDefaults
 
         List<GestureDefinition> gestures = section.GetProperty("Gestures").Deserialize<List<GestureDefinition>>()
             ?? throw new InvalidDataException("Missing HandGI gesture definitions.");
+        gestures.ForEach(GestureLibrary.Upgrade);
         byte[] snapshot = GestureLibrary.SnapshotBytes(gestures, 1);
         // A retained library (including a deliberately empty one) or a legacy diagram belongs
         // to its owner. GestureLibrary handles its normal recovery and migration on this start.

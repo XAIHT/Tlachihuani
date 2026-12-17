@@ -463,6 +463,50 @@
             }
           ]
         }
+      },
+      {
+        "Id": "6a9e6bd2-fa82-4c6a-821d-e35e439ad645",
+        "Name": "Resize Window",
+        "Enabled": true,
+        "Action": 1,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 2,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "44489e2e-0f0a-447e-84c1-6ef300f961e4",
+          "States": [
+            {
+              "Id": "44489e2e-0f0a-447e-84c1-6ef300f961e4",
+              "LeftSign": "Present",
+              "RightSign": "Present",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "f3d6c61e-ed80-49a5-bf51-6eef2a94a59e",
+              "LeftSign": "Front Left Hand Frame",
+              "RightSign": "Back Right Hand Frame",
+              "LeftHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 100,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": true,
+              "LeftLock": true,
+              "RightLock": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "44489e2e-0f0a-447e-84c1-6ef300f961e4",
+              "To": "f3d6c61e-ed80-49a5-bf51-6eef2a94a59e"
+            }
+          ]
+        }
       }
     ],
     "Models": {}

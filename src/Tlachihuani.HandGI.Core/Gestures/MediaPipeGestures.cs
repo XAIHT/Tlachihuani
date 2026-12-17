@@ -2,6 +2,7 @@
 using System.IO.Compression;
 using System.Text;
 using HandGI.Core.Onnx;
+using HandGI.Core.Vision;
 
 namespace HandGI.Core.Gestures;
 
@@ -16,6 +17,8 @@ public enum ReadySignSource
     ClawOpen,
     /// <summary>The finger joints: thumb tip on the index fingertip, other fingers up.</summary>
     ClawClosed,
+    /// <summary>The finger joints and the hand's side: index straight and thumb apart, the other fingers folded (<see cref="ReadyGesture.Corner"/>).</summary>
+    HandFrame,
 }
 
 /// <summary>
@@ -23,13 +26,16 @@ public enum ReadySignSource
 /// gesture editor uses for the same sign, so a sign a gesture uses can be locked here.
 /// </summary>
 public sealed record ReadyGesture(int Label, string Id, string Name, string Emoji, GestureAction DefaultAction, string Hint,
-    bool DefaultEnabled = true, ReadySignSource Source = ReadySignSource.Classifier);
+    bool DefaultEnabled = true, ReadySignSource Source = ReadySignSource.Classifier, WindowCorner Corner = WindowCorner.None);
 
 /// <summary>The ready-made signs in the order HandGI lists them, with their default actions and On states.</summary>
 public static class ReadyGestures
 {
     /// <summary>The classifier's open-hand row: Open hand with the palm to the camera, Back of the hand with its back.</summary>
     public const int OpenPalmLabel = 4;
+
+    /// <summary>The classifier's rows for signs with every finger folded: Thumb down, Thumb up and Closed fist.</summary>
+    public static bool Folded(int label) => label is 1 or 2 or 3;
 
     // The ids are HandGI's own. The classifier names Closed_Fist, Open_Palm and Victory were retired from this
     // list once; profiles saved back then may still hold them with old actions, and those stay inert.
@@ -48,6 +54,15 @@ public static class ReadyGestures
             "Thumb apart from the index fingertip, other fingers up.", DefaultEnabled: false, Source: ReadySignSource.ClawOpen),
         new ReadyGesture(-1, "Claw_Closed", "Claw closed", "\U0001F44C", GestureAction.None,
             "Thumb tip on the index fingertip, other fingers up.", DefaultEnabled: false, Source: ReadySignSource.ClawClosed),
+        // The four hand frames, two for each hand: the palm or the back of the hand decides the window corner.
+        new ReadyGesture(-1, "Front_Left_Hand_Frame", "Front Left Hand Frame", "\U00002196\U0000FE0F", GestureAction.None,
+            "Left hand, palm to the camera: index pointing right, thumb down.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.UpperLeft),
+        new ReadyGesture(-1, "Back_Left_Hand_Frame", "Back Left Hand Frame", "\U00002199\U0000FE0F", GestureAction.None,
+            "Left hand, its back to the camera: index pointing right, thumb up.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.LowerLeft),
+        new ReadyGesture(-1, "Front_Right_Hand_Frame", "Front Right Hand Frame", "\U00002197\U0000FE0F", GestureAction.None,
+            "Right hand, palm to the camera: index pointing left, thumb down.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.UpperRight),
+        new ReadyGesture(-1, "Back_Right_Hand_Frame", "Back Right Hand Frame", "\U00002198\U0000FE0F", GestureAction.None,
+            "Right hand, its back to the camera: index pointing left, thumb up.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.LowerRight),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);

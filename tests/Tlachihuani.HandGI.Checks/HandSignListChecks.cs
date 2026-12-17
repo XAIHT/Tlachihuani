@@ -31,6 +31,8 @@ internal static class HandSignListChecks
         null or GestureHandCondition.NotPresent => new(false, 0, null, 0, 0, 0),
         GestureHandCondition.Present => new(true, track, null, 0, .5f, .5f),
         GestureHandCondition.ClawOpen => new(true, track, null, 0, .5f, .5f) { ClawOpen = true, ClawOpenHeld = true, PinchRatio = .5f },
+        GestureHandCondition.FrontLeftFrame or GestureHandCondition.BackLeftFrame or GestureHandCondition.FrontRightFrame or GestureHandCondition.BackRightFrame =>
+            new(true, track, null, 0, .5f, .5f) { Corner = GestureHandCondition.Corner(shows), CornerHeld = GestureHandCondition.Corner(shows), Framing = true },
         GestureHandCondition.ClawClosed => new(true, track, null, 0, .5f, .5f) { ClawClosed = true, ClawClosedHeld = true, PinchRatio = .1f },
         OpenClaw => new(true, track, "Open hand", .9f, .5f, .5f)
         {
@@ -104,6 +106,8 @@ internal static class HandSignListChecks
             if (condition == GestureHandCondition.Indifferent) continue;
             foreach (bool leftHand in new[] { true, false })
             {
+                // A hand frame belongs to one hand.
+                if (!GestureHandCondition.Suits(condition, !leftHand)) continue;
                 string hand = leftHand ? "Left hand" : "Right hand";
                 var script = new Script();
                 // A hand counts as out of view until it is first seen, so Not present is listed when a seen hand leaves.

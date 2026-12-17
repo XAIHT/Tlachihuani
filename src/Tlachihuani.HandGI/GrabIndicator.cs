@@ -4,12 +4,13 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using HandGI.Core.Vision;
 
 namespace HandGI.App;
 
 /// <summary>
-/// The lock shape. A glowing bracket hugs the visible top-left corner of the held window, following its
-/// rounded corner, with a padlock grip on the corner itself. It snaps in when the grip closes, follows the
+/// The lock shape. A glowing bracket hugs the held corner of the window (the visible top-left one, unless a hand
+/// frame holds another), following its rounded corner, with a padlock grip on the corner itself. It snaps in when the grip closes, follows the
 /// corner exactly while the window moves, turns amber (padlock opening) while the grip is letting go, dims
 /// while the hand is out of view, and bursts away when the window is released.
 /// One click-through, never-activated, topmost layered window drawn with per-pixel alpha. Its ticker thread
@@ -31,7 +32,8 @@ internal sealed class GrabIndicator : Form
     private Look look = Look.Hidden;
     private long lookSince = Stopwatch.GetTimestamp();
     private Point corner;
-    private int cornerRadius, dpi = 96, margin;
+    private WindowCorner held = WindowCorner.UpperLeft;
+    private int cornerRadius, dpi = 96, margin, extent;
     private Thread? ticker;
     private volatile bool ticking;
     private int tickPending;
@@ -43,8 +45,12 @@ internal sealed class GrabIndicator : Form
     internal Look CurrentLook => look;
     /// <summary>The held corner the shape is drawn around (physical pixels).</summary>
     internal Point Corner => corner;
-    /// <summary>Where the corner point lies inside this window: its own top-left plus this offset.</summary>
+    /// <summary>Which corner of the held window that is.</summary>
+    internal WindowCorner HeldCorner => held;
+    /// <summary>Where the corner point lies inside this window: its own top-left plus this offset (both ways).</summary>
     internal int CornerOffset => margin;
+    /// <summary>The same for every corner: the bracket's arms reach into the held window, away from the corner.</summary>
+    internal Size Offset => new(OnRight(held) ? extent - margin : margin, Below(held) ? extent - margin : margin);
     /// <summary>What the camera map shows now; null when there is no map.</summary>
     internal CameraView? Camera => camera;
 
@@ -85,13 +91,14 @@ internal sealed class GrabIndicator : Form
         base.WndProc(ref message);
     }
 
-    /// <summary>The grip closes on a window whose visible top-left corner is <paramref name="at"/>.</summary>
-    internal void Begin(Point at, int windowCornerRadius)
+    /// <summary>The grip closes on a window whose held corner, the visible top-left one by default, is at <paramref name="at"/>.</summary>
+    internal void Begin(Point at, int windowCornerRadius, WindowCorner which = WindowCorner.UpperLeft)
     {
         using var physical = WindowGestureActions.PhysicalPixels.Enter();
         corner = at;
+        held = which;
         cornerRadius = Math.Clamp(windowCornerRadius, 0, 24);
-        dpi = WindowGestureActions.MonitorDpi(at);
+        dpi = WindowGestureActions.MonitorDpi(Inside(at));
         camera = null;
         SetLook(Look.Gripping);
         if (!Visible) Show();
@@ -99,21 +106,26 @@ internal sealed class GrabIndicator : Form
         StartTicker();
     }
 
-    /// <summary>Follows the held window's visible top-left corner.</summary>
+    /// <summary>Follows the held corner of the window.</summary>
     internal void Place(Point at)
     {
         if (look == Look.Hidden || at == corner) return;
         using var physical = WindowGestureActions.PhysicalPixels.Enter();
         corner = at;
-        int monitorDpi = WindowGestureActions.MonitorDpi(at);
+        int monitorDpi = WindowGestureActions.MonitorDpi(Inside(at));
         if (monitorDpi != dpi)
         {
             dpi = monitorDpi;
             Render();
             return;
         }
-        SetWindowPos(Handle, new nint(-1), corner.X - margin, corner.Y - margin, 0, 0, NoSize | NoActivateFlag);
+        SetWindowPos(Handle, new nint(-1), corner.X - Offset.Width, corner.Y - Offset.Height, 0, 0, NoSize | NoActivateFlag);
     }
+
+    // The held window's own pixel at that corner: the right and bottom edges are one past the last one.
+    private Point Inside(Point at) => new(at.X - (OnRight(held) ? 1 : 0), at.Y - (Below(held) ? 1 : 0));
+    private static bool OnRight(WindowCorner corner) => corner is WindowCorner.UpperRight or WindowCorner.LowerRight;
+    private static bool Below(WindowCorner corner) => corner is WindowCorner.LowerLeft or WindowCorner.LowerRight;
 
     internal void SetHold(GrabHold hold)
     {
@@ -194,7 +206,7 @@ internal sealed class GrabIndicator : Form
         using var physical = WindowGestureActions.PhysicalPixels.Enter();
         float scale = dpi / 96f;
         margin = (int)Math.Ceiling(38 * scale);
-        int size = margin + (int)Math.Ceiling((ArmLength + 22) * scale);
+        int size = extent = margin + (int)Math.Ceiling((ArmLength + 22) * scale);
         var style = Style(look, Stopwatch.GetElapsedTime(lookSince).TotalMilliseconds);
         using var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bitmap))
@@ -202,9 +214,9 @@ internal sealed class GrabIndicator : Form
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
             graphics.Clear(Color.Transparent);
-            DrawGrip(graphics, new PointF(margin, margin), scale, cornerRadius, style, look == Look.Releasing ? null : camera);
+            DrawGrip(graphics, new PointF(Offset.Width, Offset.Height), scale, cornerRadius, style, look == Look.Releasing ? null : camera, held);
         }
-        Present(bitmap, new Point(corner.X - margin, corner.Y - margin));
+        Present(bitmap, new Point(corner.X - Offset.Width, corner.Y - Offset.Height));
     }
 
     /// <summary>How the shape looks at one moment.</summary>
@@ -232,15 +244,16 @@ internal sealed class GrabIndicator : Form
     }
 
     /// <summary>
-    /// Draws the lock shape around a window corner: <paramref name="corner"/> is the visible top-left point,
-    /// the window extends right and down from it. Shared with Practice, which draws it on its sample window.
+    /// Draws the lock shape around a window corner: <paramref name="corner"/> is the visible corner point and
+    /// <paramref name="held"/> says which one, so the window extends away from it. Shared with Practice, which draws it on its sample window.
     /// With a <paramref name="camera"/> view, the camera map is drawn inside the corner.
     /// </summary>
-    internal static void DrawGrip(Graphics g, PointF corner, float scale, int windowCornerRadius, GripStyle style, CameraView? camera = null)
+    internal static void DrawGrip(Graphics g, PointF corner, float scale, int windowCornerRadius, GripStyle style, CameraView? camera = null,
+        WindowCorner held = WindowCorner.UpperLeft)
     {
         // A hand that left the camera is the moment the map matters most: it stays clear while the grip dims.
         if (camera is CameraView view)
-            DrawCameraMap(g, corner, scale, view, view.Exited != CameraEdge.None ? Math.Max(style.Opacity, .95f) : style.Opacity);
+            DrawCameraMap(g, corner, scale, view, view.Exited != CameraEdge.None ? Math.Max(style.Opacity, .95f) : style.Opacity, held);
         if (style.Opacity <= 0.01f) return;
         float stroke = 4.5f * scale, gap = 4.5f * scale, radius = windowCornerRadius * scale;
         float outer = radius + gap + stroke / 2;
@@ -248,8 +261,14 @@ internal sealed class GrabIndicator : Form
         float top = corner.Y - gap - stroke / 2, left = corner.X - gap - stroke / 2;
         float reach = Math.Max(0, ArmLength * scale * style.Arms - radius);
         int Alpha(float value) => Math.Clamp((int)(value * style.Opacity), 0, 255);
+        // The bracket is drawn for the top-left corner and mirrored onto the others; the padlock stays upright.
+        int across = OnRight(held) ? -1 : 1, down = Below(held) ? -1 : 1;
         if (reach > .5f || radius > 0)
         {
+            var upright = g.Save();
+            g.TranslateTransform(corner.X, corner.Y);
+            g.ScaleTransform(across, down);
+            g.TranslateTransform(-corner.X, -corner.Y);
             using var bracket = new GraphicsPath();
             bracket.AddLine(center.X + reach, top, center.X, top);
             if (outer > 0) bracket.AddArc(center.X - outer, center.Y - outer, outer * 2, outer * 2, 270, -90);
@@ -265,9 +284,10 @@ internal sealed class GrabIndicator : Form
             using var ink = new LinearGradientBrush(span, Color.FromArgb(Alpha(255), style.Light), Color.FromArgb(Alpha(255), style.Deep), 45f);
             using var line = new Pen(ink, stroke) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
             g.DrawPath(line, bracket);
+            g.Restore(upright);
         }
         // The grip itself: a padlock on the corner, on the bracket's diagonal.
-        var node = new PointF(center.X - outer * .7071f, center.Y - outer * .7071f);
+        var node = new PointF(corner.X + across * (radius - outer * .7071f), corner.Y + down * (radius - outer * .7071f));
         float nodeRadius = 12.5f * scale * style.Node;
         if (style.Ring > 0 && style.Ring < 1)
         {
@@ -290,8 +310,8 @@ internal sealed class GrabIndicator : Form
     }
 
     /// <summary>Where the camera map sits: inside the held window, just past its corner (96-DPI pixels from the corner).</summary>
-    internal static RectangleF CameraMapBox(PointF corner, float scale) =>
-        new(corner.X + 14 * scale, corner.Y + 14 * scale, 58 * scale, 36 * scale);
+    internal static RectangleF CameraMapBox(PointF corner, float scale, WindowCorner held = WindowCorner.UpperLeft) =>
+        new(corner.X + (OnRight(held) ? -14 - 58 : 14) * scale, corner.Y + (Below(held) ? -14 - 36 : 14) * scale, 58 * scale, 36 * scale);
 
     /// <summary>
     /// The camera map, inside the held window's corner: where the locked hand is between the places where the
@@ -299,11 +319,11 @@ internal sealed class GrabIndicator : Form
     /// outline the window glides on its own, and the edge being pushed turns amber. An edge the hand left
     /// through turns red. Shapes only: the camera's picture is never drawn.
     /// </summary>
-    internal static void DrawCameraMap(Graphics g, PointF corner, float scale, CameraView view, float opacity)
+    internal static void DrawCameraMap(Graphics g, PointF corner, float scale, CameraView view, float opacity, WindowCorner held = WindowCorner.UpperLeft)
     {
         if (opacity <= .01f) return;
         int Alpha(float value) => Math.Clamp((int)(value * opacity), 0, 255);
-        var box = CameraMapBox(corner, scale);
+        var box = CameraMapBox(corner, scale, held);
         float round = 6 * scale;
         using (var backdrop = Rounded(RectangleF.Inflate(box, 5 * scale, 5 * scale), round + 3 * scale))
         using (var fill = new SolidBrush(Color.FromArgb(Alpha(200), 8, 13, 20)))

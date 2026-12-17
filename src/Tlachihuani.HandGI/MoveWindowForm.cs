@@ -75,7 +75,8 @@ internal sealed class MoveWindowForm : Form
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size(1240, 730);
         // Wide enough that each hand field shows the longest sign name, "Back of the hand", in full.
-        MinimumSize = SizeFromClientSize(new Size(1000, 580));
+        // Wide enough for the longest sign name (Front Right Hand Frame) beside its picture, hold time and Lock.
+        MinimumSize = SizeFromClientSize(new Size(1120, 580));
         StartPosition = FormStartPosition.CenterParent;
         // A minimized modal editor needs its own taskbar entry so the user can
         // restore it while its owner is disabled by ShowDialog.
@@ -109,8 +110,8 @@ internal sealed class MoveWindowForm : Form
             gestureName.Text = definition.Name;
             metadata.Controls.Add(gestureName, 1, 0);
             metadata.Controls.Add(Studio.Label("Action", Studio.Small, Studio.Text), 3, 0);
-            foreach (var action in Enum.GetValues<GestureDesktopAction>()) gestureAction.Items.Add(GestureLibrary.Describe(action));
-            gestureAction.SelectedIndex = (int)definition.Action;
+            foreach (var action in GestureLibrary.Actions) gestureAction.Items.Add(GestureLibrary.Describe(action));
+            gestureAction.SelectedItem = GestureLibrary.Describe(definition.Action);
             gestureAction.SelectedIndexChanged += (_, _) => RefreshEditor();
             metadata.Controls.Add(gestureAction, 4, 0);
             header.Controls.Add(metadata, 0, 1);
@@ -142,8 +143,9 @@ internal sealed class MoveWindowForm : Form
         layout.Controls.Add(body, 0, 2);
         layout.Controls.Add(footer, 0, 3);
         Controls.Add(layout);
-        foreach (var choice in new[] { leftSign, rightSign, newLeftSign, newRightSign })
-            choice.Items.AddRange(GestureStateMachine.HandConditions.Cast<object>().ToArray());
+        // A Hand Frame belongs to one hand: each list offers only the frames of its own hand.
+        foreach (var (choice, right) in new[] { (leftSign, false), (rightSign, true), (newLeftSign, false), (newRightSign, true) })
+            choice.Items.AddRange(GestureStateMachine.ConditionsFor(right).Cast<object>().ToArray());
         states.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= document.States.Count) return;
@@ -154,10 +156,23 @@ internal sealed class MoveWindowForm : Form
             var bounds = new Rectangle(e.Bounds.X + 5, e.Bounds.Y, e.Bounds.Width - 10, line);
             TextRenderer.DrawText(e.Graphics, $"Stage {e.Index + 1:00}", Studio.Caption, bounds, Studio.Text);
             bounds.Y += line;
-            TextRenderer.DrawText(e.Graphics, "L · " + (state.LeftSign ?? "Choose condition") + (state.LeftLock ? " · Lock" : ""), Studio.Small, bounds, Studio.AccentHover);
+            Hand("L · ", state.LeftSign, state.LeftLock, Studio.AccentHover);
             bounds.Y += line;
-            TextRenderer.DrawText(e.Graphics, "R · " + (state.RightSign ?? "Choose condition") + (state.RightLock ? " · Lock" : ""), Studio.Small, bounds, GestureGraphCanvas.RightColor);
+            Hand("R · ", state.RightSign, state.RightLock, GestureGraphCanvas.RightColor);
             e.DrawFocusRectangle();
+
+            // A locked hand carries the padlock of its stage, which leaves room for the longest sign name.
+            void Hand(string side, string? sign, bool locked, Color color)
+            {
+                const TextFormatFlags Centered = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+                string text = side + (sign ?? "Choose condition");
+                int size = locked ? states.LogicalToDeviceUnits(12) : 0;
+                var room = bounds with { Width = bounds.Width - size };
+                TextRenderer.DrawText(e.Graphics, text, Studio.Small, room, color, Centered);
+                if (!locked) return;
+                int width = Math.Min(room.Width, TextRenderer.MeasureText(e.Graphics, text, Studio.Small, room.Size, Centered).Width);
+                SignIcons.DrawPadlock(e.Graphics, new RectangleF(room.X + (room.Width + width) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size), color, keyhole: Studio.Pane);
+            }
         };
         addStage.Enabled = false;
         newLeftSign.SelectedIndexChanged += (_, _) => UpdateAddStage();
@@ -183,7 +198,8 @@ internal sealed class MoveWindowForm : Form
         rightLock.CheckedChanged += (_, _) => SetHandLock(true);
         foreach (var box in new[] { leftLock, rightLock })
             lockTips.SetToolTip(box, "Lock: when the gesture finishes on this stage, this hand's sign holds the window it grabbed.\n" +
-                "The window follows your hand until you let the sign go (open the claw). Finish stages only, with Move window.");
+                "The window follows your hand until you let the sign go (open the claw). Finish stages only, with Move window or Resize window.\n" +
+                "Resize window: lock two Hand Frames on opposite corners, Front Left with Back Right, or Back Left with Front Right.");
         finish.CheckedChanged += (_, _) =>
         {
             if (updating || canvas.SelectedState is not { } selected) return;
@@ -247,7 +263,9 @@ internal sealed class MoveWindowForm : Form
         var picture = new Rectangle(e.Bounds.X + choice.LogicalToDeviceUnits(4), e.Bounds.Y + (e.Bounds.Height - size) / 2, size, size);
         SignIcons.Draw(e.Graphics, item, picture, leftHand: !rightHand, rightHand ? GestureGraphCanvas.RightColor : Studio.AccentHover);
         var text = Rectangle.FromLTRB(picture.Right + choice.LogicalToDeviceUnits(8), e.Bounds.Top, e.Bounds.Right - 2, e.Bounds.Bottom);
-        if (field) TextRenderer.DrawText(e.Graphics, item, choice.Font, text, Studio.Text, Flags);
+        // In a narrow field a long name is written smaller before it is cut short.
+        if (field) TextRenderer.DrawText(e.Graphics, item, TextRenderer.MeasureText(e.Graphics, item, choice.Font, Size.Empty, Flags).Width <= text.Width ? choice.Font : Studio.Small,
+            text, Studio.Text, Flags);
         else
         {
             int half = text.Height / 2;
@@ -264,7 +282,7 @@ internal sealed class MoveWindowForm : Form
         Text = "Lock", AutoSize = false, Dock = DockStyle.Fill, Font = Studio.Regular, ForeColor = Studio.Text,
         Margin = new Padding(0), TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleLeft,
         ImageAlign = ContentAlignment.MiddleLeft, AccessibleName = name,
-        AccessibleDescription = "Lock holds: when the gesture finishes on this stage, the window it grabbed stays held while this hand keeps its sign, and is placed when the hand lets the sign go. Available for a hand sign on a finish stage; the gesture's action must be Move window."
+        AccessibleDescription = "Lock holds: when the gesture finishes on this stage, the window it grabbed stays held while this hand keeps its sign, and is placed when the hand lets the sign go. Available for a hand sign on a finish stage; the gesture's action must be Move window or Resize window."
     };
 
     private void SetHandLock(bool right)
@@ -460,6 +478,8 @@ internal sealed class MoveWindowForm : Form
         canvas.SetGraph(document, canvas.SelectedId); RefreshEditor();
     }
 
+    private GestureDesktopAction ChosenAction => library is null ? GestureDesktopAction.MoveWindow : GestureLibrary.Actions[Math.Max(0, gestureAction.SelectedIndex)];
+
     private void RefreshEditor()
     {
         updating = true;
@@ -477,7 +497,7 @@ internal sealed class MoveWindowForm : Form
         UpdateAddStage();
         undoButton.Enabled = undo.Count > 0; redoButton.Enabled = redo.Count > 0;
         var issue = document.Validate();
-        issue ??= GestureLibrary.ActionProblem(document, library is null ? GestureDesktopAction.MoveWindow : (GestureDesktopAction)gestureAction.SelectedIndex);
+        issue ??= GestureLibrary.ActionProblem(document, ChosenAction);
         if (library is not null && (string.IsNullOrWhiteSpace(gestureName.Text) || gestureName.Text.Any(char.IsControl)))
             issue = "Give your gesture a name.";
         if (library is not null && library.ContainsName(gestureName.Text, definition!.Id))
@@ -527,13 +547,13 @@ internal sealed class MoveWindowForm : Form
         try
         {
             var issue = document.Validate();
-            issue ??= GestureLibrary.ActionProblem(document, library is null ? GestureDesktopAction.MoveWindow : (GestureDesktopAction)gestureAction.SelectedIndex);
+            issue ??= GestureLibrary.ActionProblem(document, ChosenAction);
             if (issue is not null) { ShowProblem(issue); return; }
             if (library is not null && definition is not null)
             {
                 var saved = definition.Clone();
                 saved.Name = gestureName.Text.Trim(); saved.Sequence = document.Clone();
-                saved.Action = (GestureDesktopAction)gestureAction.SelectedIndex;
+                saved.Action = ChosenAction;
                 saved.MinimumConfidence = (float)(confidence.Value / 100m);
                 if (saved.Action == GestureDesktopAction.None) saved.Enabled = false;
                 library.Upsert(saved);
@@ -579,8 +599,10 @@ internal sealed class MoveWindowForm : Form
         {
             // The closed field shows a small picture; the open list shows each sign large, with its description.
             choice.ItemHeight = LogicalToDeviceUnits(SignFieldItemHeight);
-            choice.DropDownHeight = LogicalToDeviceUnits(SignListItemHeight) * Math.Max(1, choice.Items.Count) + LogicalToDeviceUnits(4);
-            choice.DropDownWidth = LogicalToDeviceUnits(380);
+            // On a small screen the list scrolls instead of reaching past it.
+            choice.DropDownHeight = Math.Min(LogicalToDeviceUnits(SignListItemHeight) * Math.Max(1, choice.Items.Count) + LogicalToDeviceUnits(4),
+                Math.Max(LogicalToDeviceUnits(SignListItemHeight) * 4, Screen.FromControl(this).WorkingArea.Height * 3 / 4));
+            choice.DropDownWidth = LogicalToDeviceUnits(400);
         }
         RefreshLockPictures();
         canvas.ResetView();

@@ -43,7 +43,7 @@ Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
 ## Gesture sequences, claw grab and Close
 
-[HandGIGestureSequences.ps1](HandGIGestureSequences.ps1) checks the gesture library, graph, matcher, native dispatch, UI layout and isolated camera-off lifecycle. The [HandGI guide](../../docs/handgi.md#checks) describes the optional recorded-photo fixtures. The full-video, Explorer, claw-grab and release-settings checks are separate modes of `Tlachihuani.HandGI.Checks.exe`; no script in this folder runs the claw-grab or release-settings modes.
+[HandGIGestureSequences.ps1](HandGIGestureSequences.ps1) checks the gesture library, graph, matcher, native dispatch, UI layout and isolated camera-off lifecycle. The [HandGI guide](../../docs/handgi.md#checks) describes the optional recorded-photo fixtures. The full-video, Explorer, claw-grab and release-settings checks are separate modes of `Tlachihuani.HandGI.Checks.exe`; no script in this folder runs the claw-grab or release-settings modes. HandGIGestureSequences.ps1 does run `--windows-snap-drag`, which moves the mouse pointer: do not touch the mouse while it runs.
 
 | Check | What it measures |
 |---|---|
@@ -53,6 +53,9 @@ Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 | `--claw-grab-regressions <output> [frames]` | With the camera off: the claw signs' joint evidence, the Lock rules, grab tracking, the camera map and the edge glide. Writes the sign pictures and lock shapes for review; the optional frames file replays the landmarks of claw photographs. |
 | `--claw-grab-demo <output>` | Grabs one owned window with a scripted claw at camera pace so the lock shape can be watched. Writes `holding.txt` mid-grab and waits up to 60 s for `continue.txt` before letting go. |
 | `--claw-editor-preview <output>` | Opens the gesture editor with a Claw open → Claw closed Move window gesture, Lock ticked and the sign list open. It stays open until `close-preview` appears in the output folder or two minutes pass. |
+| `--hand-frame-regressions <output> [frames.jsonl …]` | With the camera off: the joint evidence of the four hand frames, which hand each one belongs to, the Lock rules, the two-hand preset, moving and stretching with both hands, Practice and the sign pictures. Then two pairs of scripted frames hold an owned window by opposite corners on every screen of the desk, a dialog, and a maximized window. Optional recorded-joint files are replayed through the same hold. |
+| `--hand-frame-windows <output>` | The same owned windows for a program that follows each screen's scale, plus the gesture editor with the two-hand preset, at its normal and smallest size. Writes both editor pictures. |
+| `--windows-snap-drag <output>` | Holds an owned window through Windows' own drag: the real pointer on its title bar and the left button down. Checks that the window follows the pointer, that the top of the screen maximizes it, a corner gives a quarter and a side a half, that the pointer comes back and no button stays down, that the mouse can take over, and that a window without a title bar or on HandGI's own thread keeps HandGI's own movement. Exit 3 names a Windows setting that blocks it. Takes Shoter photos when `TLACHIHUANI_CHECKS_PHOTOS`, `_PYTHON` and `_SHOTER` are set. |
 | `--release-settings <output>` | Applies a test release-settings file to an isolated HandGI folder with the camera off and checks the first-start choices, kept user settings and the standalone migration. |
 | `--release-settings-package <file> <output>` | The same checks on a packaged `HandGI.ReleaseSettings.json`. `check_setup_payload.py` runs this form during a release build. |
 
