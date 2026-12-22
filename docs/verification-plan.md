@@ -1,6 +1,6 @@
 # Verification plan
 
-Use this matrix with the **[1.8.0 release](releases/v1.8.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.9.0 release](releases/v1.9.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
 - [HandGI claw grab](verification/2026-12-11-handgi-claw-grab.md) covers the 1.5.0 claw signs, Lock, grab tracking, the Try it list and release-settings loading, all with the camera off.
@@ -39,7 +39,10 @@ Run every command/test from a verified visible foreground console; use browser a
 | H07 | Install or repair while an installed HandGI runs | Setup stops with its Stop Services message; the installation is unchanged |
 | H08 | Replay the preset against labeled recordings and incomplete or unrelated signs | One recognized Close in each marked interval, zero extra completions, and results recorded for each input |
 | H09 | Close the active disposable Explorer window with settings and Practice closed | Active visible window receives Alt+F4, the HUD reports the gesture, verified pre-existing Explorer windows survive |
-| H10 | The claw carries an older program's window, one that Windows scales itself, between two screens with different scales; above all from a 100% main screen to a screen on its right or below it with a higher scale | The window is drawn under the bracket on both screens; at the border it waits and then follows the hand again |
+| H10 | Start a locked Move on each scaled display with an older application | Upper-left follows the first contact on the chosen display. Check all corners, including pixel rounding. Release before changing screens. |
+| H11 | Lock two opposite frames on a maximized resizable target | Restore and place at the lock contacts, shrink to the allowed minimum and expand to the full monitor repeatedly in one hold. Preserve fixed dialog size. |
+| H12 | Edit a static sign and different hands on two gesture stages | Test default inheritance, validation, per-hand isolation, cancel, reset, undo and persistence. Confirm physical limits require both display dimensions or the physical pixel density. |
+| H13 | Replay the four-cycle clip and noise variants | Require one lock, four measured minima and maxima and a release. Separate [native and simulated measurements](verification/2026-12-22-handgi-absolute-lock.md). |
 | W01 | Proposed lifecycle menu and modal while chat answers | Panels stays available; chat unaffected; correct shared theme |
 | W02 | Escape/X/outside click/Tab/zoom/reduced motion | Shared dismissal policy, focus trap/return, readable content and reachable footer |
 | W03 | Unauthorized account, CSRF, GET mutation, account switch | Backend refuses mutation/leak; stale account response discarded |

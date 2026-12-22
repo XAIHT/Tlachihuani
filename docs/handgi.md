@@ -1,6 +1,8 @@
 # HandGI · hand gestures
 
-HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.8.0](releases/v1.8.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.9.0](releases/v1.9.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+
+[1.9.0 release notes](releases/v1.9.0.md) · [Per-sign settings](#tune-one-sign) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
 
 ## Using it
 
@@ -41,11 +43,12 @@ Each sign, ready-made or taught, can do one of these: nothing, turn the volume u
 mute or unmute, work as a **Volume lever** (raise or lower the hand to set the volume), or press
 **Page Up (Re Pág)** or **Page Down (Av Pág)**. No sign has Page Up or Page Down until you choose it. A gesture in **Dynamics** can press them too; it presses the key once each time the gesture completes (see the action table under [Create and edit gestures](#create-and-edit-gestures)).
 A page key is pressed once when the sign is recognized and, after a short pause, repeats while you
-hold the sign, at the same pace as the volume signs. HandGI never presses it while Shift, Ctrl, Alt
+hold the sign, using its repeat interval. HandGI never presses it while Shift, Ctrl, Alt
 or the Windows key is held down, so it cannot turn into a shortcut. Page keys go to the program you
 are using and do not show the volume display; the gesture banner shows the key that was pressed.
 Settings from an earlier version keep their choices and taught signs and gain the new signs with
 the starting values above.
+See [Tune one sign](#tune-one-sign) to change recognition or repeat timing for a single sign.
 
 **Locked signs (🔒).** A sign that an enabled gesture in **Dynamics** uses, with either hand, is
 locked in Statics: its switch shows 🔒 and cannot be ticked, its row names the gestures that use it,
@@ -92,7 +95,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.8.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. Each starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout; Resize Window starts when both hands are **Present**.
+Tlachihuani 1.9.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. Each starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout; Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -104,7 +107,7 @@ Tlachihuani 1.8.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.js
 | **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
 | **Resize Window** | Both | Front Left Hand Frame and Back Right Hand Frame, both with **Lock** |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 0.5-second time limit. Its **Lock** keeps the active window following your hand until you open the claw, and Windows snaps it at the top, the corners and the sides of the screen as it does for the mouse ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; HandGI reads it as the action **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 0.5-second time limit. Its **Lock** positions the active window at the mapped claw contact and follows it until release ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; HandGI reads it as the action **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -115,11 +118,11 @@ open palm as long as you like while you get ready: a confirmed sign stays parked
 the timer waits until you move to the next sign. The preset gives you 1.5 seconds on the
 timer for that move. Each sign must stay steady for the 150 ms lock time plus its 200 ms
 hold, so at least 350 ms, at 51% confidence. Your left hand can rest anywhere. A Close
-gesture you made earlier keeps working: it gets the 150 ms lock time, and holding a sign
-no longer uses up its timer.
+gesture you made earlier keeps its saved settings. If the gesture lacks a lock
+time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.8.0 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.9.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -156,12 +159,14 @@ steps**, from **0.1** to **300 seconds**. Each stage has independent **Left hold
 The same sign can have a different hold time in another stage. Each gesture also
 saves its **Sign confidence** (25%–99%, default 55%) and its **Lock time**
 (0–5,000 ms, default 150 ms). Each hand's hold is timed independently; both current
-conditions must qualify together before the stage locks. Every hold is a minimum:
-a stage needs at least the lock time plus its hold of steady sign, and holding longer
-is fine. For example, with a 10 ms lock time, a 300 ms open-hand hold needs at least
+conditions must qualify together before the stage locks. For each participating hand,
+add its lock time to its hold time to find how long it must stay steady. The slower
+hand determines when both are ready. For example, with a 10 ms lock time, a 300 ms open-hand hold needs at least
 310 ms and a 190 ms fist hold at least 200 ms. **Indifferent** has no hold
 requirement; **Not present** uses its own absence hold with the same lock time, and
 **Present** holds like a sign, on any sign or none.
+The gesture's confidence and lock time apply unless you [override them for a sign](#sign-controls-in-dynamics)
+on one hand in one stage.
 Holding a sign never uses up the timer: it counts only the time you spend moving
 from one sign to the next.
 Branches and
@@ -219,23 +224,23 @@ the request to their owner or parent. Process metadata is only diagnostic for Cl
 Close sends actual **Alt+F4** key presses and releases using Windows `SendInput`.
 Windows may reject keyboard input, and the application may ask to save or cancel
 closing. HandGI reports whether the input was sent; that does not assert that an
-application accepted closing. Move, Minimize, Maximize and Restore retain
+application accepted closing. Move, Resize, Minimize, Maximize and Restore retain
 their process-identity, session and window eligibility checks.
 
 | Action | Completed gesture behavior |
 |---|---|
-| Move window | Hold the final conditions and move the hand(s) assigned an actual sign. One required hand moves the window directly; two use their midpoint. An Indifferent hand never pulls the window. Change a required condition or lose a required track to release it. Every finish stage needs at least one actual sign. With **Lock** ticked on a finish sign, the window is grabbed at its top-left corner instead; see [Grab a window with the claw](#grab-a-window-with-the-claw). |
-| Resize window | Both hands hold the window by two opposite corners, then move and resize it. Every finish stage needs two locked Hand Frames on opposite corners; see [Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands). |
+| Move window | Every finish stage needs at least one sign. With **Lock**, the window's upper-left corner jumps to the [mapped position](#grab-a-window-with-the-claw) of the locked hand or the midpoint of two locked hands. Without **Lock**, movement starts from the window's current position. Hold the final conditions and move the hand or hands assigned a sign. An Indifferent hand never moves the window. |
+| Resize window | Every finish stage needs two locked [hand frames on opposite corners](#move-and-resize-a-window-with-both-hands). The two positions at lock set the window's location and size. Keep holding both frames to move or resize it. |
 | Close window | Sends Alt+F4 to the active visible window; the application may ask to save. |
 | Minimize / Maximize / Restore window | Requests the corresponding native window operation. |
 | Open Start | Sends a Windows-key press and release. |
-| Page Up (Re Pág) / Page Down (Av Pág) | Sends one press of that key to the active window. Never sent while Shift, Ctrl, Alt or the Windows key is held. No gesture has it until you choose it. |
+| Page Up (Re Pág) / Page Down (Av Pág) | Sends one press of that key to the active window. Never sent while Shift, Ctrl, Alt or the Windows key is held. |
 | Does nothing | Available while designing or practicing. |
 
-HandGI checks both hands in the same fresh camera frame. Each required sign must
-reach the gesture's configured confidence (**25%–99%, default 55%**) to start
-its hold; a held sign can then be kept on weaker evidence, as described below. Two
-required hands need distinct tracks.
+HandGI checks both hands in the same fresh camera frame. Each classified sign must
+reach its entry confidence to start its hold. Claws and hand frames use measured
+joints. A held sign can continue on weaker evidence, as described below.
+Two required hands need distinct tracks.
 Each hand keeps its own hold time. Each hand also keeps its left or right identity
 through a few unclear or mislabelled frames, for example a hand very close to the
 camera, and a hand lost for up to about 0.4 seconds is picked up again with the same
@@ -253,22 +258,22 @@ signs, unclear poses and temporary tracking loss between stages do not erase it.
 A hand that the next stage needs and that has left the camera for half a second
 ends the attempt instead, so a later, unrelated movement cannot finish it. A hand
 HandGI sees but cannot yet assign to a side does not count as gone.
-Only an expected next pair can advance the sequence. A hand's sign locks on two
-consecutive qualifying readings, and the lock counts from the first of them: one stray
-reading can never start or shorten a stage, while a real sign loses no time. While it
-is locked, any interruption shorter than the gesture's **Lock time** is ignored and the
-hold keeps counting: a missed or unclear reading, a confidence dip, a different sign or
-a briefly lost hand. The gap is measured from the first missing reading to the moment
-the sign is seen again. A gap as long as the lock time unlocks the sign, and its hold
-starts again on the next qualifying readings. A different tracked hand unlocks it at
-once. **Present** follows the same rule as a sign, for any sign or none. **Not present**
-follows the same rule for absence, and locks on its first reading.
+Only an expected next pair can advance the sequence. By default the same hand must
+show its sign in two consecutive qualifying readings. Timing starts at the first of
+those readings. A single stray reading therefore cannot start or shorten a stage.
+Once confirmed, the hold continues across a short interruption such as a confidence
+dip, a different sign or a briefly lost hand. **Missing samples** determines how long
+to wait. By default it follows the sign's **Lock time**. The gap runs from the
+first missed reading to the next matching one. At the limit the sign unlocks and
+its hold starts again on the next qualifying readings. A different tracked hand
+unlocks it immediately. **Present** uses the default rule for any visible hand
+in that lane. **Not present** locks on its first reading of absence.
 An **Indifferent** hand remains ignored throughout. Practice shows the locked stage, the
 next expected hand conditions, whether the timer is paused and the remaining time.
 
 On a slow computer, the time between two pictures can be as long as a quick hold. When the
 processor or a small graphics chip reads the hands, HandGI therefore counts the part of each
-gap beyond 1/30 of a second as time the sign was held. Two readings in a row must still agree.
+gap beyond 1/30 of a second as time the sign was held. The required number of readings still applies.
 At 30 pictures a second, and with an NVIDIA card, the timing is unchanged.
 
 **The picture is cleaned first.** A hand model sees a much smaller picture than the camera
@@ -288,7 +293,8 @@ model reports; they only decide whether a stage is held.
   seen while the hand's own finger joints show it (all fingers straight for
   **Open hand**, all fingers straight with the back of the hand toward the camera for
   **Back of the hand**, the four fingers folded for **Closed fist**), or while the model still
-  ranks it first among the named signs with at least half the gesture's confidence.
+  ranks it first among the named signs with enough confidence to keep it. By
+  default that threshold is half the sign's entry confidence.
   This never applies while the hand clearly shows a different sign.
 - **The finger joints can overrule the model.** A reading of **Open hand** while the four
   fingers are folded or the joints show a closed claw (the thumb tip on the index
@@ -301,13 +307,14 @@ model reports; they only decide whether a stage is held.
   finger is straight. An open claw never overrules a model sign, so one open hand can show
   **Open hand** and **Claw open** together, or **Back of the hand** and **Claw open**.
 
-Choose the lock time from how noisy your camera is. In the recorded tests of
+Choose the lock time for how long you can hold a sign steady. You can adjust **Missing samples**
+separately for gaps in a particular sign. In the recorded tests of
 8 December 2026 the model lost a held open hand for 32–128 ms, while every sign was
 held for 560 ms or more; 150 ms bridges those gaps. With the rules above, all seven
 actions in those six recordings were recognized at 150 ms, with no false action
-(each about 0.1 s later than before, one more camera frame). A longer lock time forgives more
-noise, but every stage then needs that much longer. A shorter one allows quicker
-gestures: a quick attempt logged on 6 December showed its open hand for only 280 ms,
+(each about 0.1 s later than before, one more camera frame). With **Missing samples** at
+its default, a longer lock time forgives more noise and adds time to the stage.
+A short lock time allows quicker gestures. A quick attempt logged on 6 December showed its open hand for only 280 ms,
 so with a 200 ms hold it confirms only with a lock time of about 50 to 80 ms.
 
 If a timed live attempt expires, the HandGI log gives the last stage reached,
@@ -351,6 +358,102 @@ Stages recognize hand signs and visibility. A crossing or occluded hand can inte
 
 Five recorded right-hand performances produced exactly one Close on each of 500 full-video replays. The preset also passed 735 timing variations. In separate runs with Settings and Practice closed, replayed observations from each clip closed a dedicated File Explorer window through Alt+F4. These checks used recorded input with the camera off. Recognition with other users, cameras and lighting needs live testing. [Recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 
+## Tune one sign
+
+Try a gesture with its saved settings first. If a particular stage is unreliable,
+change **one control on the hand that misses**, then repeat the same movement in
+**Practice**. The settings panels simulate a signal without operating a window,
+changing sound or pressing keys.
+
+### Static signs
+
+Go to **Gestures → Statics** and choose **Settings…** on a ready-made or taught sign.
+You can edit it while it is off or reserved by Dynamics. Saving leaves that state unchanged.
+
+| Panel | What to adjust | Starting values in the supplied profile |
+|---|---|---|
+| **Recognition** | Raise **New sample weight** for quicker response or lower it for steadier scores. **Confirmation** counts consecutive qualifying frames. **Cooldown** delays the next start after a sign ends. | 55% new sample, 2 frames, 150 ms cooldown |
+| **Recognition** | Keep **Release confidence** below **Start confidence**. At zero, a falling score alone cannot end the sign. | Start 65%, release 40% |
+| **Volume** for up or down | **Volume step** applies initially. Repeats use **Held step** after **Held step delay**. | 4 percentage points, then 6 after 1,000 ms. Repeat every 250 ms. |
+| **Volume** for the lever | Higher **Lever gain** covers the range with less vertical travel. **Volume ceiling** caps the output for the lever or volume steps. | Gain 1.6×, ceiling 100% |
+| **Page keys** | The first press is immediate. Repeating starts after **First repeat delay**, with at least one **Repeat interval** before the next press. | 1,000 ms delay, 250 ms interval |
+
+The 30 fps preview shows one second of full confidence followed by one second at zero.
+Compare the dashed input with the solid filtered line and the start and end frames.
+**Accept** saves a custom copy for this sign. **Reset group** restores the displayed
+group from the profile. **Use profile** lets the whole sign follow future profile changes
+again. **Cancel** discards edits.
+
+### Sign controls in Dynamics
+
+1. Edit a gesture in **Gestures → Dynamics**. Select the stage in the diagram or list.
+2. Choose **Left settings…** or **Right settings…** under the diagram. Each occurrence of
+   a named sign has its own settings, even when the other hand or another stage uses
+   the same sign. **Present**, **Not present** and **Indifferent** are conditions and
+   have no sign panel.
+3. Enter a value, use the arrows or drag its scale. Double-click the scale to reset
+   one value. On a small screen, switch between **Plot** and **Controls**. Hover over
+   the 30 Hz simulation to inspect a reading. The Resize plot includes the other hand's
+   settings. Use **Practice** to check your actual movement.
+4. Choose **Accept** in the panel, then **Accept** in the editor to save the gesture.
+   The hand's button shows **custom** for an override. **Reset group** restores the
+   current group. **Reset all** restores every group for just this hand and stage.
+
+All actions have **Recognition** and **Signal**, including Close, Minimize, Maximize,
+Restore, Open Start and page keys. Existing gestures without overrides keep their
+saved hold, lock and confidence values. New controls use their defaults automatically.
+Changing a sign resets that hand's overrides in the selected stage. Use **Undo** to
+recover the previous sign and settings. Gesture exports include the custom values.
+
+| Control | Default | When to change it |
+|---|---|---|
+| **Lock time** | −1 ms inherits the gesture | Set 0–5,000 ms for this sign. The hand's stage hold still applies in addition. |
+| **Confirm sign** | 2 frames | Raise the count to reject flashes. One frame allows a single reading to start the hold. |
+| **Classifier confidence** | 0 inherits the gesture | Choose 25–99% for this sign. |
+| **Confirmation gap** | 0 ms | Choose 0–200 ms. Shorter gaps in clear readings of the same tracked hand preserve the run without adding matches. A clear conflicting sign breaks it. |
+| **Missing samples** | −1 ms follows this sign's lock time | Set 0–5,000 ms to adjust tolerance after confirmation independently of lock time. |
+| **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws and frames omit both classifier controls. |
+| **Evidence threshold** | 0% uses timing alone | Require a fraction of supporting readings since this sign started. At 100% a single unsupported reading resets the run. A missing hand cannot finish a required sign. |
+
+### Motion while a window is held
+
+For **Move window** or **Resize window**, select a finish stage and enable the relevant
+hand's **Lock** before opening its settings. Start with the defaults. If the grip
+shakes while you hold still, increase **Noise multiplier** first. If it lags behind
+a quick sweep, check **Speed response**, **Inertia** and any metric speed limit.
+
+| Group | Controls and starting values |
+|---|---|
+| **Tracking** | Move requires 2 release samples and 60 ms. Resize uses 3 samples and 130 ms. **Lost in view** waits 400 ms during Move. **Out of view** waits 1,200 ms at a Move edge. **Resize tracking gap** waits 1,800 ms for a lost or ambiguous frame sign. **Edge band** covers 6% of each axis. **Overlapping hands** waits up to 2,000 ms during Resize. |
+| **Response** at rest | **Spike threshold** checks isolated jumps over 0.12 of an axis. **Steady band** starts at 0.002. **Noise multiplier** (1.5×) and **Noise memory** (200 ms) adapt it to small reversals. |
+| **Response** in motion | **Steady filter** starts at 1.25 Hz. **Speed response** (20) and **Velocity filter** (4 Hz) control how quickly smoothing changes. **Acceleration** (1×) and **Acceleration interval** (20 ms) help follow starts and turns. |
+| **Response** limits | One span is the full travel of an axis. **Noise threshold** (0.04 span/s) and **Response ceiling** (2 span/s) bound the speed adjustment. After a gap, **Catch-up speed** is 4 span/s with a **Catch-up step** of at most 40 ms. |
+| **Scaling** | **Camera margin** adds 2% beyond the space needed for the hand. Below **Minimum usable span** (20%), mapping falls back to the full camera axis. Horizontal and vertical travel start at 1× with zero offsets. Reducing travel or shifting the center can put an edge out of reach. |
+| **Output** | **Stride** starts at 1 px. **Reference DPI** at 0 uses physical pixels. At 96 dpi, a 150% display scales larger strides and the pixel gravity radius by 1.5. **Aspect ratio** at 0 maps the axes independently. A value such as 1.778 sets a 16∶9 movement area and leaves the window's proportions free. |
+| **Output** smoothing | **Inertia** starts at 0 ms. Increase it to soften direction changes after lock. **Edge gravity** starts at 0% with a 60 px **Gravity radius**. At 100%, entering the radius snaps the target to the edge. |
+| **Window** | **Slow movement** and **Fast movement** smooth the displayed position over 24 ms and 6 ms respectively. **Redraw wait** allows up to 120 ms between Resize requests awaiting a reply. **Hold limit** is 120 seconds. For two hands the shorter wait and shorter hold limit apply. |
+
+### Calibrate screen travel in millimetres
+
+The **Metric** group measures motion of the target **on the display**. The camera
+alone cannot determine how many millimetres your hand travelled in the room.
+
+1. Measure the visible screen in its current orientation, excluding the bezel. Enter
+   **Active screen width** and **Active screen height** in mm. Alternatively, leave
+   both at zero and enter **Physical pixel density** in ppi at the current resolution.
+   Both dimensions together take precedence. Windows display scaling is separate.
+2. Set **Stride** in mm to override pixel steps. Optionally set **Speed limit** in mm/s,
+   **Acceleration limit** and **Edge gravity** in mm/s², and **Gravity radius** in mm
+   (default 10 mm). **Gravity response** (70 ms) sets how quickly the pull near an edge
+   builds and fades. Lower it for a faster response. Leave stride, speed, acceleration and gravity at zero to disable
+   those metric overrides. The limits apply after the initial placement. Diagonal
+   moves share one speed budget across both axes before pixel rounding.
+3. Repeat for the other locked hand if needed. Recheck the measurements when changing
+   monitor or orientation. A 2,560 × 1,600 display measuring 512 × 320 mm has 5 px/mm.
+   On that display, 2 mm steps correspond to 10 px and 100 mm/s corresponds to 500 px/s.
+   Pixel rounding, camera timing and the application's redraw speed affect what you see.
+
+
 ## Grab a window with the claw
 
 The claw lets your hand hold the active window and carry it, as if you took it by its corner.
@@ -373,72 +476,65 @@ New users already have this gesture, enabled, as **Move Window** ([Gestures on f
 3. Select the second stage, the finish, and tick **Right lock**. The node shows a padlock.
 4. Practice the gesture, then switch it **On**.
 
-**Lock** belongs to a sign. It is offered only in a finish stage and only for an actual sign,
-never for Present, Not present or Indifferent. A gesture with a Lock must use **Move window**, or **Resize window** for two locked hand frames.
+**Lock** is available for a sign in a finish stage of **Move window** or **Resize window**.
+The conditions **Present**, **Not present** and **Indifferent** have no lock. **Lock time**
+sets how long HandGI checks a sign. The **Lock** checkbox tells HandGI which hand to
+follow after the gesture completes.
 
-**Use it.** Open your claw, then close it. HandGI grips the active window at its top-left
-corner and draws a teal bracket with a padlock there. Move your hand: the window follows in the
-same direction. Open your claw to let go. The window stops the moment your fingers start to
-open and stays where it was last held; the bracket turns amber while your fingers open, then
-fades.
+**Use it.** Focus the window or dialog, open your claw, then touch your thumb and index
+fingertips. As soon as the gesture completes, the window's **upper-left corner** jumps to
+the mapped fingertip position. The teal bracket marks that corner. If the window was
+maximized, HandGI restores it and places it using the very frame that completed the
+gesture, even if you hold still. Keep the claw closed to move the window. Open it to
+release. Movement freezes as soon as your fingers begin to open.
 
-**Snap it, as with the mouse.** HandGI holds the window the way the mouse does: it puts the pointer
-on the window's title bar, presses the left mouse button there and moves the pointer with your hand,
-so Windows itself moves the window. Bring your hand to the top of the camera's view and the pointer
-reaches the top of the screen: Windows shows its snap layouts, and when you open the claw the window
-fills the screen, or takes the layout under the pointer. At a corner of the screen the window snaps
-into that quarter, at the left or right side into that half, and Windows may then offer your other
-windows for the rest of the screen, as it does for the mouse. After you let go, the pointer goes back
-where it was. If you move the mouse while you hold a window, the mouse takes over: the window stays
-where the mouse leaves it and the pointer stays with the mouse. Do not press a mouse button while you
-hold a window.
+**The entire screen is in reach.** Lock in the middle of the usable camera area to put
+the upper-left corner at screen center. On a 1920 × 1080 monitor, that corner can travel
+from (0, 0) to (1919, 1079), including the area behind the taskbar. You can start at
+either extreme. Near the right or bottom edge, **most of the window can go offscreen**
+or onto a neighboring display. Keep holding the sign and move back toward the upper left
+to pull the window into view before you release it.
 
-HandGI presses only a point that Windows itself calls the window's title bar, never a button, a tab
-or a link. When it finds none, when a mouse button is already held, when ClickLock or Snap windows is
-off in the Windows settings, and for HandGI's own windows, HandGI moves the window itself, as before,
-and nothing snaps; its log says why.
+**Other signs work too.** Every locked **Move window** sign controls the same upper-left
+corner. Only the locked hands steer the window.
 
-**The camera's edges are the screen's edges.** Wherever you close the claw, moving your hand
-to the place where the camera is about to lose your fingers brings the window to that edge of
-the screen; when Windows moves the window, the pointer reaches that edge, so Windows can snap there.
-Closing the claw never makes the window jump: from where your hand and the window
-are, the window moves faster toward a camera edge that is near (up to three times) and slower
-toward one that is far (at least half). HandGI measures this room from your hand's joints on
-every camera frame.
+| Locked sign or pair | Point HandGI follows |
+|---|---|
+| Claw open or Claw closed | Midpoint of the thumb and index fingertips |
+| One hand frame, in any orientation | Knuckle at the base of the index finger |
+| Any other sign | Tracked center of the hand |
+| Two signs that are not hand frames | Midpoint of the two tracked points |
 
-**The camera map.** While you hold a window, a small box inside its corner shows where your
-hand is in the camera's view. Its outline is where the camera stops seeing your claw; the
-dashed frame inside it spans the screen. The dot is teal inside the dashed frame and amber
-near an edge. Only these shapes are drawn: the camera's picture never appears on the screen,
-so nothing your camera sees can show up on a shared screen.
+For two Move locks, HandGI maps the midpoint with each sign's settings, then averages
+the two resulting screen positions. It also averages the two window smoothing times
+for each speed. Two locked hand frames need [Resize window](#move-and-resize-a-window-with-both-hands).
+HandGI uses the same monitor throughout a hold. To use another screen, move the window
+there first and lock again. The pointer stays where you left it and Windows Snap stays
+out of the way.
 
-**At an edge, the window glides.** Keep your hand between the dashed frame and the outline
-and the window keeps moving that way, faster the closer you are to the edge; that side of the
-map turns amber and the message says which way. It goes on past the screen's edge onto another
-screen, and stops at the last one. Bring your hand back toward the middle to stop. A claw you
-close near an edge does not start gliding by itself: move a little deeper first.
+**How movement scales.** On every tracked frame, HandGI measures how far the grip can travel before its
+required joints leave the picture. A small margin lets you reach the screen edges while
+those joints are still visible. HandGI maps width and height separately, so a widescreen
+camera can cover a portrait monitor. As your hands move closer to the lens or farther away,
+the usable range adapts to their new size. After the initial jump, HandGI uses the elapsed
+time between camera frames, speed and acceleration to follow quick movements closely
+and steady small movements. For a two-hand Move, HandGI filters each hand with its own
+settings before combining the two positions. Older applications can
+round positions and sizes when Windows scales them for a display.
 
-**If your hand leaves the camera,** the window waits where it is and the bracket turns grey.
-Show the closed claw again within 0.4 seconds to keep moving it, or it is let go. If it left
-through an edge of the camera, the map marks that edge red, the message names it (*Your hand
-left the camera on the left*), and HandGI waits 1.2 seconds instead. When your hand comes back,
-the window moves on from where it is, without a jump.
+**The camera map.** The dot inside the bracket shows the grip position. During Move, the map
+turns inward at the screen edges so you can still see it. The dot turns amber near an
+edge. The map draws only shapes and never displays your camera picture.
 
-When Windows moves the window, a maximized window comes off the top under the pointer, as with the
-mouse. When HandGI moves it itself, a maximized or minimized window is restored and peeled off at the
-screen's corner first. Part of the window always stays on a screen. Switching to another application
-lets go, and one grab lasts at most two minutes. While you hold a window, other gestures do not act.
-**Practice** shows the same bracket, camera map and glide on its sample window; nothing snaps there.
+**If your hand leaves the camera**, the window waits where it is and the bracket turns grey.
+With the default [Tracking settings](#motion-while-a-window-is-held), show the closed claw
+again within 0.4 seconds to resume. If it left through an edge, the map marks that edge red
+and waits 1.2 seconds. When your hand returns, the window catches up over a few frames if
+you moved a long way while hidden. Switching applications releases the window. A hold
+blocks other gestures and lasts up to two minutes by default.
 
-**Two screens with different scales.** When HandGI moves an older program's window itself, Windows
-enlarges or shrinks it, and changes its size while you carry it from one screen to the other. Windows cannot draw
-such a window at every place along that border, so it waits there for a moment and then follows
-your hand again. The bracket always shows where the window is.
-[How it was measured](verification/2026-12-15-handgi-response-noise-devices.md#the-claw-and-older-programs-on-a-second-screen).
-
-Like every window action, the grab uses the **active window when the gesture completes**.
-[Research and checks](verification/2026-12-11-handgi-claw-grab.md) ·
-[Windows snapping](verification/2026-12-16-handgi-windows-snap.md).
+**Practice** scales the mapping into its sample area. Try closing at different positions
+without moving your hand afterward. Each lock should immediately place the sample window.
 
 ## Move and resize a window with both hands
 
@@ -448,7 +544,7 @@ and the two corners are opposite.
 **The signs.** Straighten your index finger, keep your thumb apart from it and fold the other three
 fingers. Your left hand always points right and your right hand always points left.
 
-| Sign | Your hand | Corner it holds |
+| Sign | Your hand | Corner it holds in Resize window |
 |---|---|---|
 | **Front Left Hand Frame** | Left palm to the camera, thumb down | Upper left |
 | **Back Left Hand Frame** | Back of the left hand to the camera, thumb up | Lower left |
@@ -465,27 +561,61 @@ It starts Off: **Practice** it, then switch it **On**. It works with both pairs 
 - **Back Left** with **Front Right**: lower left and upper right.
 
 To make your own, choose the action **Resize window**, put the two frames in a finish stage and tick
-**Left lock** and **Right lock**. The editor says so when the two corners are not opposite. A single
-locked frame uses **Move window**: it holds its own corner and moves the window as the claw does.
-A two-hand gesture saved earlier with Move window changes to Resize window by itself.
+**Left lock** and **Right lock**. The editor checks that the corners are opposite. HandGI
+automatically updates older **Move window** gestures that lock two opposite frames to
+**Resize window**. A single locked frame still uses **Move window** and positions the
+window's upper-left corner.
 
-**Use it.** Show both frames. A bracket with a padlock appears on each corner you hold.
+**Use it.** Focus the window or dialog and show both frames. HandGI uses the bend at each
+index knuckle to place the two corresponding corners immediately. The left hand sets the
+left edge and the right hand sets the right edge. The upper and lower edges follow the
+assigned diagonal. If the window was maximized, HandGI restores it and applies the rectangle
+from the lock. You do not have to move your hands first.
 
-- Move both hands the same way and the window moves without changing size.
-- Spread your hands to enlarge the window, bring them closer to shrink it.
-- Keep one hand still and only the other hand's corner moves.
-- Open either hand to let go. The window stays where it was when that hand began to open.
+**Try both extremes in one hold.** Start with both frames spread apart, then bring
+the fingertips close without losing either frame. Spread them again. The sample
+window should expand, shrink and expand without requiring a second lock.
 
-Taking hold never makes the window jump. A window stops at its own smallest size and, while you stretch
-it, at the edges of the screen. A dialog or another window with a fixed size moves and keeps its size.
-A maximized window comes off the top filling the screen, with its corners in your hands, and shrinks
-from there. This hold does not snap; the [claw](#grab-a-window-with-the-claw) does.
+- Move both hands together to carry the window. Hold one steady and move the other
+  to adjust one corner within the available space.
+- Spread both horizontally and vertically to fill the display, including the area
+  behind the taskbar. There is room to reach full size with both hands still visible.
+  The window stays in its normal state so you can shrink it again immediately.
+- Bring the frames together on both axes. HandGI requests **10 × 10 physical pixels**
+  at minimum by default. Each dimension respects the larger of the two hands' settings
+  and the minimum Windows and the application allow. A title bar or an application's
+  own rules can prevent a 10 × 10 result. A fixed-size dialog keeps its size and follows
+  the midpoint. HandGI shifts the rectangle inward to keep it on the display when it fits.
+- Open either hand to release. Movement freezes as soon as a grip starts to slip.
+  Switching to another application also releases the window.
 
-If a hand leaves the camera or your hands cross, the window waits up to 1.2 seconds and then goes on
-without a jump. Switching to another application lets go, and one hold lasts at most two minutes.
-**Practice** moves and resizes its sample window in the same way.
+**How the range adapts.** Your index knuckles stay apart even when the fingertips
+touch. On each usable frame, HandGI estimates the space occupied by each hand,
+allows for inward finger reach and maps the remaining distance to the display.
+Width and height adapt separately as your hands move toward or away from the lens.
+The first locked frame sets both position and size. After that, the motion filters
+use the actual time between observations.
 
-[How it was measured and checked](verification/2026-12-16-handgi-frame-signs.md)
+For a particular hand, open [its sign settings](#sign-controls-in-dynamics) and
+select **Resize**. Adjust one axis at a time.
+
+| If you want to… | Adjust | Starting values |
+|---|---|---|
+| Reach minimum before your fingers obscure one another | Increase **Near horizontal span** for the index finger or **Near vertical span** for the thumb. | 0.66× and 0.68× |
+| Fill the display with less separation | Increase **Outer horizontal reserve** or **Outer vertical reserve**. | 0.85× and 1.24× |
+| Reduce jumps when moving in depth | Increase **Hand size smoothing**. Zero uses each new measurement directly. | 100 ms |
+| Stay at full or minimum size through small shakes | Raise **End stability**. HandGI averages the two values and waits for a clearer movement away from the limit. | 0.11 of the range |
+| Keep a window large enough to read | Raise **Minimum width** and **Minimum height**. | 10 px each |
+
+If the index finger still points inward but the thumb becomes hard to see, the window freezes. **Tracking → Resize tracking gap** gives that hand up to 1.8 seconds to show its frame again, including time spent out of view. A clear release uses the shorter release timer.
+If both hands are still tracked but obscure one another, the wait can extend to
+2 seconds. When both frames are readable again, placement catches up in steps.
+These waits require a continuing stream of camera frames. A gap over 350 ms
+between frames ends a Move or Resize hold even if you set a longer tracking gap.
+The default hold limit is two minutes. **Practice** uses the configured size limits
+in its sample area. Check a real application's minimum separately.
+
+[Original hand-frame checks from 16 December 2026](verification/2026-12-16-handgi-frame-signs.md)
 
 ## Camera and teaching reliability
 
@@ -558,13 +688,12 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.8.0 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.9.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,
-graph, temporal matcher, host/coordinator, native owned-window, Windows snapping,
-UI and preview lifecycle checks. The snapping check moves the mouse pointer and presses
-its left button on the check's own window: do not touch the mouse while it runs. UI checks cover 96 DPI and the desktop DPI. Model self-tests run
+graph, temporal matcher, host/coordinator, native owned-window, grip point, absolute placement,
+UI and preview lifecycle checks. UI checks cover 96 DPI and the desktop DPI. Model self-tests run
 sequentially with owned process handles and recorded exit codes. All output and
 scratch files remain under repository artifacts by default.
 
@@ -612,18 +741,27 @@ or covered text, check boxes and every drop-down choice shown in full, nothing s
 and at the usual size every sign showing without scrolling. The camera stays off: the check never
 creates HandGI's engine and does not open the expert view, which turns the camera on.
 
-The claw checks are separate modes of `Tlachihuani.HandGI.Checks.exe`, all with the camera off:
-`--claw-grab-regressions <output> [frames]` checks the claw signs, Lock, grab tracking, the
-camera map and the edge glide; `--claw-grab-demo <output>` grabs one owned window with a
-scripted claw so the lock shape can be watched; `--claw-editor-preview <output>` keeps the
-gesture editor open on a claw Move window gesture. No runner in `tests\desktop` calls these
-three. `--hand-frame-regressions <output> [frames.jsonl …]` checks the four hand
-frames, their Lock rules, the two-hand preset and the hold of two opposite corners on owned windows on
-every screen; `--hand-frame-windows <output>` repeats the windows for a program that follows each
-screen's scale and shows the editor. `--windows-snap-drag <output>` holds an owned window through Windows' own drag, with the
-real pointer and left button, and checks the top of the screen (maximize), a corner (quarter), a
-side (half), the pointer's return, the mouse taking over and the windows HandGI still moves itself;
-`HandGIGestureSequences.ps1` runs it ([16 December checks](verification/2026-12-16-handgi-windows-snap.md)).
+The camera-off checks in `Tlachihuani.HandGI.Checks.exe` include these modes.
+
+- `--sign-tuning-checks` exercises sign overrides. `--shipped-gestures <settings>` checks the gestures in the supplied release settings.
+- `--static-settings-ui <output>` and `--motion-settings-ui <output> desktop|96dpi` show the sign settings panels.
+- Run `tests\desktop\HandGIResizeVideo.ps1 -Video <recording.mp4>` in a visible PowerShell window to exercise a four-cycle recording at its original resolution. The script uses Python with PyAV and NumPy and a restored checks project. It stores four bytes per pixel per frame temporarily outside user profiles, then deletes those pixels and keeps the log and measurements under `artifacts/verification`. A 37-second 1080p recording at 30 fps takes about 9.2 GB of scratch space.
+- `--resize-video-noise <pixels.bgra> <timestamps> <settings> <output> 0 13` runs the original and twelve combinations of lighting, grain, patch noise and sample timing. `--reach-stress <frames.jsonl> <settings> <output>` checks four display layouts at three cadences. Both use simulated screen geometry and send no window input.
+- `--resize-range-replay <frames.jsonl> <settings> <output>` checks the calculated range. `--resize-window-replay <frames.jsonl> <settings> <output> [pixels.bgra]` measures an owned window.
+- `--resize-video-live <pixels.bgra> <timestamps> <settings> <output>` runs recognition on recorded pixels and measures the visible test window. Supply packed BGRA frames and a text file with one increasing timestamp in seconds per frame. Place a `summary.json` with `Width` and `Height` beside the timestamps for sizes other than 1280 × 720.
+
+  The two native resize replays expect a specific sequence. The dedicated test window starts maximized and allows a 10 × 10 size. It must keep focus and reach 10 × 10 then full screen four times in one lock, followed by release. Compare `visible_*` with `wanted_*` in `resize-window.csv`. Only measured bounds count toward the four cycles.
+- `--grip-point-regressions` checks synthetic joint tracking, first-lock placement for every Move sign and eligible pair, changes in apparent hand size, motion at different frame rates and both resize diagonals.
+- `--claw-grab-regressions <output> [frames]` checks signs, Lock, tracking, pixel reach and Practice.
+- `--absolute-window-lock <output>` checks placement and release on a separate window thread. The previous
+  `--windows-snap-drag` argument is accepted as an alias.
+- `--gesture-window-regressions` measures owned windows, dialogs, restore, focus changes and scaling.
+- `--hand-frame-replay <output> <frames.jsonl> …` replays stored joint coordinates using the original capture times. It reports gaps between valid holds and large changes in the rectangle.
+- `--hand-frame-regressions <output> [frames.jsonl …]` checks four hand frames, both diagonals, the preset
+  and real owned windows on each display. `--hand-frame-windows <output>` repeats the native checks
+  with per-monitor scaling and shows the editor.
+- `--claw-grab-demo <output>` shows a scripted grab. `--claw-editor-preview <output>` opens the editor.
+
 The **Try it → Last signs** checks are part of `--ui-regressions`, which
 `HandGIGestureSequences.ps1` and `GestureControlAudit.ps1` run. See the
 [11–12 December 2026 checks](verification/2026-12-11-handgi-claw-grab.md).

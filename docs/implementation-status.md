@@ -1,6 +1,14 @@
-# Implementation status · 1.8.0
+# Implementation status · 1.9.0
 
-Latest version: **[1.8.0](releases/v1.8.0.md)**, released 16 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.9.0 · HandGI absolute placement and sign controls · 22 December 2026
+
+The [current HandGI guide](handgi.md#grab-a-window-with-the-claw) describes the changed behavior for locked signs. Move places the visible upper-left corner at the contact, including the last pixel on the monitor. Resize places both corners from the same observation. Both restore maximized windows using the original lock coordinates, then adjust the camera range and motion response on each valid frame. Direct positioning leaves the pointer alone and supersedes the native drag described in the historical 1.8.0 entry below. Unlocked Move keeps relative motion.
+
+The **Statics** editor tunes a ready-made or taught sign. In **Dynamics**, each hand in a stage has its own recognition settings. A locked sign also has controls for tracking, filtering and placement. Physical motion limits use the dimensions of the active display. Older saved definitions inherit the defaults.
+
+The [22 December checks](verification/2026-12-22-handgi-absolute-lock.md) measured four cycles from 10 × 10 pixels to the full monitor in one hold using a recorded video and a disposable Windows target. The report separates native results from the simulated display and noise tests.
 
 ## 1.8.0 · HandGI hand frames and the two-hand hold · 16 December 2026
 
@@ -242,7 +250,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.8.0](releases/v1.8.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.9.0](releases/v1.9.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -256,7 +264,7 @@ package tests below retain the versions actually tested. No new package or
 installed-service acceptance is implied by this documentation bump.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.8.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.9.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -333,7 +341,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.8.0 feature inventory.
+historical list as the current 1.9.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

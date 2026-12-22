@@ -1,6 +1,6 @@
-# Project files · 1.8.0
+# Project files · 1.9.0
 
-[**Tlachihuani 1.8.0**](releases/v1.8.0.md) was released on 16 December 2026. This inventory covers the source checkout on 16 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.9.0**](releases/v1.9.0.md) was released on 22 December 2026. This inventory covers the source checkout on 22 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -75,6 +75,7 @@ docs/releases/v1.6.0.md
 docs/releases/v1.7.0.md
 docs/releases/v1.7.1.md
 docs/releases/v1.8.0.md
+docs/releases/v1.9.0.md
 docs/remote-control-predeployment-checklist.md
 docs/remote-controller.md
 docs/remote-mobile-parity.md
@@ -119,6 +120,7 @@ docs/verification/2026-12-13-torrenter.md
 docs/verification/2026-12-15-handgi-response-noise-devices.md
 docs/verification/2026-12-16-handgi-frame-signs.md
 docs/verification/2026-12-16-handgi-windows-snap.md
+docs/verification/2026-12-22-handgi-absolute-lock.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -276,6 +278,7 @@ src/Tlachihuani.HandGI/Expert/Stages/TesterStage.cs
 src/Tlachihuani.HandGI/Expert/Stages/TrainerStage.cs
 src/Tlachihuani.HandGI/Expert/Theme.cs
 src/Tlachihuani.HandGI/Expert/VolumeOsd.cs
+src/Tlachihuani.HandGI/FrameScale.cs
 src/Tlachihuani.HandGI/GestureAttemptTrace.cs
 src/Tlachihuani.HandGI/GestureCoordinator.cs
 src/Tlachihuani.HandGI/GestureGrab.cs
@@ -284,12 +287,14 @@ src/Tlachihuani.HandGI/GestureHandCondition.cs
 src/Tlachihuani.HandGI/GestureLibrary.cs
 src/Tlachihuani.HandGI/GestureLibraryView.cs
 src/Tlachihuani.HandGI/GestureMotion.cs
+src/Tlachihuani.HandGI/GestureMotionSettings.cs
 src/Tlachihuani.HandGI/GestureOsd.cs
 src/Tlachihuani.HandGI/GesturePracticeForm.cs
 src/Tlachihuani.HandGI/GestureRuntime.cs
 src/Tlachihuani.HandGI/GestureStateMachine.cs
 src/Tlachihuani.HandGI/GlobalUsings.cs
 src/Tlachihuani.HandGI/GrabIndicator.cs
+src/Tlachihuani.HandGI/GripPhysics.cs
 src/Tlachihuani.HandGI/HandGIReleaseDefaults.cs
 src/Tlachihuani.HandGI/HandGIService.cs
 src/Tlachihuani.HandGI/HandSignWatch.cs
@@ -297,6 +302,8 @@ src/Tlachihuani.HandGI/HotkeyWindow.cs
 src/Tlachihuani.HandGI/InitialDataFiles.cs
 src/Tlachihuani.HandGI/LegacyImport.cs
 src/Tlachihuani.HandGI/LogBridge.cs
+src/Tlachihuani.HandGI/MotionResponsePlot.cs
+src/Tlachihuani.HandGI/MotionSettingsForm.cs
 src/Tlachihuani.HandGI/MoveWindowForm.cs
 src/Tlachihuani.HandGI/Program.cs
 src/Tlachihuani.HandGI/README.md
@@ -305,13 +312,13 @@ src/Tlachihuani.HandGI/ScaledWindow.cs
 src/Tlachihuani.HandGI/SettingsForm.cs
 src/Tlachihuani.HandGI/SignIcons.cs
 src/Tlachihuani.HandGI/SignLearning.cs
+src/Tlachihuani.HandGI/StaticSignSettingsForm.cs
 src/Tlachihuani.HandGI/TeachForm.cs
 src/Tlachihuani.HandGI/Tlachihuani.HandGI.csproj
 src/Tlachihuani.HandGI/Tools.cs
 src/Tlachihuani.HandGI/WindowCornerGrab.cs
 src/Tlachihuani.HandGI/WindowGestureActions.cs
 src/Tlachihuani.HandGI/WindowGestureGrab.cs
-src/Tlachihuani.HandGI/WindowsDrag.cs
 src/Tlachihuani.HandGI/packages.lock.json
 src/Tlachihuani.Jobs/JobsHost.cs
 src/Tlachihuani.Jobs/OwnedProcesses.cs
@@ -464,11 +471,13 @@ tests/Tlachihuani.Checks/XaihtAccountsVisual.cs
 tests/Tlachihuani.Checks/XaihtCommandChecks.cs
 tests/Tlachihuani.Checks/XaihtRelayChecks.cs
 tests/Tlachihuani.Checks/packages.lock.json
+tests/Tlachihuani.HandGI.Checks/AbsoluteWindowLockChecks.cs
 tests/Tlachihuani.HandGI.Checks/BackgroundGestureServiceChecks.cs
 tests/Tlachihuani.HandGI.Checks/CameraNoise.cs
 tests/Tlachihuani.HandGI.Checks/ChromeGestureCloseChecks.cs
 tests/Tlachihuani.HandGI.Checks/ClawGrabChecks.cs
 tests/Tlachihuani.HandGI.Checks/ControlPipeChecks.cs
+tests/Tlachihuani.HandGI.Checks/CornerRetentionChecks.cs
 tests/Tlachihuani.HandGI.Checks/ExplorerGestureCloseChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureBannerLayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureCandidateProbe.cs
@@ -492,20 +501,31 @@ tests/Tlachihuani.HandGI.Checks/GestureTimingSweep.cs
 tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoCadenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoReplayChecks.cs
+tests/Tlachihuani.HandGI.Checks/GripMotionChecks.cs
+tests/Tlachihuani.HandGI.Checks/GripPhysicsChecks.cs
+tests/Tlachihuani.HandGI.Checks/GripPointChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandFrameSignChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGIReleaseDefaultsChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandSignListChecks.cs
+tests/Tlachihuani.HandGI.Checks/MotionSettingsUiChecks.cs
+tests/Tlachihuani.HandGI.Checks/NativeClipReplayChecks.cs
+tests/Tlachihuani.HandGI.Checks/NativeResizeChecks.cs
 tests/Tlachihuani.HandGI.Checks/OpenPalmEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/OptionalHandChecks.cs
 tests/Tlachihuani.HandGI.Checks/PresentConditionChecks.cs
 tests/Tlachihuani.HandGI.Checks/PreviewLifecycleChecks.cs
 tests/Tlachihuani.HandGI.Checks/Program.cs
+tests/Tlachihuani.HandGI.Checks/ReachStressChecks.cs
 tests/Tlachihuani.HandGI.Checks/RealHandReplayChecks.cs
+tests/Tlachihuani.HandGI.Checks/RecordedResizeMonitor.cs
+tests/Tlachihuani.HandGI.Checks/ResizeNoiseChecks.cs
+tests/Tlachihuani.HandGI.Checks/ResizeRangeReplayChecks.cs
+tests/Tlachihuani.HandGI.Checks/SignTuningChecks.cs
+tests/Tlachihuani.HandGI.Checks/StaticSignSettingsChecks.cs
 tests/Tlachihuani.HandGI.Checks/Tlachihuani.HandGI.Checks.csproj
 tests/Tlachihuani.HandGI.Checks/WindowGestureActionChecks.cs
-tests/Tlachihuani.HandGI.Checks/WindowsDragChecks.cs
 tests/Tlachihuani.HandGI.Checks/packages.lock.json
 tests/Tlachihuani.RC.Checks/AdapterChecks.cs
 tests/Tlachihuani.RC.Checks/MobileChecks.cs
@@ -519,6 +539,7 @@ tests/Tlachihuani.RC.ContainerChecks/packages.lock.json
 tests/contracts/README.md
 tests/desktop/GestureControlAudit.ps1
 tests/desktop/HandGIGestureSequences.ps1
+tests/desktop/HandGIResizeVideo.ps1
 tests/desktop/README.md
 tests/desktop/ServicesAndHandGI.ps1
 tests/desktop/SetupFolderRelease.ps1

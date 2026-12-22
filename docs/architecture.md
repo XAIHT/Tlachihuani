@@ -1,6 +1,6 @@
 # Architecture
 
-Version **[1.8.0](releases/v1.8.0.md)**, released 16 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
+Version **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -42,7 +42,28 @@ flowchart LR
 
 The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
 
-## Implemented planes · 1.8.0
+## HandGI motion and sign settings
+
+The per-user HandGI process evaluates camera observations and dispatches actions to the active window. The sign editor stores optional static overrides in the selected profile and separate dynamic overrides for each hand in each stage. Existing definitions inherit defaults. The [HandGI guide](handgi.md) covers calibration and [the recorded checks](verification/2026-12-22-handgi-absolute-lock.md) distinguish native placement from simulated replays.
+
+```mermaid
+flowchart LR
+    H["Hand observations and timestamps"] --> S["Static sign decision"]
+    H --> G["GestureRuntime"]
+    S --> K["Sound or page keys"]
+    G --> L{"Locked finish?"}
+    L -->|Move| M["Map grip to upper left"]
+    L -->|Resize| R["Map opposite corners"]
+    L -->|No| D["Dispatch configured action"]
+    M --> A["Restore if needed and place from original lock"]
+    R --> A
+    A --> F["Filter fresh contacts and apply display limits"]
+    F --> W["Position the active window"]
+    F -->|Evidence uncertain| P["Freeze until reacquisition or timeout"]
+    P -->|Recovered| F
+```
+
+## Implemented planes · 1.9.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and

@@ -1,6 +1,6 @@
 # Verification
 
-Latest version: **[1.8.0](../docs/releases/v1.8.0.md)**, released 16 December 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.9.0](../docs/releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
@@ -10,6 +10,8 @@ certification of a newly built installer.
 For Torrenter, run `Tlachihuani.Checks.exe --jobs-busy-checks` to check that a delayed count leaves an in-flight write intact. Use `--services-panel-checks` for XT's busy, unavailable and recovered states. The full suite also checks the extra Jobs shutdown interval and delayed confirmation from Windows.
 
 `Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-claw-grab-and-close) identifies the test entry points.
+
+The [1.9.0 tests](../docs/verification/2026-12-22-handgi-absolute-lock.md) cover full-display placement, grip stability, per-sign settings, static and taught signs and the two-hand resize range. Use [HandGIResizeVideo.ps1](desktop/HandGIResizeVideo.ps1) with a local four-cycle video to check a real disposable window. Keep the camera off.
 
 It also holds the 1.5.0 claw-grab checks ([record](../docs/verification/2026-12-11-handgi-claw-grab.md)) and the release-settings checks. `scripts/Build.ps1 -Mode Check` builds it but does not run it; the release build runs `--release-settings-package` through `check_setup_payload.py`.
 

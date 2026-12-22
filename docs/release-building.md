@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.8.0](releases/v1.8.0.md)**, released 16 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -128,12 +128,21 @@ file locks within its deadline. Use the repaired checkout and rerun
 `Build-Release.cmd`; do not disable the lifetime checks or kill processes by name.
 See the [reproduction and regression evidence](verification/2026-11-30-release-compiler-marker.md).
 
+## Files for version 1.9.0
+
+For the seven versioned HandGI gestures, run `Build-Release.cmd` from the checkout at `v1.9.0`. Use the capture launcher only to replace that master with saved user settings. Check that the build reports `READY` and both filenames below. Ángela publishes the files together on GitHub.
+
+- `dist/Tlachihuani_Release_v1.9.0_Win11x64.zip`
+- `dist/Tlachihuani_Release_v1.9.0_Win11x64.zip.sha256`
+
+Use the [1.9.0 release notes](releases/v1.9.0.md) for the download check. A checksum belongs to one exact ZIP and must be regenerated when the archive changes.
+
 ## Version and source
 
-The numeric product version is **1.8.0**. The existing builder selects the
-`v1.8.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.9.0**. The existing builder selects the
+`v1.9.0` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.8.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.9.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -146,7 +155,7 @@ The current working tree supplies the code, including local edits. The builder
 stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
 in lockfiles to the selected stable version, including internal ranges previously
 pinned to a prerelease. On 7 December the documentation audit found 56 internal
-preview entries across 12 lockfiles. The 1.8.0 stamp also covers those ranges.
+preview entries across 12 lockfiles. The 1.9.0 stamp also covers those ranges.
 External package versions and hashes retain their locked values.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present. In a capture run, `source.json` is written before the capture replaces the master. The captured file is kept in the run folder as `HandGI.ReleaseSettings.json`, and its SHA-256 is printed in the build log.
 
