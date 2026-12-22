@@ -36,6 +36,10 @@ public sealed class AppSettings
     public bool ShowGestureBanner { get; set; } = true;
     public string? LastProfile { get; set; }
 
+    // The profile can save successfully even when settings.json cannot remember its path.
+    [JsonIgnore]
+    public bool SaveFailed { get; private set; }
+
     /// <summary>Hand control acts on Windows as soon as HandGI starts, instead of starting paused.</summary>
     public bool StartArmed { get; set; }
 
@@ -68,9 +72,11 @@ public sealed class AppSettings
             string tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
             File.Move(tmp, path, overwrite: true);
+            SaveFailed = false;
         }
         catch (Exception ex)
         {
+            SaveFailed = true;
             log.Warn($"Settings could not be saved: {ex.Message}");
         }
     }

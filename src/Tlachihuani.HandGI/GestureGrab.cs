@@ -22,7 +22,7 @@ internal enum GrabHold
 /// One grab, held by the locked sign(s) of a completed gesture, decided again on every camera frame.
 /// <list type="bullet">
 /// <item>Held: each locked hand keeps its sign, judged by the looser keep threshold (hysteresis, as
-/// Meta and Ultraleap separate the start and stop of a pinch). The palm of the locked hand(s) is
+/// Meta and Ultraleap separate the start and stop of a pinch). The contact of each locked hand is
 /// followed through a One Euro filter (Casiez et al., CHI 2012): steady at rest, quick in motion.</item>
 /// <item>Slipping: the sign is measurably letting go. The grab freezes on that very frame, so the
 /// opening fingers can never drag the window (the Heisenberg effect of mid-air selection).</item>
@@ -31,13 +31,14 @@ internal enum GrabHold
 /// or lost for <see cref="LostMilliseconds"/> (<see cref="OutOfViewMilliseconds"/> when the hand left through
 /// an edge of the camera view, so it has time to come back).</item>
 /// </list>
-/// Returning to Held re-anchors the hand, so the grab never jumps by the movement made while frozen.
-/// The palm centre (wrist and four knuckles) moves the grab: opening or closing the fingers barely moves it.
+/// Returning to Held restarts the filter at the new observation. Claws use the meeting point of the tips,
+/// frames use the index knuckle, and other signs use the palm centre.
 /// Each held frame also measures where the camera would stop seeing the grip (<see cref="Limits"/>), from
 /// the locked hand's joints, so the window's map can match the camera's edges to the screen's.
 /// </summary>
 internal sealed class GrabTracker
 {
+    // Shipped defaults used by the existing regression fixtures. A hold uses its own motion settings.
     /// <summary>Consecutive letting-go frames needed for a release.</summary>
     internal const int ReleaseFrames = 2;
     /// <summary>A release also needs this long since the first letting-go frame (one camera frame is ~33 ms).</summary>
@@ -46,6 +47,8 @@ internal sealed class GrabTracker
     internal const long LostMilliseconds = 400;
     /// <summary>A hand that left through an edge of the camera view is waited for this long instead.</summary>
     internal const long OutOfViewMilliseconds = 1200;
+    /// <summary>Both tracked hands are still visible, but near contact hides the frame of one of them.</summary>
+    internal const long OverlapMilliseconds = 2000;
     /// <summary>
     /// Two hands that hold two corners of one window hide each other for a moment whenever they pass. Letting go must
     /// then show for longer before it counts, and a hand out of view is always waited for as if it left through an edge.
@@ -55,19 +58,33 @@ internal sealed class GrabTracker
     internal const long PairedReleaseMilliseconds = 130;
     /// <summary>A hand last held this close (camera widths or heights) to where the camera stops seeing its grip left through that edge.</summary>
     internal const double EdgeZone = .06;
-    // One Euro filter in frame-width units: about 1 Hz at rest, about 6 Hz at half a frame per second.
-    internal const double MinimumCutoffHz = 1.0, SpeedCoefficient = 10.0, DerivativeCutoffHz = 1.0;
+    // Time constants in Hz. The adaptive component uses screen spans per second on each axis.
+    internal const double MinimumCutoffHz = 1.25, SpeedCoefficient = 20, DerivativeCutoffHz = 4;
+
+    // A two-sign Move uses the same physical grip point for both locked signs. The
+    // filters and the stop timers stay independent, so a glitch on one hand never
+    // inherits elapsed time, velocity or confidence from the other.
+    private sealed class Lane(string sign, long track, GestureMotionSettings motion, float confidence)
+    {
+        internal readonly string Sign = sign;
+        internal readonly GestureMotionSettings Motion = motion;
+        internal readonly float Confidence = motion.Confidence(confidence);
+        internal readonly OneEuroFilter Filter = new(motion);
+        internal long Track = track;
+        internal long SlippingSince = -1, LostSince = -1;
+        internal int SlippingFrames;
+        internal CameraEdge Edge;
+        internal bool Recovering;
+        internal (double X, double Y) Mapped, Original;
+        internal readonly GripPhysics Physics = new();
+    }
 
     private readonly GestureCompletion completion;
-    private readonly bool left, right, paired;
-    private bool covered;
-    private long leftTrack, rightTrack;
-    private readonly OneEuroFilter filter = new(MinimumCutoffHz, SpeedCoefficient, DerivativeCutoffHz);
-    private (double X, double Y) anchor, lastPoint;
-    private CameraLimits? limits;
-    private bool anchored, wasHeld;
-    private int slippingFrames;
-    private long slippingSince = -1, lostSince = -1, lastTimestamp = -1;
+    private readonly Lane? left, right;
+    private readonly bool paired;
+    private bool wasHeld, projected;
+    private long lastCapture100ns;
+    private double sampleSeconds;
 
     /// <param name="paired">This tracker follows one of two hands that hold a window together (<see cref="CornerGrip"/>).</param>
     internal GrabTracker(GestureCompletion completion, GestureFrame frame, bool paired = false)
@@ -75,128 +92,139 @@ internal sealed class GrabTracker
         this.paired = paired;
         this.completion = completion ?? throw new ArgumentNullException(nameof(completion));
         ArgumentNullException.ThrowIfNull(frame);
-        // A gesture without a lock follows every hand assigned a sign, as Move window always has.
-        left = completion.Holds ? completion.LeftLock : GestureHandCondition.IsSign(completion.LeftSign);
-        right = completion.Holds ? completion.RightLock : GestureHandCondition.IsSign(completion.RightSign);
-        leftTrack = completion.LeftTrackId;
-        rightTrack = completion.RightTrackId;
+        if (completion.Holds ? completion.LeftLock : GestureHandCondition.IsSign(completion.LeftSign))
+            left = new(completion.LeftSign, completion.LeftTrackId, completion.LeftMotion, completion.MinimumConfidence);
+        if (completion.Holds ? completion.RightLock : GestureHandCondition.IsSign(completion.RightSign))
+            right = new(completion.RightSign, completion.RightTrackId, completion.RightMotion, completion.MinimumConfidence);
+        // One display rectangle needs one response time. Both locks contribute equally,
+        // and the earlier of the two duration limits always wins.
+        Motion = left is not null && right is not null ? left.Motion with
+        {
+            DisplayResponseMilliseconds = (left.Motion.DisplayResponseMilliseconds + right.Motion.DisplayResponseMilliseconds) * .5,
+            FastResponseMilliseconds = (left.Motion.FastResponseMilliseconds + right.Motion.FastResponseMilliseconds) * .5,
+            MaximumGrabSeconds = Math.Min(left.Motion.MaximumGrabSeconds, right.Motion.MaximumGrabSeconds)
+        } : left?.Motion ?? right?.Motion ?? GestureMotionSettings.Default;
         Mirror = frame.Mirror;
         if (TryAnchor(frame, out var point))
         {
-            Reanchor(frame, point);
-            limits = MeasureLimits(frame, point);
-            lastPoint = point;
+            if (left is not null) left.Edge = NearestEdge(frame.Left, left);
+            if (right is not null) right.Edge = NearestEdge(frame.Right, right);
+            Anchored = true;
+            Limits = MeasureLimits(frame, point);
+            Position = point;
+            if (!paired)
+            {
+                Project(frame, Limits, reset: true);
+                if (left is not null) left.Original = left.Mapped;
+                if (right is not null) right.Original = right.Mapped;
+            }
         }
-        wasHeld = anchored;
-        lastTimestamp = frame.TimestampMilliseconds;
+        wasHeld = Anchored;
+        lastCapture100ns = frame.Timestamp100ns;
     }
 
+    internal GestureMotionSettings Motion { get; }
+    internal double DisplayDpi { get; set; } = 96;
     internal GrabHold State { get; private set; } = GrabHold.Held;
-    /// <summary>The locked hand was in view when the grab began, so it has a starting point.</summary>
-    internal bool Anchored => anchored;
+    internal bool Anchored { get; private set; }
     internal bool Mirror { get; }
-    /// <summary>Accumulated movement while held, in camera-frame widths and heights (mirrored like the preview).</summary>
-    internal double OffsetX { get; private set; }
-    internal double OffsetY { get; private set; }
-    /// <summary>Why the grab let go; null while it holds.</summary>
     internal string? ReleaseReason { get; private set; }
-    /// <summary>The locked sign that holds the grab (the first locked hand's).</summary>
-    internal string LockSign => left ? completion.LeftSign : completion.RightSign;
-    /// <summary>Where the locked hand is now (One Euro filtered), in camera widths and heights, mirrored like the preview.</summary>
-    internal (double X, double Y) Position => anchor;
-    /// <summary>
-    /// Counts the starting points: the grab began, the hand came back after a pause, or the grab was rebased.
-    /// Whatever maps the hand onto the screen starts again at each one, so the window never jumps.
-    /// </summary>
-    internal int Anchors { get; private set; }
-    /// <summary>Where the camera stops seeing the grip, in the units of <see cref="Position"/>; null when the joints cannot tell.</summary>
-    internal CameraLimits? Limits => limits;
-    /// <summary>The camera edge a lost hand left through; None while it is held, or when it was not near an edge.</summary>
+    internal string LockSign => left?.Sign ?? completion.RightSign;
+    /// <summary>Latest unsmoothed camera contact, mirrored as in the preview.</summary>
+    internal (double X, double Y) Position { get; private set; }
+    /// <summary>Absolute screen fractions after compensating for the current hand span and capture time.</summary>
+    internal (double X, double Y) Mapped { get; private set; }
+    internal (double X, double Y) Activity => left is not null && right is not null
+        ? Midpoint(left.Filter.Activity, right.Filter.Activity) : left?.Filter.Activity ?? right?.Filter.Activity ?? default;
+    internal CameraLimits? Limits { get; private set; }
     internal CameraEdge LostEdge { get; private set; }
-
-    /// <summary>Starts the accumulated movement, and any map of the hand, again from here (after Windows restored a maximized window).</summary>
-    internal void Rebase() { OffsetX = OffsetY = 0; Anchors++; }
 
     /// <param name="covered">The other hand is in front of or behind this one: a sign that cannot be read is then not a release.</param>
     internal GrabHold Update(GestureFrame frame, bool covered = false)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        if (State == GrabHold.Released) return State;
-        this.covered = covered;
-        long now = frame.TimestampMilliseconds;
-        if (now <= lastTimestamp) return State;
-        lastTimestamp = now;
+        if (State == GrabHold.Released || frame.Timestamp100ns <= lastCapture100ns) return State;
+        sampleSeconds = (frame.Timestamp100ns - lastCapture100ns) / 1e7;
+        lastCapture100ns = frame.Timestamp100ns;
         if (frame.Mirror != Mirror) return Release("the camera orientation changed");
-        var leftState = left ? Lane(frame.Left, completion.LeftSign, ref leftTrack) : GrabHold.Held;
-        var rightState = right ? Lane(frame.Right, completion.RightSign, ref rightTrack) : GrabHold.Held;
-        var hold = leftState == GrabHold.Slipping || rightState == GrabHold.Slipping ? GrabHold.Slipping
-            : leftState == GrabHold.Lost || rightState == GrabHold.Lost ? GrabHold.Lost : GrabHold.Held;
-        switch (hold)
+        bool overlap = paired && covered && GestureRuntime.ValidTrack(frame.Left) && GestureRuntime.ValidTrack(frame.Right) &&
+            frame.Left.TrackId == (left?.Track ?? completion.LeftTrackId) &&
+            frame.Right.TrackId == (right?.Track ?? completion.RightTrackId);
+        bool duplicate = (paired || left is not null && right is not null) &&
+            GestureRuntime.ValidTrack(frame.Left) && GestureRuntime.ValidTrack(frame.Right) && frame.Left.TrackId == frame.Right.TrackId;
+        var a = left is null ? GrabHold.Held : UpdateLane(left, frame.Left, covered, overlap, duplicate);
+        if (a == GrabHold.Released) return a;
+        var b = right is null ? GrabHold.Held : UpdateLane(right, frame.Right, covered, overlap, duplicate);
+        if (b == GrabHold.Released) return b;
+        LostEdge = (a == GrabHold.Lost ? left!.Edge : CameraEdge.None) |
+                   (b == GrabHold.Lost ? right!.Edge : CameraEdge.None);
+        if (a != GrabHold.Held || b != GrabHold.Held || !TryAnchor(frame, out var point))
+        {
+            wasHeld = false;
+            return State = a == GrabHold.Slipping || b == GrabHold.Slipping ? GrabHold.Slipping : GrabHold.Lost;
+        }
+        Limits = MeasureLimits(frame, point);
+        Position = point;
+        if (!paired) Project(frame, Limits, reset: !wasHeld || !Anchored);
+        Anchored = wasHeld = true;
+        return State = GrabHold.Held;
+    }
+
+    private GrabHold UpdateLane(Lane lane, GestureHandSample hand, bool covered, bool overlap, bool duplicate)
+    {
+        var motion = lane.Motion;
+        long now = lastCapture100ns;
+        switch (duplicate ? GrabHold.Lost : Observe(lane, hand, covered))
         {
             case GrabHold.Held:
-                slippingFrames = 0; slippingSince = -1; lostSince = -1; LostEdge = CameraEdge.None;
-                if (!TryAnchor(frame, out var point)) { State = GrabHold.Lost; Lose(now); wasHeld = false; return State; }
-                limits = MeasureLimits(frame, point);
-                lastPoint = point;
-                if (!wasHeld || !anchored) Reanchor(frame, point);
-                else
-                {
-                    var smooth = filter.Filter(frame.Timestamp100ns / 1e7, point.X, point.Y);
-                    OffsetX += smooth.X - anchor.X;
-                    OffsetY += smooth.Y - anchor.Y;
-                    anchor = smooth;
-                }
-                wasHeld = true;
-                return State = GrabHold.Held;
+                lane.SlippingFrames = 0;
+                lane.SlippingSince = lane.LostSince = -1;
+                lane.Edge = NearestEdge(hand, lane);
+                return GrabHold.Held;
             case GrabHold.Slipping:
-                wasHeld = false; lostSince = -1; LostEdge = CameraEdge.None;
-                if (slippingFrames++ == 0) slippingSince = now;
-                if (slippingFrames >= (paired ? PairedReleaseFrames : ReleaseFrames) &&
-                    now - slippingSince >= (paired ? PairedReleaseMilliseconds : ReleaseMilliseconds))
-                    return Release(GestureHandCondition.IsJointSign(LockSign) && LockSign == GestureHandCondition.ClawClosed
-                        ? "the claw opened" : $"{LockSign} was released");
-                return State = GrabHold.Slipping;
+                lane.LostSince = -1;
+                if (lane.SlippingFrames++ == 0) lane.SlippingSince = now;
+                if (lane.SlippingFrames >= (paired ? motion.PairedReleaseFrames : motion.ReleaseFrames) &&
+                    now - lane.SlippingSince >= (paired ? motion.PairedReleaseMilliseconds : motion.ReleaseMilliseconds) * 10_000)
+                    return Release(lane.Sign == GestureHandCondition.ClawClosed ? "the claw opened" : $"{lane.Sign} was released");
+                return GrabHold.Slipping;
             default:
-                wasHeld = false; slippingFrames = 0; slippingSince = -1;
-                Lose(now);
-                if (now - lostSince >= (LostEdge == CameraEdge.None && !paired ? LostMilliseconds : OutOfViewMilliseconds))
-                    return Release("the hand left the camera");
-                return State = GrabHold.Lost;
+                lane.SlippingFrames = 0;
+                lane.SlippingSince = -1;
+                if (lane.LostSince < 0) lane.LostSince = now;
+                // Overlap can obscure a thumb even with both hands in view. A missing
+                // track receives only the normal loss grace for this sign.
+                double wait = overlap ? motion.OverlapMilliseconds
+                    : paired ? motion.PairedLossMilliseconds
+                    : lane.Edge != CameraEdge.None ? motion.OutOfViewMilliseconds : motion.LostMilliseconds;
+                if (now - lane.LostSince >= wait * 10_000)
+                    return Release(overlap ? "the hands stayed obscured" : "the hand left the camera");
+                return GrabHold.Lost;
         }
     }
 
-    // The hand is out of view or unmeasurable: the grab waits, and remembers the camera edge the hand most
-    // likely left through. A hand that left through an edge is given longer to come back.
-    private void Lose(long now)
+    // Each hand has its own edge threshold, even when both move the same point.
+    private CameraEdge NearestEdge(GestureHandSample hand, Lane lane)
     {
-        if (lostSince >= 0) return;
-        lostSince = now;
-        LostEdge = NearestEdge();
-    }
-
-    // A hand last held this close to where the camera stops seeing its grip left through that edge. Without
-    // a measurement of the joints, the palm centre itself near the picture's border tells the same.
-    private CameraEdge NearestEdge()
-    {
-        if (!anchored) return CameraEdge.None;
-        var (x, y) = lastPoint;
-        var (minX, minY, maxX, maxY) = limits is CameraLimits measured
-            ? (measured.Left, measured.Top, measured.Right, measured.Bottom) : (0d, 0d, 1d, 1d);
+        var (x, y) = Contact(hand, lane.Sign);
+        var room = Room(hand, lane.Sign) ?? new FrameRoom((float)x, (float)y, (float)(1 - x), (float)(1 - y));
+        if (Mirror) room = room.Mirrored;
+        double zone = lane.Motion.EdgeZone;
         var edge = CameraEdge.None;
-        if (x - minX <= EdgeZone) edge |= CameraEdge.Left;
-        if (maxX - x <= EdgeZone) edge |= CameraEdge.Right;
-        if (y - minY <= EdgeZone) edge |= CameraEdge.Top;
-        if (maxY - y <= EdgeZone) edge |= CameraEdge.Bottom;
+        if (room.Left <= zone) edge |= CameraEdge.Left;
+        if (room.Right <= zone) edge |= CameraEdge.Right;
+        if (room.Up <= zone) edge |= CameraEdge.Top;
+        if (room.Down <= zone) edge |= CameraEdge.Bottom;
         return edge;
     }
 
-    // Where the camera stops seeing the grip, around the raw palm centre: the locked hand's room, mirrored like
+    // Where the camera stops seeing the grip, around the raw contact: the locked hand's room, mirrored like
     // the preview. When both hands hold the grab neither may leave, so the room is what both have.
     private CameraLimits? MeasureLimits(GestureFrame frame, (double X, double Y) point)
     {
         FrameRoom? room = null;
-        if (left && !Include(ref room, Room(frame.Left, completion.LeftSign))) return null;
-        if (right && !Include(ref room, Room(frame.Right, completion.RightSign))) return null;
+        if (left is not null && !Include(ref room, Room(frame.Left, completion.LeftSign))) return null;
+        if (right is not null && !Include(ref room, Room(frame.Right, completion.RightSign))) return null;
         if (room is not FrameRoom found) return null;
         if (frame.Mirror) found = found.Mirrored;
         return new CameraLimits(point.X - found.Left, point.Y - found.Up, point.X + found.Right, point.Y + found.Down);
@@ -220,27 +248,30 @@ internal sealed class GrabTracker
         return State = GrabHold.Released;
     }
 
-    private GrabHold Lane(GestureHandSample hand, string sign, ref long track)
+    private static GrabHold Observe(Lane lane, GestureHandSample hand, bool covered)
     {
         if (!GestureRuntime.ValidTrack(hand)) return GrabHold.Lost;
-        if (hand.TrackId != track)
+        string sign = lane.Sign;
+        if (hand.TrackId != lane.Track)
         {
-            // The tracker may lose and find the same hand again under a new identity. While this lane
-            // waits, a hand may take it over only by plainly showing the locked sign (the strict test).
-            if (lostSince >= 0 && GestureHandCondition.Matches(hand, sign, completion.MinimumConfidence))
+            // A new track can restore a lost lane only with fresh and unambiguous evidence.
+            if (lane.LostSince >= 0 && GestureHandCondition.Matches(hand, sign, lane.Confidence))
             {
-                track = hand.TrackId;
+                lane.Track = hand.TrackId;
                 return GrabHold.Held;
             }
             return GrabHold.Lost;
         }
-        // A claw whose gap cannot be measured this frame (a fingertip out of view) is not a release.
         if (GestureHandCondition.IsClaw(sign) && !float.IsFinite(hand.PinchRatio)) return GrabHold.Lost;
-        if (Keeps(hand, sign, completion.MinimumConfidence)) return GrabHold.Held;
-        // Neither is a hand frame whose thumb or index finger is out of the picture, nor a hand hidden by the other
-        // one, unless it plainly shows an open hand or a fist.
-        if (GestureHandCondition.Corner(sign) != Corner.None && hand.CornerUnsure || covered && !hand.OpenShape && !hand.FistShape)
-            return GrabHold.Lost;
+        if (Keeps(hand, sign, lane.Confidence, (float)(lane.Motion.KeepConfidencePercent / 100))) return GrabHold.Held;
+        // A hidden thumb is inconclusive. A clear change of face, an open hand or a fist
+        // must still end the hold when the hands are close together.
+        if (GestureHandCondition.Corner(sign) is var corner && corner != Corner.None)
+        {
+            if (hand.OpenShape || hand.FistShape || hand.Corner != Corner.None && hand.Corner != corner)
+                return GrabHold.Slipping;
+            if (hand.CornerUnsure || covered) return GrabHold.Lost;
+        }
         return GrabHold.Slipping;
     }
 
@@ -248,69 +279,221 @@ internal sealed class GrabTracker
     /// The grip holds while the locked sign is shown or kept on weaker evidence. A closed claw holds while
     /// the thumb stays on the index fingertip (the keep threshold), even if the other fingers curl.
     /// </summary>
-    internal static bool Keeps(GestureHandSample hand, string sign, float minimumConfidence) =>
+    internal static bool Keeps(GestureHandSample hand, string sign, float minimumConfidence,
+        float keepRatio = GestureRuntime.KeepConfidenceRatio) =>
         sign == GestureHandCondition.ClawClosed
             ? GestureRuntime.ValidTrack(hand) && hand.ClawClosedHeld
-            : GestureHandCondition.Matches(hand, sign, minimumConfidence) || GestureHandCondition.Sustains(hand, sign, minimumConfidence);
+            : GestureHandCondition.Matches(hand, sign, minimumConfidence) || GestureHandCondition.Sustains(hand, sign, minimumConfidence, keepRatio);
 
-    private void Reanchor(GestureFrame frame, (double X, double Y) point)
+    // Project before filtering: changes in hand size, depth and aspect are part of the observed
+    // movement. Paired trackers are projected together, only once both contacts are valid.
+    internal void Project(GestureFrame frame, CameraLimits? range, bool reset, (double X, double Y)? target = null)
     {
-        filter.Reset(frame.Timestamp100ns / 1e7, point.X, point.Y);
-        anchor = point;
-        anchored = true;
-        Anchors++;
+        double at = frame.Timestamp100ns / 10_000_000d;
+        // Filter each contact before sharing the midpoint. Otherwise one hand's
+        // shake leaks through the stationary hand's independent filter.
+        bool jointMove = left is not null && right is not null;
+        var center = Position;
+        if (left is not null && right is not null)
+        {
+            var a = FilterContact(left, frame.Left, out var aRoom);
+            var b = FilterContact(right, frame.Right, out var bRoom);
+            center = Midpoint(a, b);
+            if (aRoom is { } first && bRoom is { } second)
+            {
+                var room = FrameRoom.Shared(first, second);
+                range = new CameraLimits(center.X - room.Left, center.Y - room.Up, center.X + room.Right, center.Y + room.Down);
+            }
+        }
+        if (left is not null) ProjectLane(left);
+        if (right is not null) ProjectLane(right);
+        Mapped = left is not null && right is not null
+            ? Midpoint(left.Mapped, right.Mapped) : left?.Mapped ?? right?.Mapped ?? default;
+        projected = true;
+
+        (double X, double Y) FilterContact(Lane lane, GestureHandSample hand, out FrameRoom? room)
+        {
+            var (x, y) = Contact(hand, lane.Sign);
+            if (Mirror) x = 1 - x;
+            if (reset) lane.Filter.Reset(at, x, y);
+            var filtered = lane.Filter.Filter(at, x, y);
+            room = Room(hand, lane.Sign);
+            if (room is { } raw)
+            {
+                // Preserve each hand's measured extents relative to its filtered anchor.
+                var r = Mirror ? raw.Mirrored : raw;
+                float dx = (float)(filtered.X - x), dy = (float)(filtered.Y - y);
+                room = new FrameRoom(r.Left + dx, r.Up + dy, r.Right - dx, r.Down - dy);
+            }
+            return filtered;
+        }
+
+        void ProjectLane(Lane lane)
+        {
+            var motion = lane.Motion;
+            var point = target ?? CameraReach.Normalize(center, range, motion);
+            if (reset)
+            {
+                if (!jointMove) lane.Filter.Reset(at, point.X, point.Y);
+                lane.Recovering = projected;
+            }
+            else if (!jointMove) point = lane.Filter.Filter(at, point.X, point.Y);
+            else
+            {
+                var raw = CameraReach.Normalize(Position, Limits, motion);
+                if (raw.X is 0 or 1) point.X = raw.X;
+                if (raw.Y is 0 or 1) point.Y = raw.Y;
+            }
+
+            // Catch up in measured steps after an occlusion. The first lock jumps immediately.
+            if (lane.Recovering)
+            {
+                double x = point.X - lane.Mapped.X, y = point.Y - lane.Mapped.Y;
+                double distance = Math.Max(Math.Abs(x), Math.Abs(y));
+                double reach = motion.RecoverySpeed * Math.Min(sampleSeconds, motion.RecoveryIntervalMilliseconds / 1000d);
+                if (distance > reach)
+                {
+                    double fraction = reach / distance;
+                    lane.Mapped = (lane.Mapped.X + x * fraction, lane.Mapped.Y + y * fraction);
+                    return;
+                }
+                lane.Recovering = false;
+            }
+            lane.Mapped = point;
+        }
     }
 
-    // The palm centre of the locked hand(s), mirrored like the preview the user watches.
+    // Apply calibration and speed limits to each hand before averaging a two-sign Move.
+    internal (double X, double Y) ScreenPoint(Edges screen, long time, bool atLock = false)
+    {
+        (double X, double Y) Place(Lane lane) =>
+            lane.Physics.Map(atLock ? lane.Original : lane.Mapped, screen, lane.Motion, DisplayDpi, time);
+        return left is not null && right is not null ? Midpoint(Place(left), Place(right)) : Place((left ?? right)!);
+    }
+
+    private static (double X, double Y) Midpoint((double X, double Y) a, (double X, double Y) b) =>
+        ((a.X + b.X) * .5, (a.Y + b.Y) * .5);
+
+    // Contacts and the room around them are in raw camera coordinates until the final mirror.
     private bool TryAnchor(GestureFrame frame, out (double X, double Y) point)
     {
         point = default;
-        if (left && !GestureRuntime.ValidTrack(frame.Left) || right && !GestureRuntime.ValidTrack(frame.Right) || !left && !right) return false;
-        double x = left && right ? (frame.Left.CenterX + frame.Right.CenterX) * .5 : left ? frame.Left.CenterX : frame.Right.CenterX;
-        double y = left && right ? (frame.Left.CenterY + frame.Right.CenterY) * .5 : left ? frame.Left.CenterY : frame.Right.CenterY;
+        if (left is not null && !GestureRuntime.ValidTrack(frame.Left) || right is not null && !GestureRuntime.ValidTrack(frame.Right) ||
+            left is null && right is null) return false;
+        var (x, y) = left is not null ? Contact(frame.Left, completion.LeftSign) : Contact(frame.Right, completion.RightSign);
+        if (left is not null && right is not null)
+        {
+            var other = Contact(frame.Right, completion.RightSign);
+            x = (x + other.X) * .5;
+            y = (y + other.Y) * .5;
+        }
         point = (frame.Mirror ? 1 - x : x, y);
         return true;
+    }
+
+    private static (double X, double Y) Contact(GestureHandSample hand, string sign)
+    {
+        (float X, float Y)? contact = GestureHandCondition.IsClaw(sign) ? hand.ClawPoint
+            : GestureHandCondition.Corner(sign) != Corner.None ? hand.CornerPoint : null;
+        return contact is { X: >= 0 and <= 1, Y: >= 0 and <= 1 } point
+            ? point : (hand.CenterX, hand.CenterY);
     }
 }
 
 /// <summary>
-/// The One Euro filter (Casiez, Roussel and Vogel, CHI 2012) for a 2-D point: a low-pass filter whose
-/// cutoff rises with speed, so a still hand stays still and a moving hand is followed with little lag.
+/// Per-axis One Euro filter with an acceleration term. Camera coordinates already include the
+/// current joint extents and are in fractions of a screen axis. Multiplying by the corresponding
+/// pixel span scales position, velocity and acceleration together, even on a portrait display.
 /// </summary>
-internal sealed class OneEuroFilter(double minimumCutoffHz, double speedCoefficient, double derivativeCutoffHz)
+internal sealed class OneEuroFilter(GestureMotionSettings settings)
 {
+    internal OneEuroFilter(double minimumCutoffHz, double speedCoefficient, double derivativeCutoffHz)
+        : this(new GestureMotionSettings
+        {
+            MinimumCutoffHz = minimumCutoffHz, SpeedCoefficient = speedCoefficient, DerivativeCutoffHz = derivativeCutoffHz,
+        }) { }
+
     private bool started;
-    private double lastTime, rawX, rawY, x, y, dx, dy;
+    private double lastTime;
+    private Axis horizontal, vertical;
+
+    internal (double X, double Y) Activity => (horizontal.Activity, vertical.Activity);
 
     internal void Reset(double timeSeconds, double valueX, double valueY)
     {
         started = true;
         lastTime = timeSeconds;
-        rawX = x = valueX;
-        rawY = y = valueY;
-        dx = dy = 0;
+        horizontal = new(valueX);
+        vertical = new(valueY);
     }
 
     internal (double X, double Y) Filter(double timeSeconds, double valueX, double valueY)
     {
-        if (!started) { Reset(timeSeconds, valueX, valueY); return (x, y); }
+        if (!started) Reset(timeSeconds, valueX, valueY);
         double dt = timeSeconds - lastTime;
-        if (!(dt > 0) || !double.IsFinite(valueX) || !double.IsFinite(valueY)) return (x, y);
+        if (!(dt > 0) || !double.IsFinite(valueX) || !double.IsFinite(valueY))
+            return (horizontal.Output, vertical.Output);
+
         lastTime = timeSeconds;
-        double derivativeAlpha = Alpha(derivativeCutoffHz, dt);
-        dx += derivativeAlpha * ((valueX - rawX) / dt - dx);
-        dy += derivativeAlpha * ((valueY - rawY) / dt - dy);
-        rawX = valueX;
-        rawY = valueY;
-        double alpha = Alpha(minimumCutoffHz + speedCoefficient * Math.Sqrt(dx * dx + dy * dy), dt);
-        x += alpha * (valueX - x);
-        y += alpha * (valueY - y);
-        return (x, y);
+        double blend = 1 - Math.Exp(-2 * Math.PI * settings.DerivativeCutoffHz * dt);
+        // A separate time constant slows the output without changing the measured input velocity.
+        double inertia = settings.InertiaMilliseconds;
+        double response = inertia > 0 ? 1 - Math.Exp(-dt * 1000 / inertia) : 1;
+        return (Step(ref horizontal, valueX), Step(ref vertical, valueY));
+
+        double Step(ref Axis axis, double observed)
+        {
+            // An isolated large jump gives a velocity-adaptive filter the wrong instruction:
+            // it would put its highest weight on the worst sample. Check ambiguous interior
+            // jumps once. First lock, genuinely fast continuous motion and endpoints stay direct.
+            double change = observed - axis.Last;
+            if (observed is > 0 and < 1 && settings.SpikeThreshold > 0 &&
+                Math.Abs(change) > settings.SpikeThreshold + 2 * Math.Abs(axis.Velocity) * dt &&
+                (!axis.Checking || Math.Abs(observed - axis.Suspect) > Math.Abs(change) * .65))
+            {
+                axis.Suspect = observed;
+                axis.Checking = true;
+                return axis.Output;
+            }
+            axis.Checking = false;
+            // Estimate shake from small direction reversals rather than from absolute speed.
+            // A consistent slow pan escapes the band because distance is measured from
+            // the last accepted point, not from the previous noisy observation.
+            double rawDelta = observed - axis.Raw;
+            double shake = rawDelta * axis.RawDelta < 0 ? Math.Min(Math.Abs(rawDelta), Math.Abs(axis.RawDelta)) : 0;
+            axis.Raw = observed;
+            axis.RawDelta = rawDelta;
+            double memory = 1 - Math.Exp(-1000 * dt / settings.NoiseMemoryMilliseconds);
+            axis.Noise += memory * (Math.Min(shake, settings.JitterBand * 3) - axis.Noise);
+            double band = settings.JitterBand + axis.Noise * settings.JitterMultiplier;
+            if (observed is > 0 and < 1 && Math.Abs(change) < band && Math.Abs(axis.Velocity) * dt < band)
+                observed = axis.Last;
+            double previous = axis.Velocity;
+            double stride = observed - axis.Last;
+            axis.Last = observed;
+            axis.Velocity += blend * (stride / dt - previous);
+            double acceleration = (axis.Velocity - previous) / dt;
+            // A sudden reversal can have near-zero filtered velocity. Let acceleration raise
+            // the cutoff over a short capture interval without projecting past the hand.
+            double interval = Math.Min(dt, settings.AccelerationIntervalMilliseconds / 1000d);
+            double boost = Math.Min(settings.AccelerationWeight * Math.Abs(acceleration) * interval, Math.Abs(stride) / dt);
+            double pace = Math.Abs(axis.Velocity) + boost;
+            double motion = Math.Clamp(pace - settings.NoiseFloor, 0, settings.MaximumSpeed);
+            axis.Activity = Math.Min(1, motion);
+            double hz = settings.MinimumCutoffHz + settings.SpeedCoefficient * motion;
+            double weight = 1 - Math.Exp(-2 * Math.PI * hz * dt);
+            // Reaching the usable camera boundary must not require another sample.
+            if (observed is 0 or 1) return axis.Output = axis.Position = observed;
+            axis.Position += weight * (observed - axis.Position);
+            axis.Output = inertia > 0 ? axis.Output + response * (axis.Position - axis.Output) : axis.Position;
+            return axis.Output;
+        }
     }
 
-    private static double Alpha(double cutoffHz, double dt)
+    private struct Axis(double initial)
     {
-        double tau = 1 / (2 * Math.PI * cutoffHz);
-        return 1 / (1 + tau / dt);
+        internal double Raw = initial, RawDelta, Noise, Suspect;
+        internal bool Checking;
+        internal double Last = initial, Position = initial, Output = initial, Velocity, Activity;
     }
 }

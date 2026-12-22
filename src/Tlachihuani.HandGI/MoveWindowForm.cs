@@ -21,6 +21,8 @@ internal sealed class MoveWindowForm : Form
     private readonly NumericUpDown leftHold = HoldChoice("Left hand hold time in milliseconds"),
         rightHold = HoldChoice("Right hand hold time in milliseconds");
     private readonly CheckBox leftLock = LockChoice("Lock the left hand sign"), rightLock = LockChoice("Lock the right hand sign");
+    private readonly StudioButton leftMotion = new("Left motion…") { AccessibleName = "Left hand motion settings" },
+        rightMotion = new("Right motion…") { AccessibleName = "Right hand motion settings" };
     private readonly ToolTip lockTips = new() { AutoPopDelay = 12000, InitialDelay = 400 };
     private readonly ComboBox newLeftSign = SignChoice("New stage left hand sign", false), newRightSign = SignChoice("New stage right hand sign", true);
     private readonly StudioButton addStage = new("Add stage", ButtonTone.Primary) { Width = 190 };
@@ -65,7 +67,7 @@ internal sealed class MoveWindowForm : Form
         {
             store = storage ?? new GestureStateMachineStore();
             try { document = store.Load(); loadProblem = document.MigrationNotice; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
             { document = new(); loadProblem = error.Message; }
         }
         Text = definition is null ? "Move window" : "Gesture · " + definition.Name;
@@ -196,6 +198,8 @@ internal sealed class MoveWindowForm : Form
         rightHold.ValueChanged += (_, _) => SetHandHold(true);
         leftLock.CheckedChanged += (_, _) => SetHandLock(false);
         rightLock.CheckedChanged += (_, _) => SetHandLock(true);
+        leftMotion.Click += (_, _) => EditMotion(false);
+        rightMotion.Click += (_, _) => EditMotion(true);
         foreach (var box in new[] { leftLock, rightLock })
             lockTips.SetToolTip(box, "Lock: when the gesture finishes on this stage, this hand's sign holds the window it grabbed.\n" +
                 "The window follows your hand until you let the sign go (open the claw). Finish stages only, with Move window or Resize window.\n" +
@@ -295,6 +299,25 @@ internal sealed class MoveWindowForm : Form
         RefreshEditor();
     }
 
+    private void EditMotion(bool right)
+    {
+        if (canvas.SelectedState is not { } stage) return;
+        var sign = right ? stage.RightSign : stage.LeftSign;
+        if (sign is null || !GestureHandCondition.IsSign(sign)) return;
+        var original = right ? stage.RightMotion : stage.LeftMotion;
+        bool corners = stage.LeftLock && stage.RightLock && GestureHandCondition.Opposite(
+            GestureHandCondition.Corner(stage.LeftSign), GestureHandCondition.Corner(stage.RightSign));
+        using var panel = new MotionSettingsForm(document.States.IndexOf(stage) + 1, right, sign,
+            right ? stage.RightLock : stage.LeftLock, original, corners ? GestureDesktopAction.ResizeWindow : ChosenAction,
+            right ? stage.RightHoldMilliseconds : stage.LeftHoldMilliseconds,
+            document.LockMilliseconds, definition is null ? GestureRuntime.DefaultMinimumConfidence : (float)confidence.Value / 100,
+            right ? stage.LeftMotion : stage.RightMotion);
+        if (panel.ShowDialog(this) != DialogResult.OK || panel.Value == original) return;
+        Remember();
+        if (right) stage.RightMotion = panel.Value; else stage.LeftMotion = panel.Value;
+        RefreshEditor();
+    }
+
     private static NumericUpDown HoldChoice(string name) => new()
     {
         Minimum = 1, Maximum = 10000, Value = 200, Increment = 1, DecimalPlaces = 0,
@@ -309,7 +332,8 @@ internal sealed class MoveWindowForm : Form
         if (updating || canvas.SelectedState is not { } selected || input.SelectedItem is not string value) return;
         if (value == (right ? selected.RightSign : selected.LeftSign)) return;
         Remember();
-        if (right) selected.RightSign = value; else selected.LeftSign = value;
+        if (right) { selected.RightSign = value; selected.RightMotion = GestureMotionSettings.Default; }
+        else { selected.LeftSign = value; selected.LeftMotion = GestureMotionSettings.Default; }
         // Only a hand sign can hold: Present, Not present and Indifferent clear that hand's Lock.
         if (!GestureHandCondition.IsSign(value)) { if (right) selected.RightLock = false; else selected.LeftLock = false; }
         RefreshEditor();
@@ -391,7 +415,13 @@ internal sealed class MoveWindowForm : Form
         inspector.Controls.Add(inputs, 0, 2);
         start.Height = connect.Height = 28;
         finish.Margin = new Padding(4, 4, 18, 0);
-        inspector.Controls.Add(Studio.Actions(start, finish, connect), 0, 3);
+        var stageActions = Studio.Grid([-1, 154, 8, 154], [-1]);
+        stageActions.Controls.Add(Studio.Actions(start, finish, connect), 0, 0);
+        leftMotion.Dock = rightMotion.Dock = DockStyle.Fill;
+        leftMotion.Margin = rightMotion.Margin = Padding.Empty;
+        stageActions.Controls.Add(leftMotion, 1, 0);
+        stageActions.Controls.Add(rightMotion, 3, 0);
+        inspector.Controls.Add(stageActions, 0, 3);
         workspace.Controls.Add(Studio.Card(inspector, new Padding(10, 6, 10, 6)), 0, 4);
         feedback.AutoEllipsis = false;
         workspace.Controls.Add(feedback, 0, 5);
@@ -527,6 +557,8 @@ internal sealed class MoveWindowForm : Form
         rightLock.Checked = selected?.RightLock == true;
         leftLock.Enabled = selected is not null && (selected.LeftLock || selected.IsFinish && GestureHandCondition.IsSign(selected.LeftSign));
         rightLock.Enabled = selected is not null && (selected.RightLock || selected.IsFinish && GestureHandCondition.IsSign(selected.RightSign));
+        UpdateMotionButton(leftMotion, "Left", selected?.LeftSign, selected?.LeftMotion);
+        UpdateMotionButton(rightMotion, "Right", selected?.RightSign, selected?.RightMotion);
         RefreshLockPictures();
         delete.Text = canvas.SelectedTransition is null ? "Delete stage" : "Delete link";
         finish.Checked = selected?.IsFinish == true;
@@ -537,6 +569,17 @@ internal sealed class MoveWindowForm : Form
         connect.Text = canvas.Connecting ? "Cancel link" : "Connect";
         states.SelectedIndex = selected is null ? -1 : states.Items.Cast<StateItem>().ToList().FindIndex(item => item.Id == selected.Id);
         updating = false;
+    }
+
+    private void UpdateMotionButton(StudioButton button, string side, string? sign, GestureMotionSettings? motion)
+    {
+        button.Enabled = GestureHandCondition.IsSign(sign);
+        bool tuned = button.Enabled && motion is not null && motion != GestureMotionSettings.Default;
+        button.Text = tuned ? $"{side} settings · custom…" : $"{side} settings…";
+        button.AccessibleDescription = button.Enabled
+            ? $"Tune {sign} for the {side.ToLowerInvariant()} hand in this stage. " + (tuned ? "Custom settings." : "Default settings.")
+            : "Choose a sign for this hand to edit its settings.";
+        lockTips.SetToolTip(button, button.AccessibleDescription);
     }
 
     private void ShowProblem(string message)
@@ -561,7 +604,7 @@ internal sealed class MoveWindowForm : Form
             else store!.Save(document);
             DialogResult = DialogResult.OK; Close();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         { ShowProblem("Could not save. " + error.Message); }
     }
 

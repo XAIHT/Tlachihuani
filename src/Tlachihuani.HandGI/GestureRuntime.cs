@@ -35,6 +35,9 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     internal bool Framing { get; init; }
     /// <summary>The joints of a hand frame are out of the picture: neither holding nor letting go.</summary>
     internal bool CornerUnsure { get; init; }
+    /// <summary>Optional lock contacts in the original camera frame, before preview mirroring.</summary>
+    internal (float X, float Y)? ClawPoint { get; init; }
+    internal (float X, float Y)? CornerPoint { get; init; }
     /// <summary>How far the hand can move before the camera stops seeing a held hand frame; null when unmeasured.</summary>
     internal global::HandGI.Core.Vision.FrameRoom? CornerRoom { get; init; }
     /// <summary>How far the hand can move before the camera stops seeing a held claw (camera coordinates); null when unmeasured.</summary>
@@ -54,11 +57,13 @@ internal sealed record GestureCompletion(Guid Token, Guid GestureId, string Name
 {
     /// <summary>A locked finish sign holds what the gesture grabbed until that sign is released.</summary>
     internal bool Holds => LeftLock || RightLock;
+    internal GestureMotionSettings LeftMotion { get; init; } = GestureMotionSettings.Default;
+    internal GestureMotionSettings RightMotion { get; init; } = GestureMotionSettings.Default;
 }
 internal sealed record GestureRuntimeResult(GestureRuntimeStatus Status, string Message, Guid? GestureId = null,
     string? GestureName = null, Guid? CurrentStateId = null, int MatchCount = 0, int TotalStages = 0,
     string? ExpectedLeft = null, string? ExpectedRight = null, IReadOnlyList<Guid>? StartedGestureIds = null,
-    GestureCompletion? Completion = null, long? RemainingMilliseconds = null, bool TimerPaused = false);
+    GestureCompletion? Completion = null, long? RemainingMilliseconds = null, bool TimerPaused = false, Guid? ExpectedStateId = null);
 
 /// <summary>
 /// Pure, camera-independent recognizer. Confirmed stages belong to one timed attempt.
@@ -208,7 +213,7 @@ internal sealed class GestureRuntime
             bool uncertainAbsence = frame.HandPresenceUncertain && _releasePairs.Any(pair =>
                 pair.Left is GestureHandCondition.NotPresent or GestureHandCondition.Present ||
                 pair.Right is GestureHandCondition.NotPresent or GestureHandCondition.Present);
-            if (!uncertainAbsence && !_releasePairs.Any(pair => GestureHandCondition.Matches(frame, pair.Left, pair.Right, pair.Confidence)))
+            if (!uncertainAbsence && !_releasePairs.Any(pair => GestureHandCondition.Matches(frame, pair.Left, pair.Right, pair.Confidence, pair.RightConfidence)))
             {
                 _releaseSince100ns ??= timestamp;
                 // A deliberately held, different first stage is itself a release.
@@ -295,11 +300,11 @@ internal sealed class GestureRuntime
             {
                 // A candidate that advanced on this very frame agrees with it, even on held evidence.
                 bool agrees = candidate.Depth == acceptedDepth && candidate.CurrentId is Guid id &&
-                    (accepted.Contains(candidate) || Matches(candidate.States[id], frame, MinimumConfidence));
+                    (accepted.Contains(candidate) || Compatible(candidate.States[id], frame));
                 // A stricter-confidence candidate can still be holding the shared stage.
                 // Only advancing a new frontier prunes; late catch-up cannot undo it.
                 if (!agrees && candidate.Depth == acceptedDepth - 1)
-                    agrees = candidate.Expected.Any(state => Matches(state, frame, MinimumConfidence));
+                    agrees = candidate.Expected.Any(state => Compatible(state, frame));
                 if (!agrees) candidate.Eliminate();
                 else candidate.StartedAt100ns ??= sharedStart;
             }
@@ -328,8 +333,8 @@ internal sealed class GestureRuntime
                     "More than one gesture can finish with these hands. Change or disable the overlapping definitions; no action was performed.", StartedGestureIds: started);
             }
             bool isPrefix = _candidates.Any(other => other != winner && !other.Eliminated && !other.Suppressed &&
-                ((other.Depth == winner.Depth && other.CurrentId is Guid current && !other.States[current].IsFinish && Matches(other.States[current], frame, MinimumConfidence)) ||
-                 (other.Depth == winner.Depth - 1 && other.Expected.Any(state => !state.IsFinish && Matches(state, frame, MinimumConfidence)))));
+                ((other.Depth == winner.Depth && other.CurrentId is Guid current && !other.States[current].IsFinish && Compatible(other.States[current], frame)) ||
+                 (other.Depth == winner.Depth - 1 && other.Expected.Any(state => !state.IsFinish && Compatible(state, frame)))));
             if (isPrefix)
             {
                 winner.Suppressed = true;
@@ -342,7 +347,8 @@ internal sealed class GestureRuntime
                 GestureHandCondition.IsSign(finish.RightSign) ? frame.Right.TrackId : 0,
                 winner.Definition.MinimumConfidence,
                 finish.LeftLock && GestureHandCondition.IsSign(finish.LeftSign),
-                finish.RightLock && GestureHandCondition.IsSign(finish.RightSign));
+                finish.RightLock && GestureHandCondition.IsSign(finish.RightSign))
+                { LeftMotion = finish.LeftMotion, RightMotion = finish.RightMotion };
             Latch(winner, finish);
             var result = Describe(winner, GestureRuntimeStatus.Correct, "READY — your gesture is correct!", started, timestamp) with { Completion = completion };
             ClearCandidates();
@@ -500,7 +506,7 @@ internal sealed class GestureRuntime
     private GestureRuntimeResult IdleFeedback(GestureState? firstState, IReadOnlyList<Guid> started)
     {
         return new(firstState is not null && _lastFrame is not null && !RequiredTracksVisible(firstState, _lastFrame) ? GestureRuntimeStatus.WaitingForHands : GestureRuntimeStatus.Idle,
-            "Show the first stage. Follow each hand's sign or condition.", ExpectedLeft: firstState?.LeftSign, ExpectedRight: firstState?.RightSign, StartedGestureIds: started);
+            "Show the first stage. Follow each hand's sign or condition.", ExpectedLeft: firstState?.LeftSign, ExpectedRight: firstState?.RightSign, StartedGestureIds: started, ExpectedStateId: firstState?.Id);
     }
 
     internal static bool ValidTrack(GestureHandSample hand) => hand is not null && hand.Visible && hand.TrackId > 0 &&
@@ -527,14 +533,20 @@ internal sealed class GestureRuntime
         _frontierDepth = 0;
     }
     private void Latch(Candidate candidate, GestureState state)
-        => _releasePairs.Add(new(state.LeftSign!, state.RightSign!, candidate.Definition.MinimumConfidence));
-    private sealed record ReleaseCondition(string Left, string Right, float Confidence);
+        => _releasePairs.Add(new(state.LeftSign!, state.RightSign!,
+            state.LeftMotion.Confidence(candidate.Definition.MinimumConfidence), state.RightMotion.Confidence(candidate.Definition.MinimumConfidence)));
+    private sealed record ReleaseCondition(string Left, string Right, float Confidence, float RightConfidence);
     private static long Duration100ns(Candidate candidate) => (long)Math.Ceiling(candidate.Definition.Sequence.TimeWindowSeconds * 10_000_000d);
     private static bool HasSign(GestureState state) => GestureHandCondition.IsSign(state.LeftSign) || GestureHandCondition.IsSign(state.RightSign);
     private static bool AsksPresence(GestureState state) =>
         state.LeftSign == GestureHandCondition.Present || state.RightSign == GestureHandCondition.Present;
+    // Candidate pruning compares the observed signs only. Each sign's actual
+    // confidence is still required to start or complete its own stage.
+    private static bool Compatible(GestureState state, GestureFrame frame)
+        => GestureHandCondition.Matches(frame, state.LeftSign, state.RightSign, MinimumConfidence);
     private static bool Matches(GestureState state, GestureFrame frame, float confidence)
-        => GestureHandCondition.Matches(frame, state.LeftSign, state.RightSign, confidence);
+        => GestureHandCondition.Matches(frame, state.LeftSign, state.RightSign,
+            state.LeftMotion.Confidence(confidence), state.RightMotion.Confidence(confidence));
     private static bool RequiredTracksVisible(GestureState state, GestureFrame frame) =>
         (!GestureHandCondition.NeedsHand(state.LeftSign) || ValidTrack(frame.Left)) &&
         (!GestureHandCondition.NeedsHand(state.RightSign) || ValidTrack(frame.Right)) &&
@@ -549,7 +561,7 @@ internal sealed class GestureRuntime
             ? Math.Max(0, (long)Math.Ceiling((Duration100ns(candidate) - candidate.Elapsed100ns(now, start)) / 10_000d)) : null;
         return new(status, message, candidate.Definition.Id, candidate.Definition.Name, current?.Id, candidate.MatchCount,
             candidate.States.Count, expected.LeftSign, expected.RightSign, started, RemainingMilliseconds: remaining,
-            TimerPaused: candidate.TimerPaused);
+            TimerPaused: candidate.TimerPaused, ExpectedStateId: expected.Id);
     }
     private sealed class Candidate
     {
@@ -627,19 +639,25 @@ internal sealed class GestureRuntime
     private sealed class StageHold
     {
         private readonly LaneHold _left = new(), _right = new();
+        private long lastObservation = -1;
+        private bool lastMatch, lastReady;
         // `held`: every lane matches this frame, clearly or on the weaker evidence that keeps a lock.
         internal bool Update(GestureState state, GestureFrame frame, float confidence, long lock100ns, long credit100ns, out bool held)
         {
+            // Rearming can pass this same frame to the main walk. It is one observation,
+            // never the two consecutive pictures required by a default lock.
+            if (lastObservation == frame.Timestamp100ns) { held = lastMatch; return lastReady; }
+            lastObservation = frame.Timestamp100ns;
             bool distinct = !GestureHandCondition.NeedsHand(state.LeftSign) || !GestureHandCondition.NeedsHand(state.RightSign) ||
                 frame.Left.TrackId != frame.Right.TrackId;
-            bool leftReady = _left.Update(state.LeftSign, state.LeftHoldMilliseconds, frame.Left, confidence,
+            bool leftReady = _left.Update(state.LeftSign, state.LeftHoldMilliseconds, frame.Left, state.LeftMotion, confidence,
                 distinct && (!frame.HandPresenceUncertain || state.LeftSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns, credit100ns,
                 out bool leftHeld);
-            bool rightReady = _right.Update(state.RightSign, state.RightHoldMilliseconds, frame.Right, confidence,
+            bool rightReady = _right.Update(state.RightSign, state.RightHoldMilliseconds, frame.Right, state.RightMotion, confidence,
                 distinct && (!frame.HandPresenceUncertain || state.RightSign != GestureHandCondition.NotPresent), frame.Timestamp100ns, lock100ns, credit100ns,
                 out bool rightHeld);
-            held = leftHeld && rightHeld;
-            return leftReady && rightReady;
+            lastMatch = held = leftHeld && rightHeld;
+            return lastReady = leftReady && rightReady;
         }
         // Every hand this stage constrains holds a live lock. Indifferent hands do not count.
         internal bool Locked(GestureState state) =>
@@ -672,27 +690,45 @@ internal sealed class GestureRuntime
         private long _track, _since100ns, _firstSeen100ns, _firstSeenTrack;
         private long? _missingSince100ns;
         private int _seen;
+        private long _unclearSince = -1, _support, _observations;
         internal bool Locked { get; private set; }
         /// <summary>Locked, or seen and waiting for its confirming sample (held for the timer).</summary>
         internal bool Holding => Locked || _seen > 0;
 
-        internal bool Update(string? condition, int milliseconds, GestureHandSample hand, float confidence, bool eligible,
+        internal bool Update(string? condition, int milliseconds, GestureHandSample hand, GestureMotionSettings motion, float confidence, bool eligible,
             long now, long lock100ns, long credit100ns, out bool matched)
         {
+            confidence = motion.Confidence(confidence);
+            lock100ns = motion.LockTime(lock100ns);
+            long tolerance = motion.MissingToleranceMilliseconds < 0 ? lock100ns : (long)motion.MissingToleranceMilliseconds * 10_000;
             matched = eligible && GestureHandCondition.Matches(hand, condition, confidence);
             if (condition == GestureHandCondition.Indifferent) return matched;
             long track = GestureHandCondition.NeedsHand(condition) ? hand.TrackId : 0;
             if (Locked && track != 0 && ValidTrack(hand) && track != _track) Locked = false;
-            if (Locked && _missingSince100ns is long missing && now - missing >= lock100ns) Locked = false;
+            if (Locked && _missingSince100ns is long missing && now - missing >= tolerance) Locked = false;
             if (!matched && Locked && eligible && track == _track)
-                matched = GestureHandCondition.Sustains(hand, condition, confidence);
+                matched = GestureHandCondition.Sustains(hand, condition, confidence, (float)(motion.KeepConfidencePercent / 100));
+            // Bridge only ambiguous observations on the same tracked hand. They never count
+            // as matching frames or grant permission to finish a gesture.
+            if (!Locked && _seen > 0)
+            {
+                if (!matched && _unclearSince < 0) _unclearSince = now;
+                if (!eligible || track != _firstSeenTrack || !ValidTrack(hand) || !matched && motion.RequiredEvidencePercent == 100 ||
+                    _unclearSince >= 0 && now - _unclearSince >= motion.PrelockGapMilliseconds * 10_000 ||
+                    !matched && (GestureHandCondition.Contradicted(hand, condition) ||
+                        GestureHandCondition.IsSign(hand.Sign) && hand.Sign != condition && hand.Confidence >= confidence))
+                    _seen = 0;
+                else if (!matched) { _observations++; return false; }
+            }
+            _unclearSince = -1;
             if (!matched)
             {
                 _seen = 0;
                 if (Locked)
                 {
                     _missingSince100ns ??= now;
-                    if (now - _missingSince100ns.Value >= lock100ns) Locked = false;
+                    _observations++;
+                    if (motion.RequiredEvidencePercent == 100 || now - _missingSince100ns.Value >= tolerance) Locked = false;
                 }
                 return false;
             }
@@ -703,16 +739,21 @@ internal sealed class GestureRuntime
                 {
                     _firstSeen100ns = now;
                     _firstSeenTrack = track;
+                    _support = _observations = 0;
                 }
+                _support++;
+                _observations++;
                 // Signs and Present are confirmed; an explicit absence keeps its single-sample behaviour.
-                if (_seen < (GestureHandCondition.NeedsHand(condition) ? ConfirmFrames : 1)) return false;
+                if (_seen < (GestureHandCondition.NeedsHand(condition) ? motion.ConfirmationFrames : 1)) return false;
                 Locked = true;
                 _seen = 0;
                 _since100ns = _firstSeen100ns;
                 _track = track;
             }
+            else { _support++; _observations++; }
             _missingSince100ns = null;
-            if (GestureHandCondition.NeedsHand(condition)) now += credit100ns; // always two pictures or more
+            if (_support * 100d < motion.RequiredEvidencePercent * _observations) return false;
+            if (GestureHandCondition.NeedsHand(condition)) now += credit100ns;
             return now - _since100ns >= lock100ns + milliseconds * 10_000L;
         }
     }

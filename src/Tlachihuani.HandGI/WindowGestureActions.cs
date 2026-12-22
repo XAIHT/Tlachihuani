@@ -28,22 +28,15 @@ internal sealed partial class WindowGestureActions
     internal WindowActionResult LastResult { get; private set; } = new(true, "The active window receives the completed gesture.");
     internal string? LastTargetDiagnostic { get; private set; }
     internal bool IsMoving => _move is not null || _grab is not null || _corners is not null;
-    /// <summary>
-    /// The claw holds a window through Windows' own drag, the mouse's way, so Windows snaps it (<see cref="WindowsDrag"/>).
-    /// That moves the real pointer and presses the left button, so checks on their own windows leave it off unless they ask.
-    /// </summary>
-    internal bool UseWindowsDrag { get; set; } = true;
 
     internal WindowGestureActions() { }
     private WindowGestureActions(HashSet<nint> ownedTestWindows)
     {
         _ownedTestWindows = ownedTestWindows;
-        UseWindowsDrag = false;
     }
     private WindowGestureActions(WindowTarget verifiedExternalTestWindow)
     {
         _verifiedExternalTestWindow = verifiedExternalTestWindow;
-        UseWindowsDrag = false;
     }
 
     // Native checks are confined to exact verified handles owned by the test process.
@@ -119,11 +112,11 @@ internal sealed partial class WindowGestureActions
         // No remembered selection or earlier stage can redirect it to another window.
         if (completion.Action == GestureDesktopAction.CloseWindow)
             return LastResult = CloseForeground(foreground, guard);
-        // A hand frame takes hold of dialogs too; the other gestures keep to the app's own windows.
-        bool frames = completion.Action is GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow && HeldCorner(completion) != WindowCorner.None;
-        if (!TryReadTarget(foreground, out var target, out var problem, frames))
+        // The active dialog itself can be moved or resized. Never redirect the hold to its owner.
+        bool allowDialogs = completion.Holds && completion.Action is GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow;
+        if (!TryReadTarget(foreground, out var target, out var problem, allowDialogs))
             return LastResult = new(false, problem);
-        if (!Validate(target!, out problem, frames)) return LastResult = new(false, problem, target);
+        if (!Validate(target!, out problem, allowDialogs)) return LastResult = new(false, problem, target);
         if (!FocusMatches(target!)) return LastResult = new(false, "The active app changed before the action. Repeat the gesture.", target);
         if (!guard.AllowsInput) return LastResult = new(false, "Hand control changed or the gesture became too old to act. Repeat the gesture.", target);
         bool accepted;
@@ -132,13 +125,13 @@ internal sealed partial class WindowGestureActions
         {
             case GestureDesktopAction.ResizeWindow:
                 // Two locked hand frames hold it by two opposite corners: both hands then move and resize it.
-                return LastResult = CornerGrip.Fits(completion) ? BeginCorners(target!, completion, frame)
+                return LastResult = CornerGrip.Fits(completion) ? BeginCorners(target!, completion, frame, guard)
                     : new(false, "Resize window needs two locked Hand Frames on opposite corners.", target!);
             case GestureDesktopAction.MoveWindow:
                 // A gesture that also finishes with one hand keeps Move window; its two-frame finish still holds two corners.
-                if (CornerGrip.Fits(completion)) return LastResult = BeginCorners(target!, completion, frame);
+                if (CornerGrip.Fits(completion)) return LastResult = BeginCorners(target!, completion, frame, guard);
                 // A locked finish sign grabs the window: it follows the hand until that sign is released.
-                if (completion.Holds) return LastResult = BeginGrab(target!, completion, frame);
+                if (completion.Holds) return LastResult = BeginGrab(target!, completion, frame, guard);
                 if (!GestureMotion.TryCenter(frame, completion.LeftSign, completion.RightSign, out var initialCenter))
                     return LastResult = new(false, "Move window needs a recognized hand sign in its final stage.", target!);
                 bool restoring = IsIconic(target!.Handle) || IsZoomed(target!.Handle);
@@ -297,6 +290,12 @@ internal sealed partial class WindowGestureActions
         }
         LastTargetDiagnostic += $"; PID={processId}; startUtcTicks={processStart}; class={windowClass}; titleLength={(title == "Untitled window" ? 0 : title.Length)}";
         return new(handle, processId, processStart, title, processName, windowClass);
+    }
+
+    internal void ObserveGrip(GestureFrame frame, GestureDispatchGuard guard)
+    {
+        if (_corners is CornerGrab corners) UpdateCorners(corners, frame, true, guard, draw: false);
+        else if (_grab is Grab grab) UpdateGrab(grab, frame, true, guard, draw: false);
     }
 
     internal WindowActionResult UpdateMove(GestureFrame frame, bool actionsAllowed, GestureDispatchGuard guard = default)

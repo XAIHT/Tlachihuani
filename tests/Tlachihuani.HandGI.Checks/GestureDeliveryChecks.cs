@@ -148,6 +148,54 @@ internal static class GestureDeliveryChecks
                 app.EndGesturePractice();
                 Console.WriteLine("PASS practice keeps every completed gesture until its window shows it, exactly once");
                 CheckDeliveryEpochs(app);
+
+                // One UI tick receives the lock and a later held frame. The latest pose confirms the
+                // grip, but the initial placement must use the fingertip contact at the lock itself.
+                app.GestureLibrary.SetEnabled(definition.Id, false);
+                var move = GestureRuntimeChecks.Definition((GestureHandCondition.Indifferent, GestureHandCondition.ClawClosed));
+                move.Name = "Buffered claw";
+                move.Action = GestureDesktopAction.MoveWindow;
+                move.Sequence.States[0].RightLock = true;
+                app.GestureLibrary.Upsert(move);
+                owned.Text = "HandGI — buffered lock check";
+                owned.Show();
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    DesktopChecks.TakeForeground(owned);
+                    DesktopChecks.Pump(90);
+                    if (DesktopChecks.GetForegroundWindow() == owned.Handle) break;
+                }
+                Check(DesktopChecks.GetForegroundWindow() == owned.Handle,
+                    "The owned buffered delivery window did not receive focus.");
+                var screen = WindowGestureActions.PhysicalBounds(owned.Handle);
+                origin += 2 * 10_000_000;
+                GestureObservation Claw(int ms, float x, float y) => At(ms, null) with
+                {
+                    Foreground = owned.Handle,
+                    Right = new GestureObservedHand(true, 2, null, 0, .5f, .5f, false)
+                    {
+                        ClawClosed = true, ClawClosedHeld = true, PinchRatio = .1f, ClawPoint = (x, y)
+                    }
+                };
+                // A large displacement needs a corroborating frame because an isolated spike is suppressed.
+                Deliver(265, Claw(0, .6f, .4f), Claw(200, .75f, .25f), Claw(230, .25f, .75f), Claw(260, .25f, .75f));
+                var corner = app.WindowActions.GrabCorner;
+                Check(app.GestureFeedback.Completion?.GestureId == move.Id && corner is { } placed &&
+                    Math.Abs(placed.X - (screen.Left + .25 * (screen.Width - 1))) <= 2 &&
+                    Math.Abs(placed.Y - (screen.Top + .25 * (screen.Height - 1))) <= 2,
+                    $"Expected the mirrored lock point at 25%,25% before following the newer frame. Got {corner} on {screen}. {app.GestureStatus} Live={app.WindowActions.IsGrabbing}, state={app.WindowActions.GrabState}, action={app.WindowActions.LastResult.Message}, active={DesktopChecks.GetForegroundWindow()==owned.Handle}.");
+                app.WindowActions.AdvanceGrab(QpcClock.Now100ns() + 1_000_000);
+                Check(app.WindowActions.GrabCorner is { } next && next.X > screen.Left + .70 * screen.Width &&
+                    next.Y > screen.Top + .70 * screen.Height, "The last held frame in the batch was dropped.");
+                GestureObservation Open(int ms)
+                {
+                    var held = Claw(ms, .2f, .8f);
+                    return held with { Right = held.Right with { ClawClosed = false, ClawClosedHeld = false, ClawOpen = true, PinchRatio = .8f } };
+                }
+                Deliver(385, Open(290), Open(325), Open(360));
+                Check(!app.WindowActions.IsGrabbing, "A buffered release was reduced to a single frame.");
+                Console.WriteLine("PASS a buffered grip starts at the true lock frame, follows the next contact and releases within a batch");
+
                 Check(app.Engine is null, "The camera engine was unexpectedly opened.");
             }
             finally { app.Shutdown(); }

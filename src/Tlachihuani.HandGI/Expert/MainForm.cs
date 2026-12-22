@@ -333,7 +333,7 @@ internal sealed class MainForm : Form
         {
             _latency.Text = "";
         }
-        _status.Text = _lastLog;
+        _status.Text = _app.SettingsWarning ?? _lastLog;
         _current?.OnSlowTick();
     }
 

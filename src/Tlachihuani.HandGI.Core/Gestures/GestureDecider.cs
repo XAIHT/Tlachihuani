@@ -38,7 +38,7 @@ public sealed class GestureDecider
     private int _active = -1;
     private int _candidate = -1;
     private int _candidateFrames;
-    private double _cooldownUntilMs;
+    private double _lastEndedMs = double.NegativeInfinity;
     private double _enteredAtMs;
     private double _nextRepeatMs;
     private float _leverStartVolume;
@@ -55,6 +55,8 @@ public sealed class GestureDecider
     }
 
     public int ActiveClass => _active;
+
+    private DecisionSettings Rules(int index) => _profile.Classes[index].Decision ?? _profile.Decision;
 
     /// <param name="hasHand">Whether a hand is tracked in this frame.</param>
     /// <param name="probs">One probability per gesture of the profile (see <see cref="GestureFusion"/>).</param>
@@ -86,25 +88,34 @@ public sealed class GestureDecider
             Array.Clear(_smoothed);
             _candidate = -1;
             _candidateFrames = 0;
-            if (!double.IsFinite(nowMs)) _cooldownUntilMs = 0;
+            if (!double.IsFinite(nowMs)) _lastEndedMs = double.NegativeInfinity;
             return Snapshot();
         }
 
-        float alpha = Math.Clamp(d!.Smoothing, 0.05f, 1f);
-        int best = 0;
+        int best = -1;
+        bool keepActive = false;
         for (int i = 0; i < k; i++)
         {
             var gesture = _profile.Classes[i];
-            _smoothed[i] = gesture.IsReadyMade && gesture.Ready is null
-                ? 0f
-                : alpha * probs[i] + (1 - alpha) * _smoothed[i];
-            if (_smoothed[i] > _smoothed[best]) best = i;
+            if (!gesture.Enabled || gesture.Locked || (gesture.IsReadyMade && gesture.Ready is null) ||
+                (gesture.Decision is { } local && !local.IsValid()))
+            {
+                _smoothed[i] = 0;
+                continue;
+            }
+            var rules = Rules(i);
+            float alpha = Math.Clamp(rules.Smoothing, 0.05f, 1f);
+            float score = _smoothed[i] = alpha * probs[i] + (1 - alpha) * _smoothed[i];
+            if (i == _active) keepActive = score >= rules.ExitThreshold;
+            // Only eligible signs compete. One sign's higher threshold or longer
+            // pause must not prevent another sign from entering on its own terms.
+            if (score < rules.EnterThreshold || (_active < 0 && nowMs - _lastEndedMs < rules.CooldownMs)) continue;
+            if (best < 0 || score > _smoothed[best]) best = i;
         }
 
         if (_active < 0)
         {
-            if (nowMs < _cooldownUntilMs) return Snapshot();
-            if (_smoothed[best] >= d.EnterThreshold)
+            if (best >= 0)
             {
                 if (_candidate == best) _candidateFrames++;
                 else
@@ -112,7 +123,7 @@ public sealed class GestureDecider
                     _candidate = best;
                     _candidateFrames = 1;
                 }
-                if (_candidateFrames >= Math.Max(1, d.EnterFrames)) Start(best, wristY, nowMs, frameToNowMs, events);
+                if (_candidateFrames >= Rules(best).EnterFrames) Start(best, wristY, nowMs, frameToNowMs, events);
             }
             else
             {
@@ -122,9 +133,8 @@ public sealed class GestureDecider
         }
         else
         {
-            bool fading = _smoothed[_active] < d.ExitThreshold;
-            bool overtaken = best != _active && _smoothed[best] >= d.EnterThreshold && _smoothed[best] > _smoothed[_active] + 0.1f;
-            if (fading || overtaken) End(nowMs, frameToNowMs, events);
+            bool overtaken = best >= 0 && best != _active && _smoothed[best] > _smoothed[_active] + 0.1f;
+            if (!keepActive || overtaken) End(nowMs, frameToNowMs, events);
             else Hold(wristY, nowMs, frameToNowMs, events);
         }
 
@@ -139,17 +149,18 @@ public sealed class GestureDecider
         _candidate = -1;
         _candidateFrames = 0;
         _enteredAtMs = nowMs;
-        _nextRepeatMs = nowMs + _profile.Decision.RepeatMs;
+        var d = Rules(cls);
+        _nextRepeatMs = nowMs + d.RepeatMs;
         var c = _profile.Classes[cls];
         events.Add(new GestureEvent(GestureEventKind.Started, cls, c.Name, c.Action, $"{c.Name} started", _volume.Level, !_armed(), latencyMs, DateTime.Now));
 
         switch (c.Action)
         {
             case GestureAction.VolumeUp:
-                Step(cls, +_profile.Decision.Step, latencyMs, events);
+                Step(cls, +d.Step, latencyMs, events);
                 break;
             case GestureAction.VolumeDown:
-                Step(cls, -_profile.Decision.Step, latencyMs, events);
+                Step(cls, -d.Step, latencyMs, events);
                 break;
             case GestureAction.MuteToggle:
             {
@@ -168,7 +179,7 @@ public sealed class GestureDecider
             case GestureAction.PageDown:
                 // Like a held key: one page now, then a pause before it repeats.
                 PressPage(cls, latencyMs, events);
-                _nextRepeatMs = nowMs + Math.Max(_profile.Decision.AccelerateAfterMs, _profile.Decision.RepeatMs);
+                _nextRepeatMs = nowMs + Math.Max(d.AccelerateAfterMs, d.RepeatMs);
                 break;
         }
     }
@@ -176,7 +187,7 @@ public sealed class GestureDecider
     private void Hold(float wristY, double nowMs, double latencyMs, List<GestureEvent> events)
     {
         var c = _profile.Classes[_active];
-        var d = _profile.Decision;
+        var d = Rules(_active);
         switch (c.Action)
         {
             case GestureAction.VolumeUp:
@@ -227,8 +238,9 @@ public sealed class GestureDecider
     {
         var c = _profile.Classes[cls];
         float current = _volume.Level;
-        float target = Math.Clamp(current + delta, 0f, _profile.Decision.MaxVolume);
-        if (delta > 0 && current > _profile.Decision.MaxVolume) target = current; // never lower a manual level
+        float ceiling = Rules(cls).MaxVolume;
+        float target = Math.Clamp(current + delta, 0f, ceiling);
+        if (delta > 0 && current > ceiling) target = current; // never lower a manual level
         bool dry = !_armed();
         if (!dry) _volume.SetLevel(target);
         events.Add(new GestureEvent(GestureEventKind.Action, cls, c.Name, c.Action, $"{(delta > 0 ? "+" : "−")}{MathF.Abs(delta):P0} → {target:P0}", target, dry, latencyMs, DateTime.Now));
@@ -240,6 +252,6 @@ public sealed class GestureDecider
         var c = _profile.Classes[_active];
         events.Add(new GestureEvent(GestureEventKind.Ended, _active, c.Name, c.Action, $"{c.Name} ended", _volume.Level, !_armed(), latencyMs, DateTime.Now));
         _active = -1;
-        _cooldownUntilMs = nowMs + Math.Max(0, _profile.Decision?.CooldownMs ?? 0);
+        _lastEndedMs = nowMs;
     }
 }

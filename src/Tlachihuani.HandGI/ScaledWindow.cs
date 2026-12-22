@@ -58,6 +58,17 @@ internal sealed class ScaledWindow
     /// </summary>
     internal Place? Find(Point corner, int current)
     {
+        // A window held at a physical corner can have almost its entire frame
+        // outside that monitor. Its invisible border may keep it on the other
+        // scale. Prefer an attainable endpoint over the usual scale hysteresis.
+        if (!_answerHolds)
+            foreach (var display in _displays)
+            {
+                var area = display.Area;
+                if ((corner.X == area.Left || corner.X == area.Right - 1) &&
+                    (corner.Y == area.Top || corner.Y == area.Bottom - 1) &&
+                    Endpoint(corner, area) is { } exact) return exact;
+            }
         Place? best = null;
         double nearest = double.MaxValue;
         for (int turn = -1; turn < _displays.Count; turn++)
@@ -74,6 +85,30 @@ internal sealed class ScaledWindow
             best = new(outer, new Point(Whole(Whole(outer.X * scale) + _border.X * scale), Whole(Whole(outer.Y * scale) + _border.Y * scale)),
                 display, _displays[_pick(new Rectangle(outer, _outer), true)].Scale != scale);
             if (outer == wanted) break;
+        }
+        return best;
+    }
+
+    private Place? Endpoint(Point corner, Rectangle area)
+    {
+        Place? best = null;
+        double error = double.MaxValue;
+        for (int i = 0; i < _displays.Count; i++)
+        {
+            double scale = _displays[i].Scale;
+            int dx = Whole(_border.X * scale), dy = Whole(_border.Y * scale);
+            Point outer = new(Whole((corner.X - dx) / scale), Whole((corner.Y - dy) / scale));
+            var own = new Rectangle(outer, _outer);
+            Rectangle At(double s) => Rectangle.FromLTRB(Whole(own.Left * s), Whole(own.Top * s),
+                Whole(own.Right * s), Whole(own.Bottom * s));
+            double first = _displays[_pick(own, true)].Scale;
+            var actual = At(scale);
+            if (_displays[_pick(At(first), false)].Scale != scale || _displays[_pick(actual, false)].Scale != scale) continue;
+            Point visible = new(actual.Left + dx, actual.Top + dy);
+            double distance = Distance(visible, corner);
+            if (!area.Contains(visible) || distance >= error) continue;
+            best = new(outer, visible, i, true);
+            error = distance;
         }
         return best;
     }
@@ -206,6 +241,22 @@ internal sealed class ScaledWindow
     {
         using var program = new OwnUnits(_context);
         return program.Entered && SetWindowPos(window, 0, place.Outer.X, place.Outer.Y, 0, 0, flags);
+    }
+
+    // Resize always stays on the captured screen. Its invisible left border may fall on
+    // the neighbouring screen. Letting Windows infer the conversion at that point can
+    // apply the neighbour's DPI to the entire requested width and height.
+    internal static bool PlaceOnScreen(nint window, Rectangle outer, int monitorDpi, uint flags)
+    {
+        nint context = GetWindowDpiAwarenessContext(window);
+        if (context == 0 || GetAwarenessFromDpiAwarenessContext(context) is not (0 or 1))
+            return SetWindowPos(window, 0, outer.X, outer.Y, outer.Width, outer.Height, flags);
+        uint dpi = GetDpiForWindow(window);
+        if (dpi == 0 || monitorDpi <= 0) return false;
+        int Unit(int pixel) => Whole((double)pixel * dpi / monitorDpi);
+        using var program = new OwnUnits(context);
+        return program.Entered && SetWindowPos(window, 0, Unit(outer.X), Unit(outer.Y),
+            Math.Max(1, Unit(outer.Width)), Math.Max(1, Unit(outer.Height)), flags);
     }
 
     /// <summary>This thread and Windows speak in the older program's units until this is disposed.</summary>

@@ -496,8 +496,19 @@ internal static class GestureEngineChecks
         await stopping.StopAsync();
         Require(clock.Elapsed < TimeSpan.FromSeconds(3) && stopping.State == EngineState.Stopped, $"A stop waited {clock.Elapsed.TotalSeconds:0.0} s for a chip that was still getting ready.");
         long before = Interlocked.Read(ref reports);
+        // A camera restart can overlap an edit. Only the published sign may reach the worker.
+        var edited = stopping.Profile;
+        var thumb = edited.Classes.First(c => c.Action == GestureAction.VolumeUp);
+        thumb.Decision = new DecisionSettings { EnterFrames = 4 };
+        stopping.SetProfile(edited);
+        thumb.Decision.EnterFrames = 7;
         stopping.StartProcessing(Options(OrtFactory.CpuAdapter, "processor"), "Checks");
+        GestureClass ActiveThumb() => ((GestureProfile)Field(stopping, "_active")!).Classes.First(c => c.Action == GestureAction.VolumeUp);
+        Require(ActiveThumb().Decision?.EnterFrames == 4, "Restart copied an unpublished sign edit from the UI.");
+        stopping.SetProfile(edited);
+        thumb.Decision.EnterFrames = 9;
         await Feed(stopping, () => Interlocked.Read(ref reports) > before, 10, "HandGI did not start again after the stop.");
+        Require(ActiveThumb().Decision?.EnterFrames == 7, "Restart lost a published sign or used a subsequent unfinished edit.");
         Console.WriteLine($"PASS A stop while a chip gets ready takes {clock.ElapsedMilliseconds} ms, and HandGI starts again.");
 
         EngineOptions Options(int adapter, string name) => new()

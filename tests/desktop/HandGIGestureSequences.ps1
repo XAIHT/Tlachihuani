@@ -39,6 +39,10 @@ try {
         & $exe ('--' + $name + '-regressions')
         if ($LASTEXITCODE) { throw ($name + ' checks failed.') }
     }
+    & $exe --sign-tuning-checks
+    if ($LASTEXITCODE) { throw 'Per-sign recognition, noise and tracking settings failed.' }
+    & $exe --static-settings-ui (Join-Path $Output 'static-settings')
+    if ($LASTEXITCODE) { throw 'Static and taught sign controls failed.' }
     & $exe --control-pipe
     if ($LASTEXITCODE) { throw 'Camera-off host/pipe checks failed.' }
     foreach ($arguments in @(@('selftest','--cpu','--no-training'),@('selftest','--no-training'))) {
@@ -59,16 +63,24 @@ try {
     }
     & $exe --gesture-window-regressions
     if ($LASTEXITCODE) { throw 'Owned-window native action checks failed.' }
-    # Moves the real pointer and presses its button on the check's own window: do not touch the mouse.
+    # Locked placement uses the check's own windows and synthetic camera frames.
     [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
     Assert-VisibleDevelopmentConsole
     & $exe --hand-frame-regressions (Join-Path $Output 'hand-frames')
     if ($LASTEXITCODE) { throw ('Hand frames and the two-hand hold failed (exit ' + $LASTEXITCODE + ').') }
     & $exe --hand-frame-windows (Join-Path $Output 'hand-frame-windows')
     if ($LASTEXITCODE) { throw ('The two-hand hold at each screen''s scale failed (exit ' + $LASTEXITCODE + ').') }
-    & $exe --windows-snap-drag (Join-Path $Output 'windows-snap-drag')
-    if ($LASTEXITCODE) { throw ('Windows snapping with the claw failed (exit ' + $LASTEXITCODE + ').') }
+    & $exe --grip-point-regressions
+    if ($LASTEXITCODE) { throw 'Grip point checks failed.' }
+    & $exe --claw-grab-regressions (Join-Path $Output 'claw-grab')
+    if ($LASTEXITCODE) { throw 'Claw grab checks failed.' }
+    & $exe --absolute-window-lock (Join-Path $Output 'absolute-window-lock')
+    if ($LASTEXITCODE) { throw ('Absolute lock across window threads failed (exit ' + $LASTEXITCODE + ').') }
     foreach ($mode in @('96dpi','desktop')) {
+        [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
+        Assert-VisibleDevelopmentConsole
+        & $exe --motion-settings-ui (Join-Path $Output ('motion-' + $mode)) $mode
+        if ($LASTEXITCODE) { throw ($mode + ' per-sign motion controls failed.') }
         [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
         Assert-VisibleDevelopmentConsole
         & $exe --gesture-practice-layout $mode (Join-Path $Output ('practice-' + $mode))

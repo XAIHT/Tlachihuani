@@ -21,9 +21,44 @@ if (args.Length > 0 && args[0] == "--gesture-recording-session") return GestureR
 if (args is ["--logged-close-replay"]) return GestureRuntimeChecks.RunLoggedClose();
 if (args is ["--gesture-timing-sweep"]) return GestureTimingSweep.Run();
 if (args is ["--gesture-window-regressions"]) return WindowGestureActionChecks.Run();
+if (args is ["--hand-frame-replay", var replayFolder, .. var replays] && replays.Length > 0) return HandFrameSignChecks.ReplayOnly(replayFolder, replays);
+if (args is ["--resize-video-noise", var noisyPixels, var noisyPts, var noisySettings, var noisyOutput, var firstTrial, var trials]
+    && int.TryParse(firstTrial, out int firstIndex) && int.TryParse(trials, out int trialCount))
+    return ResizeNoiseChecks.Run(noisyPixels, noisyPts, noisySettings, noisyOutput, firstIndex, trialCount);
+if (args is ["--reach-stress", var stressFrames, var stressSettings, var stressOutput])
+    return ReachStressChecks.Run(stressFrames, stressSettings, stressOutput);
+if (args is ["--resize-video-live", var livePixels, var livePts, var liveSettings, var liveOutput])
+{
+    try { return NativeClipReplayChecks.Live(livePixels, livePts, liveSettings, liveOutput); }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args is ["--resize-window-replay", var clipFrames, var clipSettings, var clipOutput, .. var clipInput] && clipInput.Length <= 1)
+{
+    try { NativeClipReplayChecks.Run(clipFrames, clipSettings, clipOutput, clipInput.FirstOrDefault()); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args is ["--resize-range-replay", var resizeFrames, var resizeSettings, var rangeOutput])
+    return ResizeRangeReplayChecks.Run(resizeFrames, resizeSettings, rangeOutput);
+if (args is ["--shipped-gestures", var gestureMaster])
+{
+    try { SignTuningChecks.Shipped(gestureMaster); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args is ["--sign-tuning-checks"])
+{
+    try { SignTuningChecks.Run(); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args is ["--static-settings-ui", var staticOutput]) {
+    try { StaticSignSettingsChecks.Run(staticOutput); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args is ["--motion-settings-ui", var motionOutput, var motionMode])
+    return MotionSettingsUiChecks.Run(motionOutput, motionMode);
 if (args is ["--hand-frame-windows", var frameWindowOutput]) return HandFrameSignChecks.RunWindows(frameWindowOutput);
 if (args is ["--hand-frame-regressions", var frameOutput, .. var frameRecordings]) return HandFrameSignChecks.Run(frameOutput, frameRecordings);
-if (args is ["--windows-snap-drag", var snapOutput]) return WindowsDragChecks.Run(snapOutput);
+if (args is ["--grip-point-regressions"]) return GripPointChecks.Run();
+if (args is ["--absolute-window-lock" or "--windows-snap-drag", var lockOutput]) return AbsoluteWindowLockChecks.Run(lockOutput);
 if (args is ["--claw-grab-regressions", var clawOutput]) return ClawGrabChecks.Run(clawOutput);
 if (args is ["--claw-grab-regressions", var clawPhotoOutput, var clawFrames]) return ClawGrabChecks.Run(clawPhotoOutput, clawFrames);
 // Opens one owned window and grabs it with a scripted claw at camera pace, so the lock shape can be watched
@@ -45,5 +80,7 @@ if (args is ["--gesture-graph-layout", var diagramMode, var diagramOutput]) retu
 if (args is ["--gesture-graph-regressions", var graphOutput]) return GestureStateMachineChecks.Run(graphOutput);
 if (args is ["--ui-regressions"]) return GestureUiChecks.Run();
 if (args is ["--engine-regressions"]) { await GestureEngineChecks.Run(); return 0; }
-Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT | --hand-frame-regressions OUTPUT [FRAMES.jsonl ...] | --hand-frame-windows OUTPUT");
+Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT | --hand-frame-regressions OUTPUT [FRAMES.jsonl ...] | --hand-frame-windows OUTPUT | --hand-frame-replay OUTPUT FRAMES.jsonl ... | --absolute-window-lock OUTPUT | --grip-point-regressions");
+Console.WriteLine("       --resize-video-live BGRA TIMESTAMPS SETTINGS OUTPUT | --resize-video-noise BGRA TIMESTAMPS SETTINGS OUTPUT FIRST COUNT | --reach-stress FRAMES SETTINGS OUTPUT");
+Console.WriteLine("       --sign-tuning-checks | --static-settings-ui OUTPUT | --motion-settings-ui OUTPUT desktop|96dpi | --shipped-gestures SETTINGS");
 return 2;

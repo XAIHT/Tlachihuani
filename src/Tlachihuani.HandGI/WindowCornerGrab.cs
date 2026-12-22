@@ -13,8 +13,6 @@ namespace HandGI.App;
 internal sealed partial class WindowGestureActions
 {
     private const int Style = -16, ThickFrame = 0x00040000, GetMinMaxInfo = 0x0024;
-    /// <summary>An app that has not taken the last size after this long gets the next one anyway.</summary>
-    internal const long ResizeWaitMilliseconds = 120;
     private CornerGrab? _corners;
     private GrabIndicator? _secondIndicator;
 
@@ -25,19 +23,25 @@ internal sealed partial class WindowGestureActions
     /// <summary>Where both hands want the held window's visible frame, in physical pixels.</summary>
     internal Edges? CornersWanted => _corners is { Restoring: false } grab ? grab.Wanted : null;
 
-    private sealed class CornerGrab(WindowTarget target, CornerGrip grip, GestureFrame frame, bool restoring, System.Drawing.Rectangle area)
+    private sealed class CornerGrab(WindowTarget target, CornerGrip grip, GestureFrame frame, bool restoring,
+        System.Drawing.Rectangle area, GestureMotionSettings left, GestureMotionSettings right)
     {
         internal WindowTarget Target { get; } = target;
         internal CornerGrip Grip { get; } = grip;
+        internal GestureMotionSettings Left { get; } = left;
+        internal GestureMotionSettings Right { get; } = right;
+        // One shared native window must honor both signs' time limits.
+        internal double MaximumGrabMilliseconds { get; } = 1000 * Math.Min(left.MaximumGrabSeconds, right.MaximumGrabSeconds);
+        internal double ResizeWaitMilliseconds { get; } = Math.Min(left.ResizeWaitMilliseconds, right.ResizeWaitMilliseconds);
         internal long StartedAt { get; } = frame.TimestampMilliseconds;
         internal long LastSequence = frame.Sequence, LastTimestamp = frame.TimestampMilliseconds;
         internal bool Restoring = restoring;
-        internal bool FromMaximized { get; init; }
-        /// <summary>Where the window may be stretched to (<see cref="RoomOn"/>); it changes when the map starts again on another screen.</summary>
-        internal System.Drawing.Rectangle Area = area;
+        internal GestureDispatchGuard Guard;
+        /// <summary>Full physical bounds of the monitor owning the window when both hands locked.</summary>
+        internal System.Drawing.Rectangle Area { get; } = area;
         /// <summary>Invisible borders: how far the window's rectangle reaches past its visible frame on each side.</summary>
         internal Padding Borders;
-        internal bool Resizable, Across;
+        internal bool Resizable;
         internal (double Width, double Height) Smallest;
         internal Edges Wanted, Shown;
         /// <summary>The visible frame last asked of Windows, and the window's whole size before it was asked to change.</summary>
@@ -48,18 +52,18 @@ internal sealed partial class WindowGestureActions
         internal (System.Drawing.Size Size, Padding Borders)? RestoreProbe;
     }
 
-    private WindowActionResult BeginCorners(WindowTarget target, GestureCompletion completion, GestureFrame frame)
+    private WindowActionResult BeginCorners(WindowTarget target, GestureCompletion completion, GestureFrame frame, GestureDispatchGuard guard)
     {
         using var physical = PhysicalPixels.Enter();
         var grip = new CornerGrip(completion, frame);
         if (!grip.Anchored) return new(false, "Lock needs both hands in view. Repeat the gesture.", target);
-        var area = Screen.FromHandle(target.Handle).WorkingArea;
-        bool maximized = IsZoomed(target.Handle) && !IsIconic(target.Handle), restoring = maximized || IsIconic(target.Handle);
-        if (restoring && !(maximized ? RestoreInPlace(target.Handle, area) : ShowWindowAsync(target.Handle, 9)))
-            return new(false, "Windows could not restore this window for moving.", target);
-        var grab = new CornerGrab(target, grip, frame, restoring, area) { FromMaximized = maximized };
-        if (!restoring && !SettleCorners(grab, null)) return new(false, "Windows could not read this window's position.", target);
-        GrabSnapProblem = null;
+        var area = PhysicalBounds(target.Handle);
+        grip.DisplayDpi = MonitorDpi(area.Location);
+        bool restoring = IsZoomed(target.Handle) || IsIconic(target.Handle);
+        if (restoring && !ShowWindowAsync(target.Handle, 9))
+            return new(false, "Windows could not restore this window for resizing.", target);
+        var grab = new CornerGrab(target, grip, frame, restoring, area, completion.LeftMotion, completion.RightMotion) { Guard = guard };
+        if (!restoring && !PlaceLock(grab, out var problem)) return new(false, problem, target);
         _corners = grab;
         ShowCornerIndicators(grab);
         string held = $"Window held by its {GestureHandCondition.CornerName(grip.LeftCorner)} and {GestureHandCondition.CornerName(grip.RightCorner)} corners.";
@@ -68,34 +72,27 @@ internal sealed partial class WindowGestureActions
             : held + " Its size is fixed. Move both hands to move it; open a hand to let it go.", target, true);
     }
 
-    private WindowActionResult UpdateCorners(CornerGrab grab, GestureFrame frame, bool actionsAllowed, GestureDispatchGuard guard)
+    private WindowActionResult UpdateCorners(CornerGrab grab, GestureFrame frame, bool actionsAllowed, GestureDispatchGuard guard, bool draw = true)
     {
         using var physical = PhysicalPixels.Enter();
         if (!actionsAllowed) return EndCorners("Window placed — hand control paused.");
         if (frame.Sequence <= grab.LastSequence || frame.TimestampMilliseconds <= grab.LastTimestamp ||
             frame.TimestampMilliseconds - grab.LastTimestamp > GestureRuntime.MaximumFrameGapMilliseconds)
             return EndCorners("Window placed — camera tracking paused.");
-        if (frame.TimestampMilliseconds - grab.StartedAt > MaximumGrabMilliseconds) return EndCorners("Window placed. Hold it again to keep moving it.");
+        if (frame.TimestampMilliseconds - grab.StartedAt >= grab.MaximumGrabMilliseconds) return EndCorners("Window placed. Hold it again to keep moving it.");
         if (!Validate(grab.Target, out var problem, dialogs: true)) return EndCorners(problem);
         if (!FocusMatches(grab.Target)) return EndCorners("Window placed — the active app changed.");
+        if (!guard.AllowsInput) return EndCorners("Window placed — hand control changed or tracking paused.");
+        grab.Guard = guard;
         grab.LastSequence = frame.Sequence;
         grab.LastTimestamp = frame.TimestampMilliseconds;
         var hold = grab.Grip.Update(frame);
         if (hold == GrabHold.Released) return EndCorners($"Window placed — {grab.Grip.ReleaseReason}.");
-        if (grab.Restoring)
-        {
-            if (IsIconic(grab.Target.Handle) || IsZoomed(grab.Target.Handle) || !CornersSettled(grab))
-                return frame.TimestampMilliseconds - grab.StartedAt > 1000 ? EndCorners("Windows did not restore the window for moving.") : LastResult;
-            // A maximized window comes off with the size it had on the screen, so its corners stay in the hands.
-            if (!SettleCorners(grab, grab.FromMaximized ? Screen.FromHandle(grab.Target.Handle) : null)) return EndCorners("The window position is unavailable.");
-            grab.Restoring = false;
-        }
-        if (!guard.AllowsInput) return EndCorners("Window placed — hand control changed or tracking paused.");
-        if (hold == GrabHold.Held)
-        {
-            if (!grab.Grip.Mapped) grab.Area = RoomOn(ScreenUnder(grab.Wanted), grab);
-            grab.Wanted = OnScreens(grab.Grip.Follow(grab.Wanted, Edges.Of(grab.Area), grab.Smallest, grab.Resizable), grab);
-        }
+        if (grab.Restoring && frame.TimestampMilliseconds - grab.StartedAt > 1000)
+            return EndCorners("Windows did not restore the window for resizing.");
+        if (hold == GrabHold.Held && !grab.Restoring)
+            grab.Wanted = grab.Grip.Follow(grab.Wanted, Edges.Of(grab.Area), grab.Smallest, grab.Resizable);
+        if (!draw) return LastResult;
         foreach (var (indicator, rightHand) in new[] { (_indicator, false), (_secondIndicator, true) })
         {
             indicator?.SetHold(hold);
@@ -117,22 +114,71 @@ internal sealed partial class WindowGestureActions
     /// <summary>One display-rate step: the shown edges approach the wanted ones, the window follows, then the lock shapes.</summary>
     internal void AdvanceCorners(long now100ns)
     {
-        if (_corners is not CornerGrab grab || grab.Restoring) return;
+        if (_corners is not CornerGrab grab) return;
         using var physical = PhysicalPixels.Enter();
-        double dt = grab.LastAdvance100ns < 0 ? 1 / 60d : Math.Clamp((now100ns - grab.LastAdvance100ns) / 1e7, 0, .1);
+        if (!FocusMatches(grab.Target))
+        {
+            EndCorners("Window placed — the active app changed.");
+            return;
+        }
+        if (!grab.Guard.AllowsInput)
+        {
+            EndCorners("Window placed — hand control changed or tracking paused.");
+            return;
+        }
+        if (grab.Grip.State != GrabHold.Held) return;
+        if (grab.Restoring)
+        {
+            // The display timer can finish the initial placement without a second camera observation.
+            if (IsIconic(grab.Target.Handle) || IsZoomed(grab.Target.Handle) || !CornersSettled(grab)) return;
+            if (!PlaceLock(grab, out var problem)) { EndCorners(problem); return; }
+            grab.Restoring = false;
+            PlaceIndicators(grab, grab.Placed);
+            grab.Wanted = grab.Grip.Follow(grab.Wanted, Edges.Of(grab.Area), grab.Smallest, grab.Resizable);
+            return;
+        }
+        double dt = Math.Clamp((now100ns - grab.LastAdvance100ns) / 1e7, 0, .1);
         grab.LastAdvance100ns = now100ns;
-        double follow = 1 - Math.Exp(-dt / FollowSeconds);
-        grab.Shown = new(Approach(grab.Shown.Left, grab.Wanted.Left), Approach(grab.Shown.Top, grab.Wanted.Top),
-            Approach(grab.Shown.Right, grab.Wanted.Right), Approach(grab.Shown.Bottom, grab.Wanted.Bottom));
-        if (!PlaceCorners(grab, grab.Shown, now100ns / 10_000, waitForApp: true))
+        var left = grab.Grip.LeftActivity;
+        var right = grab.Grip.RightActivity;
+        grab.Shown = ApproachCorners(grab.Shown, grab.Wanted, Edges.Of(grab.Area), grab.Smallest, grab.Resizable,
+            grab.Grip.LeftCorner == WindowCorner.UpperLeft,
+            (DisplayWeight(dt, left.X, grab.Left), DisplayWeight(dt, left.Y, grab.Left)),
+            (DisplayWeight(dt, right.X, grab.Right), DisplayWeight(dt, right.Y, grab.Right)));
+        if (!PlaceCorners(grab, grab.Shown, now100ns / 10_000))
         {
             EndCorners("Windows did not accept the new window position.");
             return;
         }
         // The lock shapes hug the window as it is drawn now, which a slow app can leave a moment behind the hands.
         if (TryVisibleFrame(grab.Target.Handle, out var visible, out _, out _)) PlaceIndicators(grab, visible);
+    }
 
-        double Approach(double shown, double wanted)
+    // Each hand controls its own horizontal and vertical edge. When one sign moves
+    // faster, never let it cross the slower corner or shrink below the allowed size.
+    internal static Edges ApproachCorners(Edges shown, Edges wanted, Edges area, (double Width, double Height) minimum,
+        bool resizable, bool leftUpper, (double X, double Y) left, (double X, double Y) right)
+    {
+        var x = Axis(shown.Left, shown.Right, wanted.Left, wanted.Right, minimum.Width, left.X, right.X);
+        var y = Axis(shown.Top, shown.Bottom, wanted.Top, wanted.Bottom, minimum.Height,
+            leftUpper ? left.Y : right.Y, leftUpper ? right.Y : left.Y);
+        return new Edges(x.Low, y.Low, x.High, y.High).Inside(area);
+
+        (double Low, double High) Axis(double low, double high, double targetLow, double targetHigh,
+            double smallest, double lowWeight, double highWeight)
+        {
+            if (!resizable)
+            {
+                double moved = Approach(low, targetLow, (lowWeight + highWeight) / 2);
+                return (moved, moved + (high - low));
+            }
+            double a = Approach(low, targetLow, lowWeight), b = Approach(high, targetHigh, highWeight);
+            if (b - a >= smallest) return (a, b);
+            // Keep the faster corner under its hand and carry the opposite edge.
+            return lowWeight >= highWeight ? (a, a + smallest) : (b - smallest, b);
+        }
+
+        static double Approach(double shown, double wanted, double follow)
         {
             double next = shown + (wanted - shown) * follow;
             return Math.Abs(wanted - next) < .5 ? wanted : next;
@@ -140,48 +186,46 @@ internal sealed partial class WindowGestureActions
     }
 
     // Asks Windows for this visible frame; false when it refuses. While the app still owes the last size, nothing new is sent.
-    private static bool PlaceCorners(CornerGrab grab, Edges edges, long now, bool waitForApp)
+    private static bool PlaceCorners(CornerGrab grab, Edges edges, long now)
     {
-        var next = WholePixels(edges, grab.Placed.Size);
+        var next = WholePixels(edges);
         if (!grab.Resizable) next.Size = grab.Placed.Size;
         if (next == grab.Placed) return true;
-        if (waitForApp && grab.SizeSentAt >= 0 && !TookSize(grab, now)) return true;
+        if (grab.SizeSentAt >= 0 && !TookSize(grab, now)) return true;
         bool resized = next.Size != grab.Placed.Size;
         if (resized && GetWindowRect(grab.Target.Handle, out var before))
         {
             grab.SizeBefore = new(before.Right - before.Left, before.Bottom - before.Top);
             grab.SizeSentAt = now;
         }
-        if (!SetWindowPos(grab.Target.Handle, 0, next.X - grab.Borders.Left, next.Y - grab.Borders.Top,
-            next.Width + grab.Borders.Horizontal, next.Height + grab.Borders.Vertical, resized ? AsyncMove & ~0x0001u : AsyncMove)) return false;
+        var outer = new System.Drawing.Rectangle(next.X - grab.Borders.Left, next.Y - grab.Borders.Top,
+            next.Width + grab.Borders.Horizontal, next.Height + grab.Borders.Vertical);
+        if (!ScaledWindow.PlaceOnScreen(grab.Target.Handle, outer, (int)grab.Grip.DisplayDpi,
+            resized ? AsyncMove & ~0x0001u : AsyncMove)) return false;
         grab.Placed = next;
         return true;
     }
 
-    // The app has taken the last size, or another one of its own: what it insists on is its smallest size from then on.
+    // This check only provides backpressure. SetWindowPos runs on the target thread.
+    // A delayed or intermediate rectangle is not evidence of the app's minimum size.
+    // Learning the old size here could freeze a slow window at full screen for the whole hold.
     private static bool TookSize(CornerGrab grab, long now)
     {
         if (!GetWindowRect(grab.Target.Handle, out var current)) return true;
         int width = current.Right - current.Left - grab.Borders.Horizontal, height = current.Bottom - current.Top - grab.Borders.Vertical;
         bool taken = width == grab.Placed.Width && height == grab.Placed.Height;
         bool changed = current.Right - current.Left != grab.SizeBefore.Width || current.Bottom - current.Top != grab.SizeBefore.Height;
-        if (!taken && !changed && now - grab.SizeSentAt < ResizeWaitMilliseconds) return false;
-        if (!taken)
-        {
-            // An older program's window lands a pixel or two beside the place asked for: that is no size of its own.
-            if (width > grab.Placed.Width + 3) grab.Smallest.Width = Math.Max(grab.Smallest.Width, width);
-            if (height > grab.Placed.Height + 3) grab.Smallest.Height = Math.Max(grab.Smallest.Height, height);
-        }
+        if (!taken && !changed && now - grab.SizeSentAt < grab.ResizeWaitMilliseconds) return false;
         grab.SizeSentAt = -1;
         return true;
     }
 
-    // Whole pixels. A side within a pixel of its last length keeps it, so a window that is only carried is never resized.
-    private static System.Drawing.Rectangle WholePixels(Edges edges, System.Drawing.Size last)
+    // Round both edges in the same direction on a half-pixel. Rounding ties to even
+    // alternates widths for an odd native minimum moving across successive pixels.
+    internal static System.Drawing.Rectangle WholePixels(Edges edges)
     {
-        int width = Math.Abs(edges.Width - last.Width) < .9 ? last.Width : Math.Max(1, (int)Math.Round(edges.Width));
-        int height = Math.Abs(edges.Height - last.Height) < .9 ? last.Height : Math.Max(1, (int)Math.Round(edges.Height));
-        return new((int)Math.Round(edges.Left), (int)Math.Round(edges.Top), width, height);
+        static int Pixel(double value) => (int)Math.Floor(value + .5);
+        return System.Drawing.Rectangle.FromLTRB(Pixel(edges.Left), Pixel(edges.Top), Pixel(edges.Right), Pixel(edges.Bottom));
     }
 
     private WindowActionResult EndCorners(string message)
@@ -191,8 +235,7 @@ internal sealed partial class WindowGestureActions
         _corners = null;
         if (grab is not null && !grab.Restoring)
         {
-            // The window stays where both hands last held it: the frames spent letting go never move it.
-            PlaceCorners(grab, grab.Wanted, QpcClock.Now100ns() / 10_000, waitForApp: false);
+            // Releasing, losing focus or pausing must not send another move to the old target.
             _indicator?.Release(Edges.At(grab.Placed, grab.Grip.LeftCorner));
             _secondIndicator?.Release(Edges.At(grab.Placed, grab.Grip.RightCorner));
         }
@@ -205,18 +248,34 @@ internal sealed partial class WindowGestureActions
         return LastResult = new(true, message, grab?.Target);
     }
 
-    private static bool SettleCorners(CornerGrab grab, Screen? fill)
+    // Place immediately, without filtering from the window's old position. Restoration is asynchronous,
+    // so this may run after newer observations have arrived, using both points from the original lock.
+    private bool PlaceLock(CornerGrab grab, out string problem)
     {
         nint handle = grab.Target.Handle;
+        problem = "Windows could not read this window's position.";
         if (!TryBorders(handle, out var visible, out var borders)) return false;
         grab.Borders = borders;
         grab.Resizable = (GetWindowLongPtrW(handle, Style).ToInt64() & ThickFrame) != 0;
-        grab.Across = ScaledWindow.Read(handle, out _) is null;
-        grab.Smallest = SmallestSize(handle, borders, MonitorDpi(visible.Location) / 96d);
+        // A restored window can straddle two monitors. Use the DPI of the chosen screen,
+        // even when the restored top-left is across the seam.
+        if (grab.Resizable)
+        {
+            var native = SmallestSize(handle, borders, (int)grab.Grip.DisplayDpi);
+            grab.Smallest = ResizeMinimum(grab.Left, grab.Right, grab.Area.Size, native);
+        }
         grab.Placed = visible;
-        grab.Wanted = grab.Shown = Edges.Of(grab.Resizable && fill is not null ? RoomOn(fill, grab) : visible);
-        grab.LastAdvance100ns = grab.SizeSentAt = -1;
-        return true;
+        grab.LastAdvance100ns = QpcClock.Now100ns();
+        grab.Wanted = grab.Shown = grab.Grip.Follow(Edges.Of(visible), Edges.Of(grab.Area), grab.Smallest, grab.Resizable, atLock: true);
+        if (!Validate(grab.Target, out problem, dialogs: true)) return false;
+        if (!grab.Guard.AllowsInput || !FocusMatches(grab.Target))
+        {
+            problem = "Hand control or the active window changed. Repeat the gesture.";
+            return false;
+        }
+        if (PlaceCorners(grab, grab.Wanted, QpcClock.Now100ns() / 10_000)) return true;
+        problem = "Windows did not accept the new window position.";
+        return false;
     }
 
     private static bool TryBorders(nint handle, out System.Drawing.Rectangle visible, out Padding borders)
@@ -227,7 +286,7 @@ internal sealed partial class WindowGestureActions
         return true;
     }
 
-    // As for the claw: two camera frames in a row must read the same size and borders before the window is taken over.
+    // As for the claw: two consecutive display ticks must read the same size and borders before the window is taken over.
     private static bool CornersSettled(CornerGrab grab)
     {
         if (!TryBorders(grab.Target.Handle, out var visible, out var borders)) return false;
@@ -237,65 +296,29 @@ internal sealed partial class WindowGestureActions
         return settled;
     }
 
-    /// <summary>
-    /// Restores a maximized window over the area it filled instead of its old, smaller place. Asynchronous, so an app
-    /// that hangs cannot stall HandGI.
-    /// </summary>
-    private static bool RestoreInPlace(nint handle, System.Drawing.Rectangle area)
-    {
-        var placement = new WindowPlacement { Length = Marshal.SizeOf<WindowPlacement>() };
-        // Windows reads this place in an older program's own, unscaled pixels. Such a window is restored where it was,
-        // and the first step of the hold gives it the whole area.
-        if (ScaledWindow.Read(handle, out _) is not null || !GetWindowPlacement(handle, ref placement)) return ShowWindowAsync(handle, 9);
-        // Windows keeps the normal place in workspace coordinates: the taskbar of this screen does not count.
-        var screen = Screen.FromHandle(handle);
-        area.Offset(screen.Bounds.Left - screen.WorkingArea.Left, screen.Bounds.Top - screen.WorkingArea.Top);
-        placement.Flags = 4; // asynchronous
-        placement.ShowCommand = 1;
-        placement.Normal = new Rectangle { Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom };
-        return SetWindowPlacement(handle, ref placement) || ShowWindowAsync(handle, 9);
-    }
+    // Both signs' minimums are visible physical pixels. Limit the request to the
+    // captured monitor, but never ask the application to go below its own limits.
+    internal static (double Width, double Height) ResizeMinimum(GestureMotionSettings left, GestureMotionSettings right,
+        System.Drawing.Size screen, (double Width, double Height) native) =>
+        (Math.Max(native.Width, Math.Min(screen.Width, Math.Ceiling(Math.Max(left.MinimumWidth, right.MinimumWidth)))),
+         Math.Max(native.Height, Math.Min(screen.Height, Math.Ceiling(Math.Max(left.MinimumHeight, right.MinimumHeight)))));
 
-    /// <summary>The smallest visible frame the app allows, never below what leaves room for both lock shapes.</summary>
-    private static (double Width, double Height) SmallestSize(nint handle, Padding borders, double scale)
+    /// <summary>Use the app's track limits, in its own DPI units, then subtract the invisible frame in physical pixels.</summary>
+    private static (double Width, double Height) SmallestSize(nint handle, Padding borders, int monitorDpi)
     {
-        var info = new MinMaxInfo { MinTrack = new(GetSystemMetrics(34), GetSystemMetrics(35)), MaxTrack = new(GetSystemMetrics(59), GetSystemMetrics(60)) };
+        uint dpi = GetDpiForWindow(handle);
+        if (dpi == 0) dpi = (uint)monitorDpi;
+        var info = new MinMaxInfo
+        {
+            MinTrack = new(GetSystemMetricsForDpi(34, dpi), GetSystemMetricsForDpi(35, dpi)),
+            MaxTrack = new(GetSystemMetricsForDpi(59, dpi), GetSystemMetricsForDpi(60, dpi))
+        };
         info.MaxSize = info.MaxTrack;
         var asked = info;
         if (SendMessageTimeoutW(handle, GetMinMaxInfo, 0, ref asked, 0x0002, 60, out _) == 0) asked = info;
-        return (Math.Max(190 * scale, asked.MinTrack.X - borders.Horizontal), Math.Max(120 * scale, asked.MinTrack.Y - borders.Vertical));
-    }
-
-    /// <summary>
-    /// Where this window may be on a screen: its whole working area. Between screens of different scales, Windows turns
-    /// the place of an older program's window into that program's units by the screen under its outer edges, the invisible
-    /// borders included; one edge past the screen and the window is drawn half as large again. It stays inside with them.
-    /// </summary>
-    private static System.Drawing.Rectangle RoomOn(Screen screen, CornerGrab grab)
-    {
-        var area = screen.WorkingArea;
-        return grab.Across ? area : System.Drawing.Rectangle.FromLTRB(area.Left + grab.Borders.Left + 1, area.Top + grab.Borders.Top + 1,
-            area.Right - grab.Borders.Right - 1, area.Bottom - grab.Borders.Bottom - 1);
-    }
-
-    private static Screen ScreenUnder(Edges edges) =>
-        Screen.FromPoint(new Point((int)Math.Round((edges.Left + edges.Right) / 2), (int)Math.Round((edges.Top + edges.Bottom) / 2)));
-
-    /// <summary>
-    /// Keeps a carried window whole on the screen its middle is on. A side with another screen beyond it is open, so
-    /// the window can be carried across; an older program's window, which Windows would rescale there, stays.
-    /// </summary>
-    private static Edges OnScreens(Edges wanted, CornerGrab grab)
-    {
-        var screen = ScreenUnder(wanted);
-        var (work, whole) = (RoomOn(screen, grab), screen.Bounds);
-        if (!grab.Across || Screen.AllScreens.Length < 2) return wanted.Inside(Edges.Of(work));
-        int x = (int)Math.Round(Math.Clamp((wanted.Left + wanted.Right) / 2, work.Left, work.Right - 1));
-        int y = (int)Math.Round(Math.Clamp((wanted.Top + wanted.Bottom) / 2, work.Top, work.Bottom - 1));
-        return wanted.Inside(new(Another(whole.Left - 1, y) ? double.NegativeInfinity : work.Left, Another(x, whole.Top - 1) ? double.NegativeInfinity : work.Top,
-            Another(whole.Right, y) ? double.PositiveInfinity : work.Right, Another(x, whole.Bottom) ? double.PositiveInfinity : work.Bottom));
-
-        static bool Another(int px, int py) => Screen.AllScreens.Any(other => other.Bounds.Contains(px, py));
+        double scale = (double)monitorDpi / dpi;
+        return (Math.Max(1, Math.Ceiling(asked.MinTrack.X * scale) - borders.Horizontal),
+            Math.Max(1, Math.Ceiling(asked.MinTrack.Y * scale) - borders.Vertical));
     }
 
     private void ShowCornerIndicators(CornerGrab grab)
@@ -313,6 +336,8 @@ internal sealed partial class WindowGestureActions
             int radius = CornerRadius(grab.Target.Handle);
             _indicator.Begin(Edges.At(at, grab.Grip.LeftCorner), radius, grab.Grip.LeftCorner);
             _secondIndicator.Begin(Edges.At(at, grab.Grip.RightCorner), radius, grab.Grip.RightCorner);
+            _indicator.SetCamera(grab.Grip.Camera(false));
+            _secondIndicator.SetCamera(grab.Grip.Camera(true));
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or ExternalException)
         {
@@ -329,18 +354,9 @@ internal sealed partial class WindowGestureActions
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct WindowPlacement
-    {
-        internal int Length, Flags, ShowCommand;
-        internal Point MinPosition, MaxPosition;
-        internal Rectangle Normal;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct MinMaxInfo { internal Point Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
 
-    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowPlacement(nint window, ref WindowPlacement placement);
-    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPlacement(nint window, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern nint SendMessageTimeoutW(nint window, uint message, nint wParam, ref MinMaxInfo info, uint flags, uint timeout, out nuint result);
-    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
 }

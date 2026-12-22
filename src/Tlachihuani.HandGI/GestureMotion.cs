@@ -5,7 +5,8 @@ namespace HandGI.App;
 internal static class GestureMotion
 {
     internal static bool MatchesCompletion(GestureCompletion completion, GestureFrame frame) =>
-        GestureHandCondition.Matches(frame, completion.LeftSign, completion.RightSign, completion.MinimumConfidence) &&
+        GestureHandCondition.Matches(frame, completion.LeftSign, completion.RightSign,
+            completion.LeftMotion.Confidence(completion.MinimumConfidence), completion.RightMotion.Confidence(completion.MinimumConfidence)) &&
         (!GestureHandCondition.IsSign(completion.LeftSign) || frame.Left.TrackId == completion.LeftTrackId) &&
         (!GestureHandCondition.IsSign(completion.RightSign) || frame.Right.TrackId == completion.RightTrackId);
 
@@ -18,14 +19,18 @@ internal static class GestureMotion
     internal static bool StillFinishes(GestureCompletion completion, GestureFrame frame) =>
         (!frame.HandPresenceUncertain ||
             (completion.LeftSign != GestureHandCondition.NotPresent && completion.RightSign != GestureHandCondition.NotPresent)) &&
-        Stands(frame.Left, completion.LeftSign, completion.LeftTrackId, completion.MinimumConfidence) &&
-        Stands(frame.Right, completion.RightSign, completion.RightTrackId, completion.MinimumConfidence) &&
+        Stands(frame.Left, completion.LeftSign, completion.LeftTrackId, completion.MinimumConfidence, completion.LeftMotion) &&
+        Stands(frame.Right, completion.RightSign, completion.RightTrackId, completion.MinimumConfidence, completion.RightMotion) &&
         (!GestureHandCondition.NeedsHand(completion.LeftSign) || !GestureHandCondition.NeedsHand(completion.RightSign) ||
             frame.Left.TrackId != frame.Right.TrackId);
 
-    private static bool Stands(GestureHandSample hand, string condition, long track, float confidence) =>
-        (GestureHandCondition.Matches(hand, condition, confidence) || GestureHandCondition.Sustains(hand, condition, confidence)) &&
-        (!GestureHandCondition.IsSign(condition) || hand.TrackId == track);
+    private static bool Stands(GestureHandSample hand, string condition, long track, float confidence, GestureMotionSettings motion)
+    {
+        confidence = motion.Confidence(confidence);
+        return (!GestureHandCondition.IsSign(condition) || hand.TrackId == track) &&
+            (GestureHandCondition.Matches(hand, condition, confidence) ||
+             GestureHandCondition.Sustains(hand, condition, confidence, (float)(motion.KeepConfidencePercent / 100)));
+    }
 
     // Only hands explicitly assigned a sign participate. An ignored hand cannot pull the window.
     internal static bool TryCenter(GestureFrame frame, string leftCondition, string rightCondition,

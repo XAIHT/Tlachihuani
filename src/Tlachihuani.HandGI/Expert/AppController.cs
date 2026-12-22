@@ -42,6 +42,11 @@ internal sealed partial class AppController
     public AppSettings Settings { get; }
     public VolumeController Volume { get; }
     public GestureProfile Profile { get; private set; }
+    private string? _profileLoadWarning;
+    internal string? SettingsWarning => Settings.SaveFailed
+        ? Settings.LastProfile is null ? "HandGI settings were not saved."
+            : "Settings not saved. You may need to reopen your profile next time."
+        : _profileLoadWarning;
     public GestureEngine? Engine { get; private set; }
     public IReadOnlyList<GpuInfo> Gpus { get; private set; } = Array.Empty<GpuInfo>();
     public IReadOnlyList<CameraInfo> Cameras { get; private set; } = Array.Empty<CameraInfo>();
@@ -212,6 +217,7 @@ internal sealed partial class AppController
     public void SetProfile(GestureProfile profile)
     {
         Profile = profile;
+        _profileLoadWarning = null;
         ApplySignLocks(notify: false); // a sign an enabled gesture uses stays locked in the new profile too
         Engine?.SetProfile(profile);
         ProfileChanged?.Invoke();
@@ -233,6 +239,7 @@ internal sealed partial class AppController
         ObjectDisposedException.ThrowIf(IsClosed, this);
         path ??= profile.FilePath ?? Path.Combine(AppPaths.ProfilesDir, GestureProfile.SafeFileName(profile.Name) + ".handgi.json");
         profile.Save(path);
+        _profileLoadWarning = null;
         Settings.LastProfile = path;
         Settings.Save(Log);
         Log.Info($"Profile saved: {path}");
@@ -241,7 +248,7 @@ internal sealed partial class AppController
 
     private GestureProfile LoadStartupProfile()
     {
-        if (Settings.LastProfile is string path && File.Exists(path))
+        if (Settings.LastProfile is { Length: > 0 } path)
         {
             try
             {
@@ -254,6 +261,7 @@ internal sealed partial class AppController
             }
             catch (Exception ex)
             {
+                _profileLoadWarning = "Last profile unavailable. Using defaults. Reopen it in Expert view.";
                 Log.Warn($"The last profile could not be loaded ({ex.Message}); starting a new one.");
             }
         }

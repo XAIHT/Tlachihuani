@@ -27,6 +27,8 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     public bool Framing { get; init; }
     /// <summary>The joints of a hand frame are out of the picture: neither holding nor letting go.</summary>
     public bool CornerUnsure { get; init; }
+    public (float X, float Y)? ClawPoint { get; init; }
+    public (float X, float Y)? CornerPoint { get; init; }
     /// <summary>How far the hand can move before a held claw, a held hand frame, or any of its joints, leaves the picture; null when unmeasured.</summary>
     public Vision.FrameRoom? ClawRoom { get; init; }
     public Vision.FrameRoom? CornerRoom { get; init; }
@@ -40,6 +42,7 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
         PinchRatio = hand.HasHand ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
         Corner = hand.Corner, CornerHeld = hand.CornerHeld, Framing = hand.Framing, CornerUnsure = hand.CornerUnsure,
+        ClawPoint = hand.HasHand ? hand.ClawPoint : null, CornerPoint = hand.HasHand ? hand.CornerPoint : null,
         ClawRoom = hand.HasHand ? hand.ClawRoom : null, CornerRoom = hand.HasHand ? hand.CornerRoom : null,
         HandRoom = hand.HasHand ? hand.HandRoom : null,
     };

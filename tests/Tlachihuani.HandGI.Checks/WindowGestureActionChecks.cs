@@ -274,6 +274,40 @@ internal static class WindowGestureActionChecks
                 ClawClosed = closed, ClawClosedHeld = closed, ClawOpen = !closed, ClawOpenHeld = !closed, PinchRatio = closed ? .1f : .6f
             });
 
+    // All positions are visible DWM edges in physical pixels, including the final row and column of the display.
+    private static Rectangle ScreenBounds(Form window)
+    {
+        using var physical = WindowGestureActions.PhysicalPixels.Enter();
+        return Screen.FromHandle(window.Handle).Bounds;
+    }
+
+    private static Point ExpectedCorner(Rectangle bounds, double x, double y) =>
+        new(bounds.Left + (int)Math.Round(x * (bounds.Width - 1)),
+            bounds.Top + (int)Math.Round(y * (bounds.Height - 1)));
+
+    // Allow Windows time to draw one asynchronous request. No new camera frames are supplied during this wait.
+    private static async Task<Rectangle> CheckPlacement(WindowGestureActions actions, Form window,
+        Rectangle bounds, double x, double y, string step)
+    {
+        Rectangle drawn = default;
+        Point expected = default;
+        for (int i = 0; i < 30 && actions.IsGrabbing; i++)
+        {
+            if (WindowGestureActions.TryVisibleFrame(window.Handle, out drawn, out _, out _))
+            {
+                // The visible corner stays on the original display even if most of the window
+                // now lies on a neighbouring display and Windows changed its effective DPI.
+                expected = ExpectedCorner(bounds, x, y);
+                if (bounds.Contains(drawn.Location) && Gap(drawn.Location, expected) <= 2 && actions.GrabCorner is Point corner &&
+                    drawn.Location == corner && actions.Indicator?.Corner == corner)
+                    return drawn;
+            }
+            await Task.Delay(20);
+        }
+        throw new InvalidOperationException($"{step}: expected {expected} on {bounds}, got {drawn}, " +
+            $"grab {actions.GrabCorner}, indicator {actions.Indicator?.Corner}. {actions.LastResult.Message}");
+    }
+
     // Move window with a locked Claw closed: the window is held at its visible top-left corner, follows
     // the hand, freezes the moment the claw starts opening, and stays where it was last held.
     private static async Task VerifyGrab(WindowGestureActions actions, Form window)
@@ -283,14 +317,14 @@ internal static class WindowGestureActionChecks
         await Task.Delay(120);
         Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var before, out int frameLeft, out _), "The window's visible frame could not be read.");
         // Physical pixels, like the visible frame: this check process is not DPI aware, HandGI is.
-        var work = WindowGestureActions.PhysicalWorkingArea(window.Handle);
+        var work = ScreenBounds(window);
         long time = 40_000, sequence = 500;
         Execute(actions, GrabCompletion(), ClawFrame(sequence, time, .5f, .5f));
         Require(actions.IsGrabbing && actions.IsMoving && actions.LastResult.Message.Contains("open the claw", StringComparison.Ordinal),
             $"The locked Move window did not hold the window: {actions.LastResult.Message}");
         var indicator = actions.Indicator ?? throw new InvalidOperationException("The lock shape was not shown.");
-        Require(indicator.Visible && indicator.Corner == before.Location,
-            $"The lock shape is not on the window's visible top-left corner: {indicator.Corner} vs {before.Location}.");
+        var locked = await CheckPlacement(actions, window, work, .5, .5, "First locked frame");
+        Require(indicator.Visible && locked.Size == before.Size, "The first lock hid its indicator or resized the window.");
 
         // The hand moves left in camera pixels (to the user's right in the mirrored view) and down.
         for (int i = 1; i <= 10; i++)
@@ -305,9 +339,10 @@ internal static class WindowGestureActionChecks
         }
         Require(actions.IsGrabbing, $"The grab ended while the claw was held: {actions.LastResult.Message}");
         Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var moved, out _, out _), "The moved window's frame could not be read.");
-        double right = (moved.Left - before.Left) / (double)work.Width, down = (moved.Top - before.Top) / (double)work.Height;
-        Require(Math.Abs(right - .10) < .02 && Math.Abs(down - .05) < .02,
-            $"The window did not follow the hand at the same speed and direction: {right:0.000} right, {down:0.000} down of the working area.");
+        var destination = ExpectedCorner(work, .60, .55);
+        Require(moved.Left > locked.Left && moved.Top > locked.Top &&
+            Math.Abs(moved.Left - destination.X) < .02 * work.Width && Math.Abs(moved.Top - destination.Y) < .02 * work.Height,
+            $"The mirrored grip should approach {destination}, moved from {locked} to {moved}.");
         Require(indicator.Corner == moved.Location && actions.GrabCorner == moved.Location,
             $"The lock shape did not stay on the moved corner: {indicator.Corner} vs {moved.Location}.");
         Require(frameLeft >= 0 && moved.Size == before.Size, "Holding changed the window's size.");
@@ -326,7 +361,7 @@ internal static class WindowGestureActionChecks
         Require(indicator.CurrentLook == GrabIndicator.Look.Releasing, "The lock shape did not show the release.");
         await Task.Delay((int)GrabIndicator.ReleaseMilliseconds + 250);
         Require(indicator.CurrentLook == GrabIndicator.Look.Hidden && !indicator.Visible, "The lock shape stayed on screen after the release.");
-        Console.WriteLine("PASS native grab: held at the visible top-left corner, followed the hand (no joint room measured: the plain gain 1), froze while letting go, placed where last held");
+        Console.WriteLine("PASS native grab: placed on lock, followed the mirrored claw, froze on opening and stayed in place");
 
         // Other gestures and failed attempts cannot drop a held window; a focus change still does.
         Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, .5f, .5f));
@@ -342,48 +377,28 @@ internal static class WindowGestureActionChecks
         DesktopChecks.TakeForeground(window);
         await Task.Delay(120);
 
-        // A maximized window is restored and peeled off where its corner was, then follows the hand.
+        // Even the bottom-right pixel is a valid destination for the visible top-left of the restored window.
         string Where() => WindowGestureActions.TryVisibleFrame(window.Handle, out var frame, out _, out _)
             ? $"{window.WindowState} visible {frame} (logical {window.Bounds})" : "unreadable";
-        Console.WriteLine($"INFO before maximize: {Where()}; physical work {work}");
+        Console.WriteLine($"INFO before maximize: {Where()}; physical bounds {work}");
         window.WindowState = FormWindowState.Maximized;
         await Task.Delay(250);
         DesktopChecks.TakeForeground(window);
         Console.WriteLine($"INFO maximized: {Where()}");
-        Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, .5f, .5f));
+        Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, 0, 1));
         Require(actions.IsGrabbing, $"A maximized window was not grabbed: {actions.LastResult.Message}");
         Console.WriteLine($"INFO grab of the maximized window: {actions.LastResult.Message} lock shape {actions.Indicator?.Corner}");
-        // Restoring is asynchronous: feed camera frames until the restored window has been peeled off.
-        for (int i = 0; i < 30 && actions.IsGrabbing && actions.GrabCorner is null; i++)
-        {
-            await Task.Delay(33);
-            actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f, .5f), true);
-        }
-        Console.WriteLine($"INFO restored: {Where()} grabbing {actions.IsGrabbing} corner {actions.GrabCorner} ({actions.LastResult.Message})");
-        Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The maximized window was not peeled off: {actions.LastResult.Message}");
-        // The peel-off itself is an asynchronous move: give Windows a moment to apply it.
-        System.Drawing.Rectangle peeled = default;
-        bool readPeeled = false;
-        for (int i = 0; i < 20; i++)
-        {
-            readPeeled = WindowGestureActions.TryVisibleFrame(window.Handle, out peeled, out _, out _);
-            if (readPeeled && Math.Abs(peeled.Left - work.Left) <= 2 && Math.Abs(peeled.Top - work.Top) <= 2) break;
-            await Task.Delay(25);
-        }
-        Console.WriteLine($"INFO peeled: {Where()}");
-        Require(window.WindowState == FormWindowState.Normal && readPeeled &&
-            Math.Abs(peeled.Left - work.Left) <= 2 && Math.Abs(peeled.Top - work.Top) <= 2,
-            $"The maximized window was not peeled off at the working area's corner: {window.WindowState} {peeled}.");
-        Require(actions.GrabCorner == peeled.Location,
-            $"The lock shape is not on the peeled-off window's corner: {actions.GrabCorner} against {peeled.Location}.");
-        for (int i = 1; i <= 6; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f - i * .01f, .5f), true); await Task.Delay(33); }
-        for (int i = 0; i < 10; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .44f, .5f), true); await Task.Delay(33); }
-        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var after, out _, out _) && after.Left > peeled.Left + work.Width / 50,
-            "The peeled-off window did not follow the hand.");
+        // The indicator's display ticks must finish restoring and positioning from this one locked frame.
+        var peeled = await CheckPlacement(actions, window, work, 1, 1, "Bottom-right lock after restore");
+        Console.WriteLine($"INFO restored from one frame: {Where()} corner {actions.GrabCorner} ({actions.LastResult.Message})");
+        Require(window.WindowState == FormWindowState.Normal && peeled.Right > work.Right && peeled.Bottom > work.Bottom,
+            $"The visible upper-left corner must reach the last pixel even if the rest extends beyond {work}: {window.WindowState} {peeled}.");
+        for (int i = 0; i < 16; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .625f, .375f), true); await Task.Delay(33); }
+        await CheckPlacement(actions, window, work, .375, .375, "Pulling the restored window back onto its original display");
         actions.Cancel("Grab check finished.");
         Require(!actions.IsGrabbing, "Cancel did not end the grab.");
         actions.CloseIndicator();
-        Console.WriteLine("PASS native grab of a maximized window: restored, peeled off at its corner and moved; a focus change ends a grab");
+        Console.WriteLine("PASS native grab of a maximized window: restored to the grip position, followed the hand and released on focus change");
     }
 
     // The hand's joints reach this far from the palm centre (camera widths and heights): the claw stays
@@ -403,10 +418,8 @@ internal static class WindowGestureActionChecks
 
     private static int Gap(Point a, Point b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    // Angela's case on a real window: the claw closes near the camera's top-left while the window sits low on the
-    // right. The window must not jump; the hand at the camera's edge must keep the window gliding until it is
-    // flush with the screen's top-left; the camera's usable bottom-right must reach the screen's bottom-right; a
-    // hand that leaves through an edge is named and waited for, and comes back without a jump.
+    // The window starts low on the right and the claw closes at the top left. With a measured grip, the
+    // visible camera range on each axis is the available room minus a two-percent safety margin at each end.
     private static async Task VerifyCameraGrab(WindowGestureActions actions, Form window)
     {
         var home = window.Location;
@@ -415,55 +428,36 @@ internal static class WindowGestureActionChecks
         window.Location = new Point(logical.Right - window.Width - logical.Width / 12, logical.Bottom - window.Height - logical.Height / 12);
         DesktopChecks.TakeForeground(window);
         await Task.Delay(150);
-        var work = WindowGestureActions.PhysicalWorkingArea(window.Handle);
+        var bounds = ScreenBounds(window);
         Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var start, out _, out _), "The window's visible frame could not be read.");
         long time = 70_000, sequence = 7_000;
         Execute(actions, GrabCompletion(), RoomFrame(sequence, time, .20f, .36f));
-        Require(actions.IsGrabbing, $"The window low on the right was not held: {actions.LastResult.Message}");
-        for (int i = 0; i < 8; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .20f, .36f), true); await Task.Delay(33); }
-        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var held, out _, out _) && Gap(held.Location, start.Location) <= 1,
-            $"The window jumped when the claw closed: {held.Location} against {start.Location}.");
+        var held = await CheckPlacement(actions, window, bounds, (.20 - .08) / .84, (.36 - .22) / .71, "Measured lock");
+        Require(held.Left < start.Left && held.Top < start.Top && held.Size == start.Size,
+            $"An off-center claw did not immediately reposition the window at lock. Before {start}, after {held}.");
         var indicator = actions.Indicator ?? throw new InvalidOperationException("The lock shape was not shown.");
-        Require(indicator.Camera is { Pushing: CameraEdge.None, Exited: CameraEdge.None } map &&
+        Require(indicator.Camera is { Exited: CameraEdge.None } map &&
             Math.Abs(map.X - (.20 - .08) / .84) < .02 && Math.Abs(map.Y - (.36 - .22) / .71) < .02,
             $"The camera map does not show the hand near the camera's top-left: {indicator.Camera}.");
 
-        // Into the top-left band and held there: the window keeps gliding up and to the left until it is flush with
-        // the working area's top-left (on one screen), or has crossed onto a screen beyond it.
-        var seen = CameraEdge.None;
-        bool told = false;
-        for (int i = 0; i < 150; i++)
+        // Reach all four corners without letting go. Check the upper-left pixel on the original monitor,
+        // including the side with the taskbar and any sides that touch a second monitor.
+        foreach (var (x, y) in new[] { (0, 0), (1, 0), (1, 1), (0, 1) })
         {
-            float t = Math.Min(1, (i + 1) / 10f);
-            actions.UpdateMove(RoomFrame(++sequence, time += 33, .20f - .11f * t, .36f - .12f * t), true);
-            seen |= indicator.Camera?.Pushing ?? CameraEdge.None;
-            told |= actions.LastResult.Message.Contains("so the window keeps moving", StringComparison.Ordinal);
-            await Task.Delay(33);
-            if (i > 12 && indicator.Camera is { Pushing: CameraEdge.None } &&
-                WindowGestureActions.TryVisibleFrame(window.Handle, out var now, out _, out _) && now.Left <= work.Left + 1 && now.Top <= work.Top + 1) break;
+            for (int i = 0; i < 16; i++)
+            {
+                actions.UpdateMove(RoomFrame(++sequence, time += 33, x == 0 ? .06f : .94f, y == 0 ? .20f : .95f), true);
+                await Task.Delay(33);
+                Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var step, out _, out _) &&
+                    Rectangle.Inflate(bounds, 2, 2).Contains(step.Location),
+                    $"The held corner escaped {bounds} on its way to ({x},{y}): {step}.");
+            }
+            var corner = await CheckPlacement(actions, window, bounds, x, y, $"Camera corner ({x},{y})");
+            Console.WriteLine($"PASS camera corner ({x},{y}) placed the visible top left at {corner.Location} on {bounds}");
         }
-        Require(actions.IsGrabbing, $"The grab ended while the hand pushed at the camera's edge: {actions.LastResult.Message}");
-        Require(seen == (CameraEdge.Left | CameraEdge.Top) && told, $"The glide was not shown and told as up and left: {seen}, \"{actions.LastResult.Message}\".");
-        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var corner, out _, out _) && corner.Left <= work.Left + 1 && corner.Top <= work.Top + 1,
-            $"The hand at the camera's top-left did not bring the window to the screen's top-left: {corner.Location}, working area {work}.");
-        if (Screen.AllScreens.Length == 1)
-            Require(Math.Abs(corner.Left - work.Left) <= 1 && Math.Abs(corner.Top - work.Top) <= 1 && indicator.Camera is { Pushing: CameraEdge.None },
-                $"On one screen the window did not stop flush with the top-left: {corner.Location}, camera map {indicator.Camera}.");
 
-        // Across to the camera's usable bottom-right corner: the window reaches the screen's bottom-right.
-        for (int i = 0; i < 62; i++)
-        {
-            float t = Math.Min(1, (i + 1) / 12f);
-            actions.UpdateMove(RoomFrame(++sequence, time += 33, .09f + (.85f - .09f) * t, .24f + (.86f - .24f) * t), true);
-            await Task.Delay(33);
-        }
-        var area = WindowGestureActions.PhysicalWorkingArea(window.Handle);
-        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var far, out _, out _) &&
-            Math.Abs(far.Right - area.Right) <= 2 && Math.Abs(far.Bottom - area.Bottom) <= 2,
-            $"The camera's usable bottom-right did not bring the window to the screen's bottom-right: {far}, working area {area}.");
-
-        // The hand leaves through the camera's left edge: the grab names it and waits longer than for a hand lost
-        // mid-picture; the window stays put; the hand comes back somewhere else and nothing jumps.
+        // The hand leaves through the camera's left edge. Its disappearance must freeze the lock and its return
+        // must resume the absolute mapping, regardless of the hand's position when it disappeared.
         var none = new GestureHandSample(false, 0, null, 0, 0, 0);
         for (int i = 1; i <= 3; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .85f - .26f * i, .5f), true); await Task.Delay(33); }
         await Task.Delay(200); // the window finishes following the last held frame at display rate
@@ -480,9 +474,9 @@ internal static class WindowGestureActionChecks
         Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var waited, out _, out _) && Gap(waited.Location, left.Location) <= 1,
             $"The window moved while the hand was away: {waited.Location} against {left.Location}.");
         for (int i = 0; i < 10; i++) { actions.UpdateMove(RoomFrame(++sequence, time += 33, .5f, .55f), true); await Task.Delay(33); }
-        Require(WindowGestureActions.TryVisibleFrame(window.Handle, out var returned, out _, out _) && actions.IsGrabbing &&
-            Gap(returned.Location, waited.Location) <= 1 && indicator.Camera is { Exited: CameraEdge.None },
-            $"The returning hand did not take the window back without a jump: {returned.Location} against {waited.Location}.");
+        var returned = await CheckPlacement(actions, window, bounds, .5, (.55 - .22) / .71, "Reacquired grip");
+        Require(returned.Left > waited.Left && indicator.Camera is { Exited: CameraEdge.None },
+            $"The returning hand did not resume absolute positioning: {returned.Location} against {waited.Location}.");
 
         // Away through the top edge for longer than the wait: the window is placed where it was last held.
         actions.UpdateMove(RoomFrame(++sequence, time += 33, .5f, .21f), true);
@@ -498,18 +492,16 @@ internal static class WindowGestureActionChecks
         actions.CloseIndicator();
         window.Location = home;
         await Task.Delay(120);
-        Console.WriteLine("PASS native camera-matched grab: no jump when the claw closes near the camera's top-left, the edge band glides the window " +
-            "flush to the screen's top-left, the camera's usable bottom-right reaches the screen's, and a hand that leaves through an edge is named, waited for 1.2 s and resumes without a jump");
+        Console.WriteLine("PASS native measured lock, all four corners on the same screen, 1.2 s edge wait and absolute follow after reacquisition");
     }
 
-    // Older programs, whose windows Windows enlarges or shrinks itself, on two real screens with different scales:
-    // the claw peels a maximized window off the second screen's corner, carries it across to the main screen (from a
-    // screen to its right or below it) and back, and lets it go. Wherever the hand is, Windows must draw the window
-    // under the lock shape.
+    // Windows scales older programs automatically on a desktop with different monitor scales.
+    // Their visible corner and the lock shape must agree even at the secondary monitor's boundary.
     private static async Task VerifyOlderPrograms()
     {
-        var second = Screen.AllScreens.FirstOrDefault(s => !s.Primary);
-        if (second is null) { Console.WriteLine("INFO one screen here: older programs between two screens are not tried on real windows"); return; }
+        Screen? second;
+        using (WindowGestureActions.PhysicalPixels.Enter()) second = Screen.AllScreens.FirstOrDefault(s => !s.Primary);
+        if (second is null) { Console.WriteLine("INFO one screen here: secondary monitor and DPI checks require another display"); return; }
         foreach (var (kind, context) in new[] { ("no scaling of its own", -1), ("the main screen's scale only", -2), ("text drawn larger by Windows", -5) })
         {
             nint before = SetThreadDpiAwarenessContext(context);
@@ -521,60 +513,45 @@ internal static class WindowGestureActionChecks
                     Text = $"HandGI older program check \u2014 {kind}", StartPosition = FormStartPosition.Manual, Size = new Size(560, 360),
                     BackColor = Color.FromArgb(58, 40, 30), ForeColor = Color.White
                 };
-                form.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = $"Camera OFF\n\nAn older program ({kind}).\nThe claw carries it between the two screens." });
+                form.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = $"Camera OFF\n\nAn older program ({kind}).\nThe claw reaches each corner of this display." });
                 form.Show();
             }
             finally { SetThreadDpiAwarenessContext(before); }
             using (form)
             {
-                form.Location = new Point(second.WorkingArea.Left + 300, second.WorkingArea.Top + 200);
-                await Task.Delay(150);
-                var work = WindowGestureActions.PhysicalWorkingArea(form.Handle);
+                async Task CenterOnSecondary()
+                {
+                    using (WindowGestureActions.PhysicalPixels.Enter())
+                    {
+                        var area = second.Bounds;
+                        Require(SetWindowPos(form.Handle, 0, area.Left + area.Width / 4, area.Top + area.Height / 4, 0, 0, 0x15),
+                            $"Cannot arrange the older program on {area}.");
+                    }
+                    await Task.Delay(150);
+                    Require(ScreenBounds(form) == second.Bounds, $"Older program test fixture landed on {ScreenBounds(form)} instead of {second.Bounds}.");
+                }
+                await CenterOnSecondary();
+                var work = ScreenBounds(form);
                 int here = WindowGestureActions.MonitorDpi(work.Location), there = WindowGestureActions.MonitorDpi(Point.Empty);
-                System.Drawing.Rectangle main;
-                using (WindowGestureActions.PhysicalPixels.Enter()) main = Screen.FromPoint(Point.Empty).WorkingArea;
-                bool beneath = work.Top >= main.Bottom;
-                if (here == there) { Console.WriteLine("INFO both screens have the same scale: older programs need no care here"); form.Close(); return; }
-                // As it was done before: the same corner asked for in real pixels.
-                WindowGestureActions.TryVisibleFrame(form.Handle, out _, out int left, out int top);
-                using (WindowGestureActions.PhysicalPixels.Enter()) SetWindowPos(form.Handle, 0, work.Left - left, work.Top - top, 0, 0, 0x15);
-                await Task.Delay(120);
-                WindowGestureActions.TryVisibleFrame(form.Handle, out var old, out _, out _);
-                form.Location = new Point(second.WorkingArea.Left + 300, second.WorkingArea.Top + 200);
                 form.WindowState = FormWindowState.Maximized;
                 await Task.Delay(250);
                 DesktopChecks.TakeForeground(form);
                 var actions = WindowGestureActions.CreateForOwnedTestWindows(form.Handle);
                 long time = 200_000, sequence = 20_000;
                 Execute(actions, GrabCompletion(), ClawFrame(sequence, time, .5f, .5f));
-                for (int i = 0; i < 30 && actions.IsGrabbing && actions.GrabCorner is null; i++)
+                var restored = await CheckPlacement(actions, form, work, .5, .5, kind + " restored");
+                Require(form.WindowState == FormWindowState.Normal && restored.Width < work.Width && restored.Height < work.Height,
+                    $"The older program did not restore from its maximized state: {form.WindowState}, {restored} on {work}.");
+                int worst = 0;
+                foreach (var (x, y) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
                 {
-                    await Task.Delay(33);
-                    actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f, .5f), true);
-                }
-                Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The maximized window ({kind}) was not peeled off: {actions.LastResult.Message}");
-                int worst = 0, longest = 0;
-                // A window waits at a border between two scales for at most this long a way.
-                int limit = (int)(form.Width * Math.Abs(here - there) / 96d / 2 + ScaledWindow.KeepPixels + 12);
-                foreach (int step in new[] { 0, -2, -40, -90, -150, -230, -330, -480, -800, -480, -230, -90, -2, 0, 300 })
-                {
-                    var (right, down) = beneath ? (0, step) : (step, 0);
-                    for (int i = 0; i < 12; i++)
-                    {
-                        actions.UpdateMove(ClawFrame(++sequence, time += 33, .5f - right / (float)work.Width, .5f + down / (float)work.Height), true);
-                        await Task.Delay(33);
-                    }
-                    await Task.Delay(120); // the window finishes following the last held frame at display rate
-                    Require(actions.IsGrabbing && actions.GrabCorner is not null, $"The grab of an older program ({kind}) ended at {step}: {actions.LastResult.Message}");
-                    Point shape = actions.GrabCorner!.Value;
-                    Require(WindowGestureActions.TryVisibleFrame(form.Handle, out var drawn, out _, out _), "The older program's frame could not be read.");
-                    var (x, y) = WindowGestureActions.Reach(work.Left + right, work.Top + down, drawn.Width, drawn.Height, across: true);
-                    var hand = new Point((int)Math.Round(x), (int)Math.Round(y));
-                    worst = Math.Max(worst, Gap(drawn.Location, shape));
-                    longest = Math.Max(longest, Gap(shape, hand));
-                    Require(Gap(drawn.Location, shape) <= 2 && actions.Indicator?.Corner == shape,
-                        $"An older program ({kind}) is drawn at {drawn.Location}, not under the lock shape at {shape}, with the hand at {hand}.");
-                    Require(Gap(shape, hand) <= (step is 0 or -2 or -800 or 300 ? 2 : limit), $"An older program ({kind}) waits at {shape}, too far from the hand at {hand}.");
+                    actions.Cancel("Preparing another grip on the same display.");
+                    // The prior grip may have moved the body of the window onto another display.
+                    if (ScreenBounds(form) != work) await CenterOnSecondary();
+                    DesktopChecks.TakeForeground(form);
+                    Execute(actions, GrabCompletion(), ClawFrame(++sequence, time += 33, 1 - x, y));
+                    var drawn = await CheckPlacement(actions, form, work, x, y, $"{kind} first frame ({x}, {y})");
+                    worst = Math.Max(worst, Gap(drawn.Location, ExpectedCorner(work, x, y)));
                 }
                 WindowGestureActions.TryVisibleFrame(form.Handle, out var held, out _, out _);
                 for (int i = 0; i < 3; i++) { actions.UpdateMove(ClawFrame(++sequence, time += 33, .33f, .6f, closed: false), true); await Task.Delay(33); }
@@ -582,18 +559,8 @@ internal static class WindowGestureActionChecks
                 Require(!actions.IsGrabbing && WindowGestureActions.TryVisibleFrame(form.Handle, out var placed, out _, out _) && placed.Location == held.Location,
                     $"An older program ({kind}) did not stay where it was let go: {actions.LastResult.Message}");
                 actions.CloseIndicator();
-                // Around the border every display tick looks for the nearest place Windows can draw.
-                double average;
-                using (WindowGestureActions.PhysicalPixels.Enter())
-                {
-                    var scaled = ScaledWindow.Read(form.Handle, out int display) ?? throw new InvalidOperationException($"An older program ({kind}) was not recognized.");
-                    var clock = Stopwatch.StartNew();
-                    for (int i = 0; i < 200; i++) scaled.Find(new Point(work.Left - 3 * i, work.Top + 40), display);
-                    average = clock.Elapsed.TotalMilliseconds / 200;
-                }
-                Console.WriteLine($"PASS an older program ({kind}) on two screens ({there * 100 / 96} % and {here * 100 / 96} %): peeled off the second screen's corner, carried across and back, " +
-                    $"never more than {worst} px from the lock shape, waiting at most {longest} px from the hand at the border, {average:0.00} ms to find a place there " +
-                    $"(asked for in real pixels, as before, that corner is drawn at {old.Location})");
+                Console.WriteLine($"PASS older program ({kind}) on secondary monitor ({there * 100 / 96}% primary, {here * 100 / 96}% secondary): " +
+                    $"restored and reached all four corners on the first locked frame, maximum error {worst} px.");
                 form.Close();
             }
         }
@@ -673,6 +640,31 @@ internal static class WindowGestureActionChecks
             Require(GetWindow(handle, 4) == owner.Handle && GetAncestor(handle, 2) == handle,
                 "Owned-dialog fixture did not create an owned top-level window.");
             var actions = WindowGestureActions.CreateForOwnedTestWindows(handle, owner.Handle);
+            DesktopChecks.TakeForeground(dialog);
+            await Task.Delay(120);
+            var ownerBounds = owner.Bounds;
+            var monitor = ScreenBounds(dialog);
+            Require(WindowGestureActions.TryVisibleFrame(handle, out var before, out _, out _), "Cannot read the fixed dialog.");
+            // On an unmirrored left-handed lock, aim with the fingertips, not with the palm center.
+            var leftGrip = GrabCompletion() with
+            {
+                LeftSign = GestureHandCondition.ClawClosed, RightSign = GestureHandCondition.Indifferent,
+                LeftTrackId = 2, RightTrackId = 0, LeftLock = true, RightLock = false
+            };
+            var sample = ClawFrame(490, 7700, .25f, .42f);
+            var lockFrame = sample with
+            {
+                Left = sample.Right with { ClawPoint = (.125f, .25f) }, Right = sample.Left, Mirror = false
+            };
+            Execute(actions, leftGrip, lockFrame);
+            var moved = await CheckPlacement(actions, dialog, monitor, .125, .25, "Active fixed dialog");
+            actions.UpdateMove(lockFrame with { Sequence = 491, TimestampMilliseconds = 7733 }, true);
+            Require(actions.IsGrabbing && actions.LastResult.Target?.Handle == handle && moved.Size == before.Size &&
+                moved.Location != before.Location && owner.Bounds == ownerBounds,
+                "The fixed dialog was not moved independently of its owner.");
+            actions.Cancel("Fixed-dialog movement check complete.");
+            actions.CloseIndicator();
+            Console.WriteLine("PASS left claw contact moved the fixed dialog on lock with mirroring off, size and owner unchanged");
             DesktopChecks.TakeForeground(dialog);
             Execute(actions, Completion(GestureDesktopAction.CloseWindow), GestureRuntimeChecks.Frame(501, 8000));
             await Task.Delay(150);

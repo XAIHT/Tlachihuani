@@ -158,6 +158,10 @@ internal sealed class GestureStateMachine
             if (!GestureHandCondition.Suits(state.RightSign, rightHand: true)) return WrongHand(state.RightSign!);
             if (state.LeftHoldMilliseconds is < 1 or > 10_000 || state.RightHoldMilliseconds is < 1 or > 10_000)
                 return "Set each hand's stage hold between 1 and 10,000 milliseconds.";
+            if (state.LeftMotion != GestureMotionSettings.Default && state.LeftMotion.Validate() is string left)
+                return $"Left hand: {left}";
+            if (state.RightMotion != GestureMotionSettings.Default && state.RightMotion.Validate() is string right)
+                return $"Right hand: {right}";
             if (state.LeftLock && !GestureHandCondition.IsSign(state.LeftSign) || state.RightLock && !GestureHandCondition.IsSign(state.RightSign))
                 return "Lock needs a hand sign to hold. Present, Not present and Indifferent cannot lock.";
             if (!ValidCoordinate(state.X) || !ValidCoordinate(state.Y)) return "A state has an invalid position.";
@@ -209,6 +213,23 @@ internal sealed class GestureState
     public string? RightSign { get; set; }
     public int LeftHoldMilliseconds { get; set; } = GestureRuntime.DwellMilliseconds;
     public int RightHoldMilliseconds { get; set; } = GestureRuntime.DwellMilliseconds;
+    // Omit unchanged defaults. Existing release captures must still round-trip field for field.
+    [JsonPropertyName("LeftMotion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GestureMotionSettings? SavedLeftMotion { get; set; }
+    [JsonPropertyName("RightMotion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GestureMotionSettings? SavedRightMotion { get; set; }
+    [JsonIgnore]
+    public GestureMotionSettings LeftMotion
+    {
+        get => SavedLeftMotion ?? GestureMotionSettings.Default;
+        set => SavedLeftMotion = value == GestureMotionSettings.Default ? null : value;
+    }
+    [JsonIgnore]
+    public GestureMotionSettings RightMotion
+    {
+        get => SavedRightMotion ?? GestureMotionSettings.Default;
+        set => SavedRightMotion = value == GestureMotionSettings.Default ? null : value;
+    }
     public float X { get; set; }
     public float Y { get; set; }
     public bool IsFinish { get; set; }
@@ -236,6 +257,7 @@ internal sealed class GestureState
     internal GestureState Clone() => new()
     {
         Id = Id, LeftSign = LeftSign, RightSign = RightSign,
+        LeftMotion = LeftMotion, RightMotion = RightMotion,
         LeftHoldMilliseconds = LeftHoldMilliseconds, RightHoldMilliseconds = RightHoldMilliseconds,
         X = X, Y = Y, IsFinish = IsFinish, LeftLock = LeftLock, RightLock = RightLock
     };

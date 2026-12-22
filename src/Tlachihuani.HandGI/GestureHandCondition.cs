@@ -141,7 +141,8 @@ internal static class GestureHandCondition
     /// confidence. Never while another sign is clearly shown or the shape contradicts this one.
     /// A held Present is kept while the same hand is still reported in view.
     /// </summary>
-    internal static bool Sustains(GestureHandSample hand, string? condition, float minimumConfidence)
+    internal static bool Sustains(GestureHandSample hand, string? condition, float minimumConfidence,
+        float keepRatio = GestureRuntime.KeepConfidenceRatio)
     {
         if (condition == Present) return hand.Visible && hand.TrackId > 0;
         if (!IsSign(condition) || !GestureRuntime.ValidTrack(hand) || Contradicted(hand, condition)) return false;
@@ -152,15 +153,15 @@ internal static class GestureHandCondition
         return (condition == "Open hand" && hand.OpenShape) || (condition == BackOfHand && hand.OpenShape && hand.BackFacing) ||
             (condition == "Closed fist" && hand.FistShape) ||
             (hand.NamedSign == condition && float.IsFinite(hand.NamedScore) &&
-             hand.NamedScore >= minimumConfidence * GestureRuntime.KeepConfidenceRatio);
+             hand.NamedScore >= minimumConfidence * keepRatio);
     }
 
     internal static bool Matches(GestureFrame frame, string? left, string? right,
-        float minimumConfidence = GestureRuntime.DefaultMinimumConfidence) =>
+        float minimumConfidence = GestureRuntime.DefaultMinimumConfidence, float? rightConfidence = null) =>
         // A detected hand whose side could not be assigned is not proof that either
         // anatomical hand is absent. Indifferent deliberately ignores that uncertainty.
         (!frame.HandPresenceUncertain || (left != NotPresent && right != NotPresent)) &&
-        Matches(frame.Left, left, minimumConfidence) && Matches(frame.Right, right, minimumConfidence) &&
+        Matches(frame.Left, left, minimumConfidence) && Matches(frame.Right, right, rightConfidence ?? minimumConfidence) &&
         // Only lanes that need a hand participate in identity checks: one physical hand cannot be
         // both hands. An ignored hand cannot cancel a one-hand gesture because its track or sign is uncertain.
         (!NeedsHand(left) || !NeedsHand(right) || frame.Left.TrackId != frame.Right.TrackId);

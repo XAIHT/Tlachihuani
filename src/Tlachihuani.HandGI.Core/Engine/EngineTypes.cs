@@ -124,6 +124,10 @@ public sealed class HandFrame
     public bool Framing;
     /// <summary>The joints that make a hand frame are out of the picture: neither holding nor letting go.</summary>
     public bool CornerUnsure;
+    /// <summary>Thumb and index fingertip midpoint in unmirrored frame units while the gap is measurable.</summary>
+    public (float X, float Y)? ClawPoint;
+    /// <summary>Index knuckle at the bend of a held hand frame, in unmirrored frame units.</summary>
+    public (float X, float Y)? CornerPoint;
     /// <summary>How far this hand can move before a held closed claw leaves the picture (FrameRoom); null when unmeasured.</summary>
     public FrameRoom? ClawRoom;
     /// <summary>How far this hand can move before a held hand frame leaves the picture; null when unmeasured.</summary>
@@ -151,6 +155,7 @@ public sealed class HandFrame
         ClawClosed = ClawOpen = ClawClosedHeld = ClawOpenHeld = false;
         Corner = CornerHeld = WindowCorner.None;
         Framing = CornerUnsure = false;
+        ClawPoint = CornerPoint = null;
         ClawRoom = CornerRoom = HandRoom = null;
         NamedSign = null;
         NamedScore = 0;
@@ -178,6 +183,8 @@ public sealed class HandFrame
         destination.CornerHeld = CornerHeld;
         destination.Framing = Framing;
         destination.CornerUnsure = CornerUnsure;
+        destination.ClawPoint = ClawPoint;
+        destination.CornerPoint = CornerPoint;
         destination.ClawRoom = ClawRoom;
         destination.CornerRoom = CornerRoom;
         destination.HandRoom = HandRoom;
@@ -232,6 +239,11 @@ public sealed class HandFrame
         // presence dips (motion blur), while starting a claw needs the same clear hand as the shapes.
         var claw = ClawEvidence.Measure(observation, width, height);
         PinchRatio = claw.Gap;
+        // Measure the contact before the next frame reuses the landmark array. ClawEvidence
+        // already checked that both tips (4 and 8) are finite and inside this camera frame.
+        if (claw.Measured)
+            ClawPoint = ((Landmarks[4 * 3] + Landmarks[8 * 3]) * .5f / width,
+                         (Landmarks[4 * 3 + 1] + Landmarks[8 * 3 + 1]) * .5f / height);
         ClawClosed = present && claw.Closed && !FistShape && !OpenShape;
         ClawOpen = present && claw.Open && !FistShape;
         ClawClosedHeld = claw.ClosedHeld;
@@ -255,6 +267,10 @@ public sealed class HandFrame
         var corner = CornerEvidence.Measure(observation, width, height, side);
         Corner = present && !FistShape && !OpenShape ? corner.Shown : WindowCorner.None;
         CornerHeld = corner.Held;
+        // Joint 5 is the in-frame root of the pointing finger, where the two sides meet.
+        // The weaker hold test keeps this same contact through a dip in recognition confidence.
+        if (CornerHeld != WindowCorner.None)
+            CornerPoint = (Landmarks[5 * 3] / width, Landmarks[5 * 3 + 1] / height);
         Framing = corner.Framing && !FistShape;
         CornerUnsure = corner.Unsure;
         // The classifier takes a framing hand for a thumb sign, and those signs change the sound: the joints decide.

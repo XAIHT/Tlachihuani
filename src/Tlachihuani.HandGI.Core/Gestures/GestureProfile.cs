@@ -47,6 +47,9 @@ public sealed class GestureClass
     public string? ReadyMadeId { get; set; }
     /// <summary>A switched-off gesture is never recognised (a replaced ready-made gesture is switched off).</summary>
     public bool Enabled { get; set; } = true;
+    /// <summary>Optional rules for this standalone sign. A missing override follows the profile's live defaults.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DecisionSettings? Decision { get; set; }
     /// <summary>
     /// An enabled dynamic gesture uses this sign, so here it is never recognised, whatever <see cref="Enabled"/>
     /// says; it works only inside that gesture. Worked out from the gesture library, never saved.
@@ -137,6 +140,7 @@ public sealed class DecisionSettings
     public int AccelerateAfterMs { get; set; } = 1000;
     public float Step { get; set; } = 0.04f;
     public float AcceleratedStep { get; set; } = 0.06f;
+    /// <summary>Minimum pause after the last static sign ends before this sign may start.</summary>
     public int CooldownMs { get; set; } = 150;
     /// <summary>Volume change per full frame height of hand movement in lever mode.</summary>
     public float LeverGain { get; set; } = 1.6f;
@@ -336,6 +340,7 @@ public sealed class GestureProfile
         if (!ready.IsReadyMade) throw new InvalidOperationException("Only a ready-made gesture can be replaced.");
         int added = AddMine($"My {ready.Name.ToLowerInvariant()}", ready.Action, ready.ReadyMadeId,
             $"Your own way of doing \"{ready.Name}\" ({ActionText(ready.Action)}). Show it steadily while HandGI records.");
+        Classes[added].Decision = ready.Decision?.Clone();
         ready.Enabled = false;
         return added;
     }
@@ -358,8 +363,8 @@ public sealed class GestureProfile
 
     /// <summary>
     /// A copy for the engine's own thread, so the window can keep editing this profile (adding,
-    /// switching off, renaming) while frames are being decided. The decision rules stay shared, so
-    /// a slider still takes effect at once; anything else takes effect when the copy is handed over.
+    /// switching off, renaming) while frames are being decided. The profile defaults stay shared for live
+    /// expert edits. Per-sign overrides take effect with the rest of the sign when the copy is handed over.
     /// </summary>
     public GestureProfile RuntimeCopy() => new()
     {
@@ -367,7 +372,7 @@ public sealed class GestureProfile
         Name = Name,
         Classes = Classes.Where(c => !c.IsReadyMade || c.Ready is not null)
             .Select(c => new GestureClass(c.Name, c.Action, c.Hint, c.Source, c.ReadyMadeId)
-                { Enabled = c.Enabled, Locked = c.Locked, LockedBy = c.LockedBy }).ToList(),
+                { Enabled = c.Enabled, Locked = c.Locked, LockedBy = c.LockedBy, Decision = c.Decision?.Clone() }).ToList(),
         Weights = Weights,
         Training = Training,
         Decision = Decision,
@@ -437,6 +442,9 @@ public sealed class GestureProfile
         Samples.Validate(MineCount);
         if (Decision is null || !Decision.IsValid())
             throw new InvalidDataException("Gesture profile contains invalid action thresholds, timing or volume limits.");
+        foreach (var sign in Classes)
+            if (sign.Decision is { } rules && !rules.IsValid())
+                throw new InvalidDataException($"The sign '{sign.Name}' has invalid thresholds, timing or volume limits.");
     }
 
     /// <summary>

@@ -239,6 +239,7 @@ internal sealed partial class AppController
         }
         GestureCompletion? pending = null;
         nint pendingWindow = 0;
+        List<GestureFrame>? lockFrames = null;
         long pendingCapture = 0;
         long epoch = gestureDeliveryEpoch;
         void WithholdPending(string reason)
@@ -246,6 +247,7 @@ internal sealed partial class AppController
             if (pending is null) return;
             var withheld = pending;
             pending = null;
+            lockFrames = null;
             string message = $"Gesture recognized. {reason}";
             Log.Info($"Gesture {withheld.Name}: {message}");
             NotifyGestureCompletion(withheld, GestureNotificationKind.Failure, message);
@@ -275,11 +277,12 @@ internal sealed partial class AppController
                     WithholdPending("The camera update arrived too late to act.");
                 else if (pendingWindow == 0 || pendingWindow != report.Foreground)
                     WithholdPending("The active window changed before the action.");
-                else if (!GestureMotion.StillFinishes(pending, frame))
+                else if ((lockFrames is not null && lockFrames[0].Mirror != frame.Mirror) || !GestureMotion.StillFinishes(pending, frame))
                     WithholdPending("The finishing hand pose changed before the action.");
             }
+            lockFrames?.Add(frame);
             var guard = new GestureDispatchGuard(source, generation, pending is null ? report.Timestamp100ns : pendingCapture);
-            ProcessGestureFrame(frame, received / 10_000, armed, received, newest, newest ? pending : null, report.Foreground, guard);
+            ProcessGestureFrame(frame, received / 10_000, armed, received, newest, newest ? pending : null, report.Foreground, guard, lockFrames);
             if (pending is not null && (GestureFeedback.Status != GestureRuntimeStatus.Correct || GestureFeedback.GestureId != pending.GestureId))
                 WithholdPending("Tracking changed before the action.");
             if (armed && !newest && GestureFeedback.Completion is { } match)
@@ -288,6 +291,7 @@ internal sealed partial class AppController
                 pending = match;
                 pendingWindow = report.Foreground;
                 pendingCapture = frame.Timestamp100ns;
+                lockFrames = match.Holds ? [frame] : null;
             }
         }
     }
@@ -316,7 +320,8 @@ internal sealed partial class AppController
     }
 
     internal void ProcessGestureFrame(GestureFrame frame, long now, bool armed, long? preciseNow100ns = null,
-        bool newest = true, GestureCompletion? pending = null, nint? expectedForeground = null, GestureDispatchGuard guard = default)
+        bool newest = true, GestureCompletion? pending = null, nint? expectedForeground = null, GestureDispatchGuard guard = default,
+        IReadOnlyList<GestureFrame>? lockFrames = null)
     {
         LatestGestureFrame = frame;
         long received100ns = preciseNow100ns ?? (now is >= 0 and <= long.MaxValue / 10_000 ? now * 10_000 : -1);
@@ -338,16 +343,25 @@ internal sealed partial class AppController
         }
         var practiceResult = practiceId.HasValue ? practiceRuntime.Process(frame) : null;
         GestureFeedback = gestureRuntime.Process(frame);
+        var placementFrame = frame;
         if (armed && newest && pending is not null && GestureFeedback.Status == GestureRuntimeStatus.Correct &&
             GestureFeedback.GestureId == pending.GestureId && GestureFeedback.Completion is null && GestureMotion.StillFinishes(pending, frame))
+        {
+            // Recheck the sign on the newest frame, but anchor a lock at the instant it completed.
+            if (pending.Holds && lockFrames is { Count: > 0 }) placementFrame = lockFrames[0];
             GestureFeedback = GestureFeedback with { Status = GestureRuntimeStatus.Correct, Completion = pending,
                 GestureId = pending.GestureId, GestureName = pending.Name };
+        }
         if (armed) attemptTrace.Observe(GestureFeedback, frame, received100ns, Log);
         GestureStatus = GestureFeedback.Message;
         // A held window belongs to its locked sign alone: another attempt that fails or
         // overlaps never drops it. It ends only when that sign is released (or on a stop).
         if (GestureFeedback.Status is GestureRuntimeStatus.Cancelled or GestureRuntimeStatus.Ambiguous && !WindowActions.IsGrabbing)
             WindowActions.Cancel(GestureStatus);
+        // Every captured sample contributes to motion and release timing, even when several
+        // arrive in a single UI tick. Only the newest one may issue another placement.
+        if (armed && !newest && WindowActions.IsGrabbing)
+            WindowActions.ObserveGrip(frame, guard);
         if (armed && newest)
         {
             if (WindowActions.IsMoving) RememberActionMessage(WindowActions.UpdateMove(frame, true, guard).Message);
@@ -358,12 +372,18 @@ internal sealed partial class AppController
             }
             else if (GestureFeedback.Completion is { } completion)
             {
-                var action = WindowActions.Execute(completion, frame, true, expectedForeground, guard);
+                var action = WindowActions.Execute(completion, placementFrame, true, expectedForeground, guard);
+                if (action.Success && completion.Holds && lockFrames is not null && !ReferenceEquals(placementFrame, frame))
+                {
+                    // The initial request is already sent (or saved for restore). The next display
+                    // tick can now follow the latest contact without losing intermediate samples.
+                    for (int i = 1; i < lockFrames.Count && WindowActions.IsGrabbing; i++)
+                        WindowActions.ObserveGrip(lockFrames[i], guard);
+                }
                 GestureStatus = action.Message;
                 RememberActionMessage(action.Message);
                 Log.Info($"Gesture {completion.Name}: {action.Message}" +
                     (action.Target is { } target ? $" Target: {target.Title}; PID {target.ProcessId}; window 0x{target.Handle:X}." : "") +
-                    (WindowActions.IsGrabbing && WindowActions.GrabSnapProblem is { Length: > 0 } snap ? $" Moved without Windows snapping: {snap}." : "") +
                     (!action.Success && WindowActions.LastTargetDiagnostic is { Length: > 0 } diagnostic ? $" Native target: {diagnostic}" : ""));
                 NotifyGestureCompletion(completion, action.Success ? GestureNotificationKind.Success : GestureNotificationKind.Failure,
                     action.Message, action.Target?.Handle ?? 0);
@@ -525,6 +545,7 @@ internal sealed partial class AppController
         PinchRatio = hand.Visible ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
         Corner = hand.Corner, CornerHeld = hand.CornerHeld, Framing = hand.Framing, CornerUnsure = hand.CornerUnsure,
+        ClawPoint = hand.Visible ? hand.ClawPoint : null, CornerPoint = hand.Visible ? hand.CornerPoint : null,
         ClawRoom = hand.Visible ? hand.ClawRoom : null, CornerRoom = hand.Visible ? hand.CornerRoom : null,
         HandRoom = hand.Visible ? hand.HandRoom : null,
     };

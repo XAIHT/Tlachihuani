@@ -31,14 +31,14 @@ internal static class HandFrameSignChecks
             Console.WriteLine("PASS Resize window: its own action beside Move window, only for two locked opposite frames; a two-hand gesture saved as Move window becomes Resize window");
             Preset(output);
             Console.WriteLine("PASS the two-hand preset imports Off, and holds both opposite pairs once; two upper or two lower corners never");
-            Stretching();
+            AbsoluteCorners();
             Grip();
-            Console.WriteLine("PASS two-corner grip: no jump, both hands carry without resizing, apart stretch, together shrink to the smallest size, one hand takes only its corner");
+            Console.WriteLine("PASS two-corner grip: immediate absolute lock on either diagonal, both hands carry without resizing, apart stretch, together shrink to the smallest size, one hand takes only its corner");
             LettingGo();
-            Console.WriteLine("PASS letting go: frozen at the first open frame, a hidden or crossed hand is waited for, and nothing jumps when it comes back");
+            Console.WriteLine("PASS letting go: frozen at the first open frame, a hidden or crossed hand freezes movement until both contacts return");
             Practice(output);
             Console.WriteLine("PASS Practice moves and resizes the sample window with the same grip");
-            foreach (string recording in recordings) Replay(recording);
+            foreach (string recording in recordings) Replay(recording, output);
             Gallery(output);
             Console.WriteLine($"PASS pictures of the four signs and the four lock shapes rendered for review: {output}");
             if (OwnedWindows() != 0) return 1;
@@ -363,19 +363,36 @@ internal static class HandFrameSignChecks
     private static GestureCompletion Completion(string left, string right, bool lockLeft = true, bool lockRight = true) =>
         new(Guid.NewGuid(), Guid.NewGuid(), "Owned two-hand hold", lockLeft && lockRight ? GestureDesktopAction.ResizeWindow : GestureDesktopAction.MoveWindow, Guid.NewGuid(), left, right, 1, 2, LeftLock: lockLeft, RightLock: lockRight);
 
-    private static void Stretching()
+    private static void AbsoluteCorners()
     {
-        static (double, double) S(double lowMoved, double highMoved) => CornerGrip.Stretch(300, 900, lowMoved, highMoved, 0, 1920, 200);
-        Require(S(0, 0) == (300, 900) && S(150, 150) == (450, 1050) && S(-120, -120) == (180, 780), "Both hands together must carry the window.");
-        Require(S(-100, 100) == (200, 1000) && S(100, -100) == (400, 800), "Hands apart must stretch the window, and closer ones shrink it.");
-        Require(S(0, 250) == (300, 1150) && S(-80, 0) == (220, 900), "One hand alone must move only its own edge.");
-        Require(S(50, 200) == (350, 1100) && S(200, 50) == (500, 950), "Two different movements must move each edge by its own.");
-        Require(S(300, -300) == (500, 700) && S(400, 0) == (700, 900) && S(300, -100) == (600, 800), "The smallest size was not kept, or the hands did not share it.");
-        Require(S(-900, 1500) == (0, 1920) && CornerGrip.Stretch(-40, 900, -100, 0, 0, 1920, 200) == (-40, 900), "A stretched edge must stop at the edge of the screen, and never be pulled back.");
-        Require(S(900, 900) == (1200, 1800), "Carrying must leave the screen's edge to the caller.");
-        var screen = new Edges(0, 0, 1920, 1040);
-        Require(new Edges(1500, -50, 2100, 400).Inside(screen) == new Edges(1320, 0, 1920, 450) && new Edges(-100, 0, 2000, 500).Inside(screen) == new Edges(0, 0, 2100, 500),
-            "A carried window was not kept whole on the screen.");
+        foreach (bool leftUpper in new[] { true, false })
+        {
+            var pair = new Pair(leftUpper, !leftUpper, (.3f, .4f), (.7f, .6f));
+            // Explicit contacts, distinct from the palm centres. Raw camera X is mirrored on the screen.
+            CornerGrip At(float left, float top, float right, float bottom) => new(pair.Completion, pair.Frame(
+                pair.LeftHand with { CornerPoint = (1 - left, leftUpper ? top : bottom), CornerRoom = null },
+                pair.RightHand with { CornerPoint = (1 - right, leftUpper ? bottom : top), CornerRoom = null }));
+            var area = new Edges(-1920, -240, 0, 840);
+            var lockFrame = At(.125f, .25f, .75f, .875f);
+            var expected = new Edges(-1680, 30, -480, 705);
+            Require(lockFrame.Follow(Start, area, Smallest, true) == expected &&
+                lockFrame.Follow(area, area, Smallest, true) == expected, "The mapped corners depend on the previous window.");
+            lockFrame.Update(pair.Frame());
+            Require(lockFrame.Follow(Start, area, Smallest, true, atLock: true) == expected, "Restoration discarded the locked points.");
+            Require(At(0, 0, 1, 1).Follow(Start, area, Smallest, true) == area, "The hands could not cover the entire display.");
+            foreach (int x in new[] { 0, 1 })
+            foreach (int y in new[] { 0, 1 })
+            {
+                var grip = At(x, y, x, y);
+                var small = grip.Follow(Start, area, Smallest, true);
+                var fixedSize = grip.Follow(Start, area, Smallest, false);
+                Require(small.Width == 240 && small.Height == 160 && fixedSize.Width == Start.Width && fixedSize.Height == Start.Height,
+                    "The minimum or fixed size changed at a screen corner.");
+                foreach (var bounds in new[] { small, fixedSize })
+                    Require(bounds == bounds.Inside(area) && (x == 0 ? bounds.Left == area.Left : bounds.Right == area.Right) &&
+                        (y == 0 ? bounds.Top == area.Top : bounds.Bottom == area.Bottom), $"Clipped corner at {x}, {y}: {bounds}.");
+            }
+        }
     }
 
     // Both hands of one hold, moved step by step like camera frames; a hand that has not moved stays where it is.
@@ -415,7 +432,7 @@ internal static class HandFrameSignChecks
             // The hand of the upper corner is higher: the left one for the first pair, the right one for the second.
             var pair = new Pair(leftPalm, rightPalm, (.35f, leftPalm ? .4f : .6f), (.65f, leftPalm ? .6f : .4f), mirror);
             var grip = new CornerGrip(pair.Completion, pair.Frame());
-            Require(grip.Anchored && !grip.Mapped, $"The {name} hold did not start.");
+            Require(grip.Anchored, $"The {name} hold did not start.");
             Edges Go((float X, float Y) left, (float X, float Y) right, Edges now)
             {
                 foreach (var frame in pair.To(left, right))
@@ -425,16 +442,17 @@ internal static class HandFrameSignChecks
                 }
                 return now;
             }
-            Require(grip.Update(pair.Frame()) == GrabHold.Held && grip.Follow(Start, Screen1080, Smallest, true) == Start, $"The window jumped when its {name} corners were held.");
-            var (gainX, gainY) = grip.Gains;
-            Require(gainX >= CornerGrip.MinimumGain * 1920 - 1 && gainX <= CornerGrip.MaximumGain * 1920 + 1 && gainY >= CornerGrip.MinimumGain * 1040 - 1 && gainY <= CornerGrip.MaximumGain * 1040 + 1,
-                $"The gain is outside its limits: {gainX} × {gainY}.");
+            var locked = grip.Follow(Start, Screen1080, Smallest, true);
+            Require(locked != Start && locked == grip.Follow(Screen1080, Screen1080, Smallest, true), $"The {name} hold did not map immediately.");
+            Require(grip.Update(pair.Frame()) == GrabHold.Held && grip.Follow(locked, Screen1080, Smallest, true) == locked,
+                $"A stationary {name} hold drifted.");
 
             // Together: the window goes with the hands and keeps its size.
             float leftY = pair.Left.Y, rightY = pair.Right.Y;
-            var carried = Go((.43f, leftY + .05f), (.73f, rightY + .05f), Start);
-            Require(Close(carried.Left - 600, .08 * gainX, 12) && Close(carried.Top - 300, .05 * gainY, 12) && Close(carried.Width, 600) && Close(carried.Height, 400),
-                $"Carrying by the {name} corners: {carried}, gain {gainX:0} × {gainY:0}.");
+            var carried = Go((.43f, leftY + .05f), (.73f, rightY + .05f), locked);
+            Require(carried.Left > locked.Left + 120 && carried.Top > locked.Top + 40 &&
+                Close(carried.Width, locked.Width) && Close(carried.Height, locked.Height),
+                $"Carrying by the {name} corners: {carried} from {locked}.");
             // Apart, sideways only: both side edges go outward, the top and the bottom stay.
             var wider = Go((.38f, leftY + .05f), (.78f, rightY + .05f), carried);
             Require(wider.Left < carried.Left - 60 && wider.Right > carried.Right + 60 && Close(wider.Top, carried.Top) && Close(wider.Bottom, carried.Bottom),
@@ -475,7 +493,7 @@ internal static class HandFrameSignChecks
             var grip = Begin();
             long opened = pair.Time + 33;
             GestureFrame Opening() => right ? pair.Frame(second: Open(true, pair.Right.X, pair.Right.Y)) : pair.Frame(first: Open(false, pair.Left.X, pair.Left.Y));
-            Require(grip.Update(Opening()) == GrabHold.Slipping && grip.Waiting == (right ? "your right hand" : "your left hand") && !grip.Mapped, "An open hand did not freeze the window.");
+            Require(grip.Update(Opening()) == GrabHold.Slipping && grip.Waiting == (right ? "your right hand" : "your left hand") && grip.Follow(Start, Screen1080, Smallest, true) == Start, "An open hand did not freeze the window.");
             int frames = 1;
             while (grip.State != GrabHold.Released && frames++ < 20) grip.Update(Opening());
             Require(grip.State == GrabHold.Released && frames >= GrabTracker.PairedReleaseFrames && pair.Time - opened >= GrabTracker.PairedReleaseMilliseconds &&
@@ -483,9 +501,11 @@ internal static class HandFrameSignChecks
         }
         // A hand out of view for half a second: the window waits, and starts again from where the hands are then.
         var waiting = Begin();
-        for (int i = 0; i < 15; i++) Require(waiting.Update(pair.Frame(first: Gone)) == GrabHold.Lost, "A hidden hand let the window go.");
+        var frozen = waiting.Follow(Start, Screen1080, Smallest, true);
+        for (int i = 0; i < 15; i++) Require(waiting.Update(pair.Frame(first: Gone)) == GrabHold.Lost &&
+            waiting.Follow(frozen, Screen1080, Smallest, true) == frozen, "A hidden hand changed the window.");
         pair.Left = (.22f, .3f);
-        Require(waiting.Update(pair.Frame()) == GrabHold.Held && waiting.Follow(Start, Screen1080, Smallest, true) == Start, "The window jumped when the hidden hand came back.");
+        Require(waiting.Update(pair.Frame()) == GrabHold.Held && waiting.Follow(frozen, Screen1080, Smallest, true).Left < frozen.Left - 100, "The returned hand did not reacquire its absolute position.");
         for (int i = 0; i < 60 && waiting.State != GrabHold.Released; i++) waiting.Update(pair.Frame(second: Gone));
         Require(waiting.State == GrabHold.Released && waiting.ReleaseReason == "your right hand left the camera", $"A hand that never came back: {waiting.ReleaseReason}.");
 
@@ -510,9 +530,11 @@ internal static class HandFrameSignChecks
     {
         using var preview = new GestureActionPreview { Size = new Size(560, 360) };
         var pair = new Pair(true, false, (.35f, .42f), (.65f, .6f));
+        var original = preview.Sample;
         preview.Complete(GestureDesktopAction.ResizeWindow, pair.Frame(), pair.Completion);
         Require(preview.Holding, "Practice did not hold the sample window by two corners.");
         var before = preview.Sample;
+        Require(before != original && before.Left > .25 && before.Right < .75, $"Practice missed immediate placement: {before}.");
         foreach (var frame in pair.To((.3f, .42f), (.7f, .6f))) preview.Follow(frame);
         Require(preview.Holding && preview.Sample.Width > before.Width + .05 && Close(preview.Sample.Height, before.Height, .02) && preview.Title.Contains("two corners", StringComparison.Ordinal),
             $"Spreading the hands in Practice: {preview.Sample} from {before}, \"{preview.Title}\".");
@@ -521,14 +543,25 @@ internal static class HandFrameSignChecks
         for (int i = 0; i < 12; i++) preview.Follow(pair.Frame(second: Open(true, .78f, .6f)));
         Require(!preview.Holding && preview.Sample == held && preview.Title == "Resized ✓", "Practice did not place the sample window where it was last held.");
         preview.Restore();
-        Require(preview.Title == "Sample window" && preview.Sample == before, "Practice did not bring its sample window back.");
+        Require(preview.Title == "Sample window" && preview.Sample == original, "Practice did not bring its sample window back.");
     }
 
     // ---- Angela's recordings ----------------------------------------------------------------------
 
-    private static void Replay(string path)
+    internal static int ReplayOnly(string output, string[] paths)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "hand-frame-replay");
+        int failures = 0;
+        foreach (var path in paths)
+        {
+            try { Replay(path, output); }
+            catch (Exception error) { Console.Error.WriteLine($"FAIL {Path.GetFileName(Path.GetDirectoryName(path))}: {error.Message}"); failures++; }
+        }
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static void Replay(string path, string output)
+    {
+        var directory = Path.Combine(output, "hand-frame-replay");
         Directory.CreateDirectory(directory);
         string store = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
         var library = new GestureLibrary(store);
@@ -539,6 +572,8 @@ internal static class HandFrameSignChecks
         CornerGrip? grip = null;
         var window = Start;
         int frames = 0, both = 0, held = 0, waiting = 0, grabs = 0, thumbs = 0;
+        int lastHeld = 0;
+        long lastTime = 0;
         double jump = 0, narrowest = double.MaxValue, widest = 0;
         var shown = new SortedDictionary<string, int>();
         var ends = new List<string>();
@@ -550,7 +585,7 @@ internal static class HandFrameSignChecks
             var left = Recorded(root.GetProperty("Left"), false);
             var right = Recorded(root.GetProperty("Right"), true);
             long time = root.GetProperty("Elapsed100ns").GetInt64();
-            var frame = new GestureFrame(++frames, time / 10_000 + frames, left, right, PreciseTimestamp100ns: time + frames * 10_000L);
+            var frame = new GestureFrame(++frames, time / 10_000, left, right, PreciseTimestamp100ns: time);
             foreach (var hand in new[] { left, right })
             {
                 if (hand.Corner != WindowCorner.None) shown[hand.Corner.ToString()] = shown.GetValueOrDefault(hand.Corner.ToString()) + 1;
@@ -562,7 +597,9 @@ internal static class HandFrameSignChecks
             {
                 if (completion is null || !CornerGrip.Fits(completion)) continue;
                 grip = new CornerGrip(completion, frame);
-                window = Start;
+                window = grip.Follow(Start, Screen1080, Smallest, true);
+                lastHeld = frames;
+                lastTime = time;
                 grabs++;
                 continue;
             }
@@ -571,7 +608,15 @@ internal static class HandFrameSignChecks
             if (hold != GrabHold.Held) { waiting++; continue; }
             held++;
             var next = grip.Follow(window, Screen1080, Smallest, true).Inside(Screen1080);
-            jump = Math.Max(jump, Math.Max(Math.Max(Math.Abs(next.Left - window.Left), Math.Abs(next.Right - window.Right)), Math.Max(Math.Abs(next.Top - window.Top), Math.Abs(next.Bottom - window.Bottom))));
+            double step = Math.Max(Math.Max(Math.Abs(next.Left - window.Left), Math.Abs(next.Right - window.Right)),
+                Math.Max(Math.Abs(next.Top - window.Top), Math.Abs(next.Bottom - window.Bottom)));
+            if (step > 180)
+                Console.WriteLine($"MOTION {lastHeld}->{frames} in {(time - lastTime) / 10000d:0.0} ms, step {step:0}px, " +
+                    $"edges {window.Left:0},{window.Top:0},{window.Right:0},{window.Bottom:0} to {next.Left:0},{next.Top:0},{next.Right:0},{next.Bottom:0}, " +
+                    $"contacts {left.CornerPoint} {right.CornerPoint}");
+            lastHeld = frames;
+            lastTime = time;
+            jump = Math.Max(jump, step);
             (narrowest, widest) = (Math.Min(narrowest, next.Width), Math.Max(widest, next.Width));
             window = next;
         }
@@ -579,7 +624,7 @@ internal static class HandFrameSignChecks
             $"holds {grabs}, held {held} frames, waiting {waiting}; largest step {jump:0} of 1920 px; width {(held == 0 ? "-" : $"{narrowest:0} to {widest:0}")}" +
             (ends.Count == 0 ? "" : "; ended " + string.Join(", ", ends)));
         Require(thumbs == 0, $"{thumbs} framing hands were also thumb signs.");
-        Require(jump < 400, $"The window jumped {jump:0} px in one camera frame.");
+        Require(jump < 400, $"The window jumped {jump:0} px between accepted positions.");
     }
 
     private static GestureHandSample Recorded(JsonElement hand, bool right)
@@ -662,11 +707,11 @@ internal static class HandFrameSignChecks
                     }
                     window.Location = new Point(screens[0].WorkingArea.Left + 200, screens[0].WorkingArea.Top + 200);
                     await Undisturbed(actions, () => Dialog(actions, window, dialog));
-                    Console.WriteLine("PASS a dialog is held and moved by two corners and keeps its fixed size; the claw still leaves dialogs alone");
+                    Console.WriteLine("PASS a fixed dialog moves on lock with the claw and both hands, preserving size and leaving its owner alone");
                     await Undisturbed(actions, () => Maximized(actions, window));
-                    Console.WriteLine("PASS a maximized window comes off filling the screen, with its corners in the hands, and shrinks with them");
+                    Console.WriteLine("PASS a maximized window restores to the two lock points, shrinks, and reaches all four physical edges");
                     await Undisturbed(actions, () => OneHand(actions, window));
-                    Console.WriteLine("PASS one locked frame holds its own corner and moves the window, as the claw does");
+                    Console.WriteLine("PASS a single locked frame places the top-left, as every Move sign does");
                     actions.CloseIndicator();
                     Require(actions.Indicator is null && actions.SecondIndicator is null, "A lock shape survived closing.");
                     result = 0;
@@ -727,8 +772,18 @@ internal static class HandFrameSignChecks
         await Task.Delay(150);
         float leftY = palms.Left ? .42f : .6f, rightY = palms.Left ? .6f : .42f;
         var pair = new Pair(palms.Left, palms.Right, (.36f, leftY), (.64f, rightY));
-        var before = Visible(window);
-        var result = actions.Execute(pair.Completion, pair.Frame(), true);
+        var original = Visible(window);
+        var frameAtLock = pair.Frame();
+        // This ordinary target declares a minimum including its invisible non-client borders.
+        // Compute the expected visible minimum from the form, independently of the placement code.
+        var physical = WindowGestureActions.PhysicalBounds(window.Handle);
+        var logical = Screen.FromHandle(window.Handle).Bounds;
+        double scale = Math.Round(physical.Width * 96d / logical.Width) / 96d;
+        var minimum = (Math.Ceiling(window.MinimumSize.Width * scale) - Math.Round(window.Width * scale) + original.Width,
+            Math.Ceiling(window.MinimumSize.Height * scale) - Math.Round(window.Height * scale) + original.Height);
+        var target = new CornerGrip(pair.Completion, frameAtLock).Follow(Edges.Of(original),
+            Edges.Of(physical), minimum, true);
+        var result = actions.Execute(pair.Completion, frameAtLock, true);
         Require(result.Success && actions is { IsHoldingCorners: true, IsGrabbing: true, IsMoving: true } && result.Message.Contains("corners", StringComparison.Ordinal),
             $"Two locked frames did not hold the window: {result.Message}");
         var (first, second) = (GestureHandCondition.Corner(pair.Completion.LeftSign), GestureHandCondition.Corner(pair.Completion.RightSign));
@@ -739,29 +794,38 @@ internal static class HandFrameSignChecks
                 actions.SecondIndicator is { Visible: true } two && two.HeldCorner == second && two.Corner == Edges.At(now, second),
                 $"The lock shapes are not on the held corners {when}: {actions.Indicator?.Corner} and {actions.SecondIndicator?.Corner}, window {now}.");
         }
+        Require(actions.CornersWanted is Edges request && Close(request.Left, target.Left, 1) && Close(request.Top, target.Top, 1) &&
+            Close(request.Right, target.Right, 1) && Close(request.Bottom, target.Bottom, 1), $"Missing lock-frame placement: {actions.CornersWanted}, expected {target}.");
+        await Task.Delay(160); // Allow Windows to draw the request without giving HandGI a second camera frame.
+        var before = Visible(window);
+        Require(before != original && Close(before.Left, target.Left) && Close(before.Right, target.Right) &&
+            Close(before.Top, target.Top) && Close(before.Bottom, target.Bottom), $"First frame drew {before}, expected {target}, original {original}.");
         OnCorners("at the start");
         await Follow(actions, Enumerable.Range(0, 6).Select(_ => pair.Frame()));
         Require(Visible(window) == before, $"The window moved when it was held: {Visible(window)} from {before}.");
 
         await Follow(actions, pair.To((.40f, leftY + .03f), (.68f, rightY + .03f)));
         var carried = Visible(window);
-        Require(carried.Size == before.Size && carried.Left > before.Left + 60 && carried.Top > before.Top + 20, $"Both hands together did not carry the window: {carried} from {before}.");
+        Require(Close(carried.Width, before.Width, 2) && Close(carried.Height, before.Height, 2) && carried.Left > before.Left + 60 && carried.Top > before.Top + 20, $"Both hands together did not carry the window: {carried} from {before}.");
         OnCorners("after moving");
 
         await Follow(actions, pair.To((.34f, leftY + (palms.Left ? -.03f : .09f)), (.74f, rightY + (palms.Left ? .09f : -.03f))));
         var stretched = Visible(window);
         Require(stretched.Width > carried.Width + 150 && stretched.Height > carried.Height + 60 && stretched.Left < carried.Left - 40 && stretched.Right > carried.Right + 40,
             $"The hands apart did not stretch the window: {stretched} from {carried}.");
-        Require(actions.CornersWanted is Edges wanted && Close(wanted.Left, stretched.Left, 1.5) && Close(wanted.Right, stretched.Right, 1.5) && Close(wanted.Bottom, stretched.Bottom, 1.5),
+        // Older apps round the position and size independently in logical pixels.
+        double rounding = Application.HighDpiMode == HighDpiMode.PerMonitorV2 ? .5 : 2;
+        Require(actions.CornersWanted is Edges wanted && Close(wanted.Left, stretched.Left, rounding) && Close(wanted.Top, stretched.Top, rounding) &&
+            Close(wanted.Right, stretched.Right, rounding) && Close(wanted.Bottom, stretched.Bottom, rounding),
             $"The window is not where the hands want it: {stretched}, wanted {actions.CornersWanted}.");
         OnCorners("after resizing");
         DesktopChecks.Photo(photo);
 
         await Follow(actions, pair.To((.49f, palms.Left ? .46f : .50f), (.53f, palms.Left ? .46f : .50f)));
         var small = Visible(window);
-        bool older = Application.HighDpiMode != HighDpiMode.PerMonitorV2;
-        double scale = WindowGestureActions.MonitorDpi(small.Location) / 96d, least = older ? 280 * scale : Math.Max(190 * scale, 264), lowest = older ? 180 * scale : Math.Max(120 * scale, 172);
-        Require(small.Width <= least + 2 && small.Width > least - 16 * scale && small.Height <= lowest + 2 && small.Height > lowest - 16 * scale, $"Closing the hands did not stop at the window's smallest size: {window.Size}, visible {small}. {actions.LastResult.Message}");
+        // Compare with the test application's own minimum. Form.Size includes non-client borders.
+        Require(Close(window.Width, window.MinimumSize.Width, 2) && Close(window.Height, window.MinimumSize.Height, 2),
+            $"Closing the hands did not stop at the native minimum: {window.Size}, expected {window.MinimumSize}, visible {small}.");
 
         await Follow(actions, pair.To((.38f, leftY), (.64f, rightY)));
         var last = Visible(window);
@@ -782,10 +846,18 @@ internal static class HandFrameSignChecks
     {
         DesktopChecks.TakeForeground(dialog);
         await Task.Delay(150);
-        Require(!actions.Execute(WindowGestureActionChecks.GrabCompletion(), WindowGestureActionChecks.ClawFrame(1, 10_000, .5f, .5f), true).Success, "The claw took hold of a dialog.");
+        var (original, owner) = (Visible(dialog), Visible(window));
+        Require(actions.Execute(WindowGestureActionChecks.GrabCompletion(), WindowGestureActionChecks.ClawFrame(1, 10_000, .2f, .2f), true).Success,
+            $"The claw did not take hold of a dialog: {actions.LastResult.Message}");
+        await Task.Delay(160);
+        var moved = Visible(dialog);
+        Require(moved != original && moved.Size == original.Size && Visible(window) == owner, $"Claw failed to move only the dialog: {moved} from {original}.");
+        actions.Cancel();
         var pair = new Pair(true, false, (.36f, .42f), (.64f, .6f));
-        var (before, owner) = (Visible(dialog), Visible(window));
         Require(actions.Execute(pair.Completion, pair.Frame(), true) is { Success: true } result && result.Message.Contains("fixed", StringComparison.Ordinal), $"The dialog was not held: {actions.LastResult.Message}");
+        await Task.Delay(160);
+        var before = Visible(dialog);
+        Require(before != moved && before.Size == original.Size && Visible(window) == owner, $"Two-hand lock failed to place only the dialog: {before} from {moved}.");
         await Follow(actions, pair.To((.28f, .40f), (.60f, .58f)));
         var after = Visible(dialog);
         Require(after.Size == before.Size && after.Left < before.Left - 60 && Visible(window) == owner, $"The dialog did not move whole: {after} from {before}.");
@@ -798,20 +870,52 @@ internal static class HandFrameSignChecks
         DesktopChecks.TakeForeground(window);
         window.WindowState = FormWindowState.Maximized;
         await Task.Delay(400);
-        var area = WindowGestureActions.PhysicalWorkingArea(window.Handle);
-        var pair = new Pair(true, false, (.3f, .35f), (.7f, .65f));
-        Require(actions.Execute(pair.Completion, pair.Frame(), true).Success, $"The maximized window was not held: {actions.LastResult.Message}");
-        await Follow(actions, Enumerable.Range(0, 14).Select(_ => pair.Frame()));
+        var area = WindowGestureActions.PhysicalBounds(window.Handle);
+        var pair = new Pair(true, false, (.25f, .3f), (.75f, .7f));
+        var frameAtLock = pair.Frame();
+        var expected = new CornerGrip(pair.Completion, frameAtLock).Follow(default, Edges.Of(area), default, true);
+        Require(actions.Execute(pair.Completion, frameAtLock, true).Success, $"The maximized window was not held: {actions.LastResult.Message}");
+        // No second observation. The indicator timer settles the restored frame using both original lock points.
+        for (int i = 0; i < 50 && actions.CornersWanted is null; i++) await Task.Delay(16);
+        Require(actions.CornersWanted is not null, $"Restore required another camera frame: {actions.LastResult.Message}");
+        await Task.Delay(120);
         var off = Visible(window);
-        // An older program's window keeps its invisible borders inside the screen, too.
-        int borders = Application.HighDpiMode == HighDpiMode.PerMonitorV2 ? 4 : 30;
-        Require(window.WindowState == FormWindowState.Normal && Math.Abs(off.Width - area.Width) <= borders && Math.Abs(off.Height - area.Height) <= borders && Math.Abs(off.Left - area.Left) <= borders,
-            $"The maximized window came off as {off}, working area {area}.");
+        Require(window.WindowState == FormWindowState.Normal && Close(off.Left, expected.Left) && Close(off.Top, expected.Top) &&
+            Close(off.Right, expected.Right) && Close(off.Bottom, expected.Bottom), $"The maximized window restored to {off}, expected {expected}.");
         await Follow(actions, pair.To((.4f, .42f), (.6f, .58f)));
         var smaller = Visible(window);
         Require(smaller.Width < off.Width - 300 && smaller.Height < off.Height - 120 && smaller.Left > off.Left + 100, $"Closing the hands left it at {smaller} from {off}.");
+        await Follow(actions, pair.To((.025f, .02f), (.975f, .98f)));
+        CheckFullDisplay("while held");
         actions.Cancel();
+
+        // Restore from maximized and request every physical pixel immediately, with no follow-up camera data.
+        foreach (bool upperLeft in new[] { true, false })
+        {
+            window.WindowState = FormWindowState.Maximized;
+            await Task.Delay(300);
+            var edge = new Pair(upperLeft, !upperLeft, (.025f, upperLeft ? .02f : .98f), (.975f, upperLeft ? .98f : .02f));
+            var single = edge.Frame();
+            Require(single.Left.Corner != WindowCorner.None && single.Right.Corner != WindowCorner.None, "The corner fixture did not produce both signs.");
+            Require(actions.Execute(edge.Completion, single, true).Success, "Full-display lock failed.");
+            for (int i = 0; i < 50 && actions.CornersWanted is null; i++) await Task.Delay(16);
+            await Task.Delay(150);
+            Require(window.WindowState == FormWindowState.Normal && actions.CornersWanted == Edges.Of(area),
+                $"First lock did not request every pixel: {actions.CornersWanted} on {area}.");
+            CheckFullDisplay(upperLeft ? "at upper-left lock" : "at lower-left lock");
+            actions.Cancel();
+        }
         window.WindowState = FormWindowState.Normal;
+
+        void CheckFullDisplay(string when)
+        {
+            var full = Visible(window);
+            int tolerance = Application.HighDpiMode == HighDpiMode.PerMonitorV2 ? 0 : 2;
+            Require(Close(full.Left, area.Left, tolerance) && Close(full.Top, area.Top, tolerance) &&
+                Close(full.Right, area.Right, tolerance) && Close(full.Bottom, area.Bottom, tolerance),
+                $"Both hands should span every visible edge {when}: {full}, monitor {area}.");
+            Console.WriteLine($"PASS full display {when}: {full}, monitor {area}.");
+        }
     }
 
     private static async Task OneHand(WindowGestureActions actions, Form window)
@@ -821,9 +925,12 @@ internal static class HandFrameSignChecks
         DesktopChecks.TakeForeground(window);
         await Task.Delay(150);
         var pair = new Pair(true, false, (.3f, .4f), (.6f, .5f));
-        var before = Visible(window);
+        var original = Visible(window);
         var result = actions.Execute(Completion(GestureHandCondition.Indifferent, BackRight, lockLeft: false), pair.Frame(first: Gone), true);
-        Require(result.Success && actions is { IsGrabbing: true, IsHoldingCorners: false } && actions.Indicator is { HeldCorner: WindowCorner.LowerRight } shape && shape.Corner == Edges.At(before, WindowCorner.LowerRight),
+        await Task.Delay(160);
+        var before = Visible(window);
+        Require(before != original && before.Size == original.Size, $"Single-frame lock failed to place the window: {before} from {original}.");
+        Require(result.Success && actions is { IsGrabbing: true, IsHoldingCorners: false } && actions.Indicator is { HeldCorner: WindowCorner.UpperLeft } shape && shape.Corner == Edges.At(before, WindowCorner.UpperLeft),
             $"One locked frame did not hold its corner: {result.Message}, {actions.Indicator?.Corner}, {before}.");
         for (int i = 1; i <= 20; i++)
         {
@@ -833,7 +940,7 @@ internal static class HandFrameSignChecks
         }
         await Task.Delay(200);
         var after = Visible(window);
-        Require(after.Size == before.Size && after.Left > before.Left + 40 && after.Top > before.Top + 20 && actions.Indicator!.Corner == Edges.At(after, WindowCorner.LowerRight),
+        Require(after.Size == before.Size && after.Left > before.Left + 40 && after.Top > before.Top + 20 && actions.Indicator!.Corner == Edges.At(after, WindowCorner.UpperLeft),
             $"One hand did not move the window by its corner: {after} from {before}, lock shape {actions.Indicator!.Corner}.");
         actions.Cancel();
     }

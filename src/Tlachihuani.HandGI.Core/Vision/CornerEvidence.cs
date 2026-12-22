@@ -42,6 +42,8 @@ internal static class CornerEvidence
     internal const float GapEnter = .85f, GapKeep = .6f;
     /// <summary>How far the thumb tip lies outside the index knuckle, away from the other fingers, over the hand's length.</summary>
     internal const float ThumbEnter = .2f, ThumbKeep = .05f;
+    /// <summary>Minimum visible distance from thumb tip to the index axis, in hand lengths, for a tilted palm.</summary>
+    private const float ProjectedThumbKeep = .25f;
     /// <summary>How far the index finger may tilt from level, in degrees.</summary>
     internal const float TiltEnter = 35, TiltKeep = 55;
 
@@ -54,7 +56,7 @@ internal static class CornerEvidence
     /// <param name="Shown">The corner this hand clearly frames; None otherwise.</param>
     /// <param name="Held">The corner it still frames on the weaker evidence that keeps a held one; never starts one.</param>
     /// <param name="Framing">Index straight, thumb apart, the others folded, whatever the direction: never a fist nor a thumb sign.</param>
-    /// <param name="Unsure">The hand is in view but too little of it is inside the picture: neither holding nor letting go.</param>
+    /// <param name="Unsure">The joints are clipped or the index still points inward but the thumb is ambiguous. Freeze until the tracking deadline.</param>
     internal readonly record struct Reading(WindowCorner Shown, WindowCorner Held, bool Framing, bool Unsure);
 
     /// <param name="side">0 = the subject's left hand, 1 = the right; with any other value no corner is decided.</param>
@@ -84,7 +86,8 @@ internal static class CornerEvidence
         float joint = Vector3.Distance(wrist, points[IndexMiddle]);
         float straight = joint > 0 ? Vector3.Distance(wrist, points[IndexTip]) / joint : 0;
         float pointX = points[IndexTip].X - points[IndexKnuckle].X, pointY = points[IndexTip].Y - points[IndexKnuckle].Y;
-        float seen = MathF.Sqrt(pointX * pointX + pointY * pointY) / length;
+        float projectedIndex = MathF.Sqrt(pointX * pointX + pointY * pointY);
+        float seen = projectedIndex / length;
         float gap = Vector3.Distance(points[ThumbTip], points[IndexTip]) / length;
         float outside = Vector3.Dot(points[ThumbTip] - points[IndexKnuckle], points[IndexKnuckle] - points[LittleKnuckle]) / (knuckles * length);
         int folded = 0, raised = 0;
@@ -107,11 +110,31 @@ internal static class CornerEvidence
 
         // Camera coordinates: the user's left hand points to the picture's left, the right hand to its right.
         float tilt = MathF.Abs(MathF.Atan2(pointY, side == 1 ? pointX : -pointX)) * (180 / MathF.PI);
-        var held = pointing && raised < FoldedFingersNeeded && outside >= ThumbKeep && tilt <= TiltKeep
-            ? Corner(side, Palm(points, side)) : WindowCorner.None;
-        bool shown = framing && straight >= IndexEnter && gap >= GapEnter && outside >= ThumbEnter && tilt <= TiltEnter &&
+        bool palm = Palm(points, side);
+        bool clearIndex = pointing && straight >= IndexEnter && gap >= GapEnter && tilt <= TiltEnter &&
             BackOfHandEvidence.Facing(observation, side) != 0;
-        return new(shown ? held : WindowCorner.None, held, framing, false);
+        bool shown = framing && clearIndex && outside >= ThumbEnter;
+        bool thumbOut = outside >= ThumbKeep;
+        if (!thumbOut && clearIndex && raised == 0)
+        {
+            // When reaching outward the thumb can rotate toward the wrist. Its projection onto the
+            // 3D knuckle line then changes sign even though the thumb and index still form a clear L.
+            // The signed perpendicular distance in the picture preserves that evidence for a hold.
+            // It must point down for a palm and up for a back, with no other raised finger.
+            var thumb = points[ThumbTip] - points[IndexKnuckle];
+            float cross = pointX * thumb.Y - pointY * thumb.X;
+            float spread = palm == (side == 0) ? -cross : cross;
+            thumbOut = spread >= ProjectedThumbKeep * length * projectedIndex;
+        }
+        var held = pointing && raised < FoldedFingersNeeded && thumbOut && tilt <= TiltKeep
+            ? Corner(side, palm) : WindowCorner.None;
+        // In low light the thumb can disappear against the palm for several
+        // frames while the index still points straight into the rectangle.
+        // Freeze the grip without accepting a new sign or moving the window.
+        // A folded index, an opening hand or a clear turn still releases.
+        bool uncertain = held == WindowCorner.None && pointing && straight >= IndexEnter &&
+            tilt <= TiltEnter && raised < FoldedFingersNeeded;
+        return new(shown ? held : WindowCorner.None, held, framing, uncertain);
     }
 
     /// <summary>The corner that this hand's frame holds with its palm, or its back, to the camera.</summary>

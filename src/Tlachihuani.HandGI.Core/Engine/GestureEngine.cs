@@ -53,8 +53,10 @@ public sealed class GestureEngine : IAsyncDisposable
 
     private EngineOptions _options = new();
     private HandTrackerOptions _trackerOptions = new();
-    private GestureProfile _profile;
-    private GestureProfile? _pendingProfile;
+    // Publish both references together. Camera startup must neither copy a profile the UI
+    // is editing nor clear a newer edit that arrived while the tracker was starting.
+    private sealed record ProfileSnapshot(GestureProfile Original, GestureProfile Runtime);
+    private ProfileSnapshot _publishedProfile;
     /// <summary>The processing thread's own copy of the profile (see <see cref="GestureProfile.RuntimeCopy"/>).</summary>
     private GestureProfile _active;
     private GestureDecider? _decider;
@@ -109,8 +111,9 @@ public sealed class GestureEngine : IAsyncDisposable
         _volume = volume;
         _log = log;
         _keys = new PageKeys(log);
-        _profile = profile ?? GestureProfile.CreateDefault();
-        _active = _profile.RuntimeCopy();
+        profile ??= GestureProfile.CreateDefault();
+        _active = profile.RuntimeCopy();
+        _publishedProfile = new ProfileSnapshot(profile, _active);
     }
 
     /// <summary>Classes of the own-gesture head the GPU must score: "not one of yours" + your learned gestures.</summary>
@@ -161,7 +164,7 @@ public sealed class GestureEngine : IAsyncDisposable
     public bool CpuDecode { get; private set; }
     public SchedulingDecision? Scheduling { get; private set; }
     public EngineOptions Options => _options;
-    public GestureProfile Profile => _profile;
+    public GestureProfile Profile => Volatile.Read(ref _publishedProfile).Original;
     public bool IsRunning => _thread is not null;
     public long FramesProcessed => Interlocked.Read(ref _frames);
     public double Fps => _intervalEma > 0 ? 1000.0 / _intervalEma : 0;
@@ -328,11 +331,10 @@ public sealed class GestureEngine : IAsyncDisposable
         _searchMs = 0;
         _handSeen100ns = _processed100ns = 0;
         _tracker = new HandTracker(_palmModel, _handModel, _gestures, _trackerOptions, _log);
-        var profile = _profile.RuntimeCopy();
+        var profile = Volatile.Read(ref _publishedProfile).Runtime;
         _active = profile;
         _tracker.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));
         _decider = new GestureDecider(profile, _volume, ActionsArmed, _keys);
-        Volatile.Write(ref _pendingProfile, null);
         _slot = new LatestFrameSlot();
         _stop = false;
 
@@ -438,9 +440,7 @@ public sealed class GestureEngine : IAsyncDisposable
     public void SetProfile(GestureProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        _profile = profile;
-        var runtime = profile.RuntimeCopy();
-        Volatile.Write(ref _pendingProfile, runtime);
+        Volatile.Write(ref _publishedProfile, new ProfileSnapshot(profile, profile.RuntimeCopy()));
     }
 
     public void SetMirror(bool mirror)
@@ -841,8 +841,8 @@ public sealed class GestureEngine : IAsyncDisposable
 
     private void ApplyPendingProfile()
     {
-        var profile = Interlocked.Exchange(ref _pendingProfile, null);
-        if (profile is null) return;
+        var profile = Volatile.Read(ref _publishedProfile).Runtime;
+        if (ReferenceEquals(profile, _active)) return;
         _active = profile;
         // Keep model output indices and action mappings on the same profile for every frame.
         _tracker?.SetClassifier(profile.IsTrained ? profile.Weights : null, HeadClasses(profile));

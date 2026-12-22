@@ -29,17 +29,17 @@ internal static class ClawGrabChecks
             VerifyRuntimeLock();
             Console.WriteLine("PASS a Claw open → Claw closed gesture completes with the right hand's Lock and stays latched while held");
             VerifyTracker();
-            Console.WriteLine("PASS grab tracking: follows the palm, freezes at once while letting go, releases, waits for a lost hand and never jumps on return");
+            Console.WriteLine("PASS grab tracking: follows the palm, freezes at once while letting go, releases, waits for a lost hand and reacquires at the current position");
             VerifyFilter();
             Console.WriteLine("PASS One Euro filter: steady at rest, catches up in motion");
             VerifyFrameRoom();
             Console.WriteLine("PASS camera room from joints: each side is exactly how far the hand can slide before the claw (or the whole hand) leaves the picture; mirrored, shared, and carried with the hand frame");
             VerifyCameraReach();
-            Console.WriteLine("PASS camera edges = screen edges: no jump when the claw closes, the camera's usable edges reach the screen's, gains stay within 0.5-3x, the edge band glides only past where the grab began, the glide stops at the last screen edge, and a hand without room keeps the plain mapping");
+            Console.WriteLine("PASS camera-to-screen lock: every pixel across the available travel, negative monitor origins, clamp and fallback");
             VerifyEdgeTracking();
-            Console.WriteLine("PASS grab tracking at the camera's edges: limits measured on every frame (mirrored, two hands shared), a hand that leaves through an edge is named and waited for 1.2 s, one lost mid-picture lets go after 0.4 s, every new starting point is counted");
+            Console.WriteLine("PASS grab tracking at the camera's edges: limits measured on every frame (mirrored, two hands shared), a hand that leaves through an edge is named and waited for 1.2 s, one lost mid-picture lets go after 0.4 s, tracking resumes at the current position");
             VerifyPracticeReach();
-            Console.WriteLine("PASS Practice uses the same map: the sample window reaches the area's corner, glides while the hand is at the camera's edge, and the camera map names the edge the hand left through");
+            Console.WriteLine("PASS Practice maps immediately at lock, holds at edges and shows tracking loss");
             VerifyScaledWindow();
             RenderGallery(output);
             Console.WriteLine($"PASS sign pictures, lock shapes and camera maps rendered for review: {output}");
@@ -305,38 +305,38 @@ internal static class ClawGrabChecks
         float x = .5f;
         for (int i = 0; i < 20; i++) tracker.Update(Claw(++sequence, time += 33, closed: true, x: x += .01f));
         for (int i = 0; i < 15; i++) tracker.Update(Claw(++sequence, time += 33, closed: true, x: x));
-        Require(tracker.State == GrabHold.Held && Math.Abs(tracker.OffsetX + .2) < .01 && Math.Abs(tracker.OffsetY) < .002,
-            $"The grab did not follow the palm: offset {tracker.OffsetX:0.000}, {tracker.OffsetY:0.000}.");
+        Require(tracker.State == GrabHold.Held && Math.Abs(tracker.Mapped.X - .3) < .01 && Math.Abs(tracker.Mapped.Y - .5) < .002,
+            $"The grab did not follow the palm: position {tracker.Mapped.X:0.000}, {tracker.Mapped.Y:0.000}.");
         var unmirrored = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true) with { Mirror = false });
         for (int i = 0; i < 25; i++) unmirrored.Update(Claw(++sequence, time += 33, closed: true, x: .5f + Math.Min(i + 1, 10) * .01f) with { Mirror = false });
-        Require(Math.Abs(unmirrored.OffsetX - .1) < .01, $"An unmirrored camera moved the grab the wrong way: {unmirrored.OffsetX:0.000}.");
+        Require(Math.Abs(unmirrored.Mapped.X - .6) < .01, $"An unmirrored camera moved the grab the wrong way: {unmirrored.Mapped.X:0.000}.");
 
         // Hysteresis band: the grip loosens but stays held, and keeps following.
         tracker.Update(Claw(++sequence, time += 33, closed: true, x: x += .01f, held: true));
         Require(tracker.State == GrabHold.Held, "The looser keep band dropped the grab.");
 
         // Letting go: the first opening frame freezes the grab; the window must not drift while the fingers open.
-        double frozen = tracker.OffsetX;
+        double frozen = tracker.Mapped.X;
         Require(tracker.Update(Claw(++sequence, time += 33, closed: false, x: x + .05f)) == GrabHold.Slipping, "Opening the claw did not freeze the grab.");
-        Require(tracker.OffsetX == frozen, "The grab moved while the claw opened.");
+        Require(tracker.Mapped.X == frozen, "The grab moved while the claw opened.");
         // Released after two opening frames spanning the release time (three frames at 30 per second).
         Require(tracker.Update(Claw(++sequence, time += 33, closed: false, x: x + .10f)) == GrabHold.Slipping, "One camera frame released the grab.");
         Require(tracker.Update(Claw(++sequence, time += 33, closed: false, x: x + .15f)) == GrabHold.Released, "The opened claw did not release the grab.");
-        Require(tracker.OffsetX == frozen && tracker.ReleaseReason == "the claw opened", $"Release moved the grab or gave a wrong reason: {tracker.ReleaseReason}.");
+        Require(tracker.Mapped.X == frozen && tracker.ReleaseReason == "the claw opened", $"Release moved the grab or gave a wrong reason: {tracker.ReleaseReason}.");
 
-        // A single noisy frame does not release: closing again re-anchors without a jump.
+        // A single noisy frame does not release: closing again re-anchors at the current position.
         var steady = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
         steady.Update(Claw(++sequence, time += 33, closed: false, x: .7f));
         Require(steady.Update(Claw(++sequence, time += 33, closed: true, x: .7f)) == GrabHold.Held, "One noisy frame released the grab.");
         for (int i = 0; i < 10; i++) steady.Update(Claw(++sequence, time += 33, closed: true, x: .7f));
-        Require(Math.Abs(steady.OffsetX) < .002, $"The grab jumped by the movement made while frozen: {steady.OffsetX:0.000}.");
+        Require(Math.Abs(steady.Mapped.X - .3) < .002, $"The grab failed to resume at its current position: {steady.Mapped.X:0.000}.");
 
         // A hand that leaves the camera: the grab waits, then lets go after the lost time.
         var lost = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
         var gone = new GestureFrame(++sequence, time += 33, new GestureHandSample(false, 0, null, 0, 0, 0), new GestureHandSample(false, 0, null, 0, 0, 0));
         Require(lost.Update(gone) == GrabHold.Lost, "A missing hand did not pause the grab.");
         Require(lost.Update(Claw(++sequence, time += 100, closed: true, x: .6f)) == GrabHold.Held, "The returning hand did not resume the grab.");
-        Require(Math.Abs(lost.OffsetX) < .002, "The grab jumped when the hand came back.");
+        Require(Math.Abs(lost.Mapped.X - .4) < .002, "The grab did not recover at the current hand position.");
         lost.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time += 33 });
         Require(lost.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time += GrabTracker.LostMilliseconds + 10 }) == GrabHold.Released &&
             lost.ReleaseReason == "the hand left the camera", "A hand gone for too long did not end the grab.");
@@ -344,7 +344,7 @@ internal static class ClawGrabChecks
         // Another hand appearing in view never steals the grab.
         var stolen = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
         var other = Claw(++sequence, time += 33, closed: true, x: .9f) with { Right = Sample(closed: true, x: .9f, track: 7) };
-        Require(stolen.Update(other) == GrabHold.Lost && Math.Abs(stolen.OffsetX) < .002, "A different tracked hand moved the grab.");
+        Require(stolen.Update(other) == GrabHold.Lost && Math.Abs(stolen.Mapped.X - .5) < .002, "A different tracked hand moved the grab.");
 
         // A mirrored camera change ends it at once.
         var mirror = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
@@ -446,137 +446,46 @@ internal static class ClawGrabChecks
 
     // ---- Camera edges = screen edges -------------------------------------------------------------------
 
-    // A 1920×1080 working area at (100, 50) holding an 800×600 window: its corner is flush with the screen's
-    // edges at x 100 and 1220, y 50 and 530. The camera stops seeing the grip at these palm places.
-    private static readonly (double Left, double Top, double Width, double Height) Area = (100, 50, 1920, 1080);
-    private static readonly (double Width, double Height) Size800 = (800, 600);
-    private static readonly CameraLimits Edges = new(.05, .10, .95, .90);
-    private const double FlushLeft = 100, FlushTop = 50, FlushRight = 1220, FlushBottom = 530;
-
     private static void VerifyCameraReach()
     {
-        // The usable range: x .07-.93 less a .07 band on each side is .14-.86; y .12-.88 is .19-.81.
-        var hand = (X: .5, Y: .5);
-        var corner = (X: 660.0, Y: 290.0);
-        var map = CameraReach.Begin(hand, Edges, corner, Size800, Area);
-        Require(map.X.Matched && map.Y.Matched && About(map.X.RangeLow, .14) && About(map.X.RangeHigh, .86) &&
-            About(map.Y.RangeLow, .19) && About(map.Y.RangeHigh, .81),
-            $"The usable camera range is wrong: x {map.X.RangeLow:0.000}-{map.X.RangeHigh:0.000}, y {map.Y.RangeLow:0.000}-{map.Y.RangeHigh:0.000}.");
-        // No jump: while the hand stays where the claw closed, the window stays where it was.
-        var still = map.Follow(hand, 1 / 30.0);
-        Require(still.X == corner.X && still.Y == corner.Y && still.Pushing == CameraEdge.None, $"The window jumped when the claw closed: {still}.");
-        // The camera's usable corners put the window flush with the screen's corners.
-        var topLeft = map.Follow((map.X.RangeLow, map.Y.RangeLow), 1 / 30.0);
-        Require(About(topLeft.X, FlushLeft) && About(topLeft.Y, FlushTop) && topLeft.Pushing == CameraEdge.None,
-            $"The camera's usable top-left did not put the window flush with the screen's top-left: {topLeft}.");
-        var bottomRight = map.Follow((map.X.RangeHigh, map.Y.RangeHigh), 1 / 30.0);
-        Require(About(bottomRight.X, FlushRight) && About(bottomRight.Y, FlushBottom) && bottomRight.Pushing == CameraEdge.None,
-            $"The camera's usable bottom-right did not put the window flush with the screen's bottom-right: {bottomRight}.");
-        // In between the window only moves the way the hand moves, and coming back brings it back exactly.
-        double previous = double.NegativeInfinity;
-        for (double x = map.X.RangeLow; x <= map.X.RangeHigh + 1e-9; x += .01)
-        {
-            double placed = map.Follow((x, hand.Y), 0).X;
-            Require(placed >= previous - 1e-9, "The window moved backward while the hand moved one way.");
-            previous = placed;
-        }
-        var back = map.Follow(hand, 1 / 30.0);
-        Require(back.X == corner.X && back.Y == corner.Y, $"The window did not come back with the hand: {back}.");
-        // Far past the camera's edges the map stops at the screen's edges: only the glide goes further.
-        var beyond = map.Follow((-.5, 2.0), 0);
-        Require(About(beyond.X, FlushLeft) && About(beyond.Y, FlushBottom), $"The map carried the window past the screen's edges: {beyond}.");
+        var limits = new CameraLimits(.05, .10, .95, .90);
+        var screen = new Edges(100, 50, 2020, 1130);
+        var center = CameraReach.Normalize((.5, .5), limits);
+        var (x, y) = CameraReach.Move(center, screen);
+        Require(About(x, 1059.5) && About(y, 589.5), $"Camera center did not place the upper-left at screen center: {x}, {y}.");
+        var at = CameraReach.Normalize((.285, .69), limits);
+        Require(About(at.X, .25) && About(at.Y, .75), $"The usable camera range did not map linearly: {at}.");
+        Require(CameraReach.Normalize((-.5, 1.4), limits) == (0, 1) &&
+            CameraReach.Normalize((1.4, -.5), null) == (1, 0), "An out-of-picture point escaped the screen.");
+        // A malformed or too narrow measurement affects only its own axis.
+        var narrow = CameraReach.Normalize((.2, .69), limits with { Left = .45, Right = .55 });
+        Require(About(narrow.X, .2) && About(narrow.Y, .75) &&
+            CameraReach.Normalize((.2, .7), new CameraLimits(double.NaN, 0, 1, double.PositiveInfinity)) == (.2, .7),
+            "Bad camera room changed a valid axis or produced an invalid coordinate.");
 
-        // Angela's case: the claw closes near the camera's top-left while the window sits low on the right.
-        var lowRight = (X: 1180.0, Y: 500.0);
-        var nearCorner = (X: .18, Y: .22);
-        var angela = CameraReach.Begin(nearCorner, Edges, lowRight, Size800, Area);
-        // Toward the near edges the gain is at its most, three times the plain one; toward the far ones at its least.
-        Require(About(angela.X.SlopeLow, CameraReach.MaximumGain * Area.Width) && About(angela.Y.SlopeLow, CameraReach.MaximumGain * Area.Height) &&
-            About(angela.X.SlopeHigh, CameraReach.MinimumGain * Area.Width) && About(angela.Y.SlopeHigh, CameraReach.MinimumGain * Area.Height),
-            $"The gain limits were not applied: x {angela.X.SlopeLow / Area.Width:0.00}x/{angela.X.SlopeHigh / Area.Width:0.00}x, " +
-            $"y {angela.Y.SlopeLow / Area.Height:0.00}x/{angela.Y.SlopeHigh / Area.Height:0.00}x.");
-        foreach (double at in new[] { .1, .15, .3, .5, .7, .85, .9 })
-            foreach (double c in new[] { FlushLeft, 400, 660, 1000, FlushRight, 1500 })
+        // Every integer destination is reachable. Include desktops left of and above the primary screen.
+        foreach (var area in new[] { screen, new Edges(-2560, -640, 0, 960), new Edges(0, 0, 3840, 2160) })
+        {
+            int dx = Math.Max(0, (int)area.Width - 1), dy = Math.Max(0, (int)area.Height - 1);
+            for (int i = 0; i <= Math.Max(dx, dy); i++)
             {
-                var m = CameraReach.Begin((at, .5), Edges, (c, 290), Size800, Area);
-                foreach (double slope in new[] { m.X.SlopeLow, m.X.SlopeHigh })
-                    Require(slope >= CameraReach.MinimumGain * Area.Width - 1e-6 && slope <= CameraReach.MaximumGain * Area.Width + 1e-6,
-                        $"A gain left its limits: {slope / Area.Width:0.000}x for a hand at {at} and a corner at {c}.");
+                int ix = Math.Min(i, dx), iy = Math.Min(i, dy);
+                var hand = (.07 + .86 * ix / Math.Max(dx, 1), .12 + .76 * iy / Math.Max(dy, 1));
+                var point = CameraReach.Move(CameraReach.Normalize(hand, limits), area);
+                Require(Math.Round(point.X) == area.Left + ix && Math.Round(point.Y) == area.Top + iy,
+                    $"Lost a pixel at {ix},{iy} on {area}: {point}.");
             }
-        // The hand goes into the top-left band and stays there: the window keeps gliding, its map starting again
-        // where the window is after every step (as a real grab does), until it is flush with the screen's top-left.
-        var deep = (X: .10, Y: .15);
-        var follow = angela;
-        var place = lowRight;
-        var reported = CameraEdge.None;
-        int frames = 0;
-        for (; frames < 300 && (place.X > FlushLeft || place.Y > FlushTop); frames++)
-        {
-            double t = Math.Min(1, (frames + 1) / 10.0);
-            var at = (X: nearCorner.X + (deep.X - nearCorner.X) * t, Y: nearCorner.Y + (deep.Y - nearCorner.Y) * t);
-            var (x, y, pushing) = follow.Follow(at, 1 / 30.0);
-            var placed = (X: Math.Max(FlushLeft, x), Y: Math.Max(FlushTop, y)); // the last screen edge stops it, as Reach does
-            Require(placed.X <= place.X + 1e-9 && placed.Y <= place.Y + 1e-9,
-                $"The window moved away from the edges the hand pushed toward: {placed} after {place}.");
-            if (pushing != CameraEdge.None) follow = CameraReach.Begin(at, Edges, placed, Size800, Area, follow);
-            reported |= WindowGestureActions.Unblocked(pushing, (x, y), placed);
-            place = placed;
         }
-        Require(place == (FlushLeft, FlushTop), $"The window did not glide to the screen's top-left: {place} after {frames} frames.");
-        Require(frames < 4 * 30, $"Gliding to the screen's corner took too long: {frames / 30.0:0.0} s.");
-        Require(reported == (CameraEdge.Left | CameraEdge.Top), $"The glide was not reported as up and left: {reported}.");
-        // Against the last screen edges the window glides no further, and no glide is reported.
-        var (lastX, lastY, lastPushing) = follow.Follow(deep, 1 / 30.0);
-        Require(lastPushing == (CameraEdge.Left | CameraEdge.Top) &&
-            WindowGestureActions.Unblocked(lastPushing, (lastX, lastY), (Math.Max(FlushLeft, lastX), Math.Max(FlushTop, lastY))) == CameraEdge.None,
-            "A window flush with the last screen edges still reported gliding.");
 
-        // A claw closed inside a band never sets the window gliding by itself: only going deeper than that does,
-        // and once the hand is back inside the range the band starts at the range again.
-        var inBand = CameraReach.Begin((.10, .5), Edges, corner, Size800, Area);
-        Require(inBand.Follow((.10, .5), 1 / 30.0).Pushing == CameraEdge.None && inBand.Follow((.11, .5), 1 / 30.0).Pushing == CameraEdge.None,
-            "Closing the claw inside a band set the window gliding.");
-        Require(inBand.Follow((.09, .5), 1 / 30.0).Pushing == CameraEdge.Left, "Going deeper into the band did not glide.");
-        inBand.Follow((.3, .5), 1 / 30.0);
-        Require(inBand.Follow((.12, .5), 1 / 30.0).Pushing == CameraEdge.Left, "Back from the range, the band did not start at the range again.");
-        // A map made while the window glides carries the glide on; a fresh one never glides by itself.
-        var gliding = CameraReach.Begin(hand, Edges, corner, Size800, Area);
-        gliding.Follow((.10, .5), 1 / 30.0);
-        Require(CameraReach.Begin((.10, .5), Edges, corner, Size800, Area, gliding).Follow((.10, .5), 1 / 30.0).Pushing == CameraEdge.Left &&
-            CameraReach.Begin((.10, .5), Edges, corner, Size800, Area).Follow((.10, .5), 1 / 30.0).Pushing == CameraEdge.None,
-            "A map made while gliding did not carry the glide on, or a fresh map glided by itself.");
-        // A stalled camera cannot throw the window: one glide step lasts a tenth of a second at most.
-        var stall = CameraReach.Begin(hand, Edges, corner, Size800, Area);
-        var thrown = stall.Follow((.07, .5), 10);
-        Require(About(thrown.X, FlushLeft - .1 * CameraReach.PushSpeed * Area.Width) && thrown.Pushing == CameraEdge.Left &&
-            About(stall.Follow((.07, .5), double.NaN).X, FlushLeft), $"A long or unknown time step threw the window: {thrown.X:0.0}.");
-        // A window that glided past the screen's edge is never pulled back by the map: it comes back with the hand.
-        var past = CameraReach.Begin(hand, Edges, (1500.0, 290.0), Size800, Area);
-        Require(past.Follow((.6, .5), 0).X == 1500 && past.Follow((.4, .5), 0).X < 1500,
-            "The map pulled back a window that lay past the screen's edge, or did not bring it back with the hand.");
-
-        // What the camera map shows: the hand between the limits (less the safety margin), and the range inside.
-        var view = CameraView.Of(map, hand, CameraEdge.None, CameraEdge.None) ?? throw new InvalidOperationException("A matched map showed no camera map.");
-        Require(About(view.X, .5, 1e-5) && About(view.Y, .5, 1e-5) && About(view.InnerLeft, .07 / .86, 1e-5) && About(view.InnerRight, .79 / .86, 1e-5) &&
-            About(view.InnerTop, .07 / .76, 1e-5) && About(view.InnerBottom, .69 / .76, 1e-5), $"The camera map is out of place: {view}.");
-        var outside = CameraView.Of(map, (-.3, 1.4), CameraEdge.Left, CameraEdge.Bottom) ?? throw new InvalidOperationException("No camera map outside.");
-        Require(outside.X == 0 && outside.Y == 1 && outside.Pushing == CameraEdge.Left && outside.Exited == CameraEdge.Bottom,
-            $"A hand outside the camera was not shown on the map's outline: {outside}.");
-        Require(view.Looks(view with { X = view.X + .001f }) && !view.Looks(view with { X = view.X + .01f }) &&
+        var view = CameraView.Of(center, CameraEdge.None);
+        var outside = CameraView.Of((0, 1), CameraEdge.Bottom);
+        Require(outside.Pushing == (CameraEdge.Left | CameraEdge.Bottom) && outside.Exited == CameraEdge.Bottom,
+            "The camera map lost its edge information.");
+        Require(view.Looks(view with { X = view.X + .001f }) && !view.Looks(view with { X = view.X + .1f }) &&
             !view.Looks(view with { Pushing = CameraEdge.Top }) && !view.Looks(view with { Exited = CameraEdge.Right }),
-            "The camera map is redrawn, or skipped, at the wrong times.");
-
-        // A hand without measured room keeps the plain mapping: one camera width per screen width, no glide, no map.
-        var plain = CameraReach.Begin(hand, null, corner, Size800, Area);
-        var moved = plain.Follow((.4, .6), 1 / 30.0);
-        Require(!plain.X.Matched && !plain.Y.Matched && About(moved.X, corner.X - .1 * Area.Width) && About(moved.Y, corner.Y + .1 * Area.Height) &&
-            moved.Pushing == CameraEdge.None && plain.Follow((-1, -1), 1).Pushing == CameraEdge.None &&
-            CameraView.Of(plain, hand, CameraEdge.None, CameraEdge.None) is null,
-            $"A hand without measured room did not keep the plain mapping: {moved}.");
-        var narrow = CameraReach.Begin(hand, new CameraLimits(.45, .10, .55, .90), corner, Size800, Area);
-        Require(!narrow.X.Matched && narrow.Y.Matched && CameraView.Of(narrow, hand, CameraEdge.None, CameraEdge.None) is null,
-            "An axis with too little room was matched anyway.");
+            "The indicator does not detect visible changes.");
     }
+
 
     // ---- Grab tracking at the camera's edges -------------------------------------------------------------
 
@@ -596,7 +505,7 @@ internal static class ClawGrabChecks
         // Mirrored like the preview: the palm at camera x .7 is at .3, and its left room is the camera's right room.
         var tracker = new GrabTracker(GrabCompletion(), RoomClaw(++sequence, time, .7f, .5f, room));
         Require(tracker.Limits is CameraLimits limits && About(limits.Left, .1) && About(limits.Top, .3) && About(limits.Right, .55) &&
-            About(limits.Bottom, .8) && tracker.Anchors == 1, $"The camera limits were not measured around the mirrored palm: {tracker.Limits}.");
+            About(limits.Bottom, .8), $"The camera limits were not measured around the mirrored palm: {tracker.Limits}.");
         tracker.Update(RoomClaw(++sequence, time += 33, .6f, .5f, room));
         Require(tracker.Limits is CameraLimits moved && About(moved.Left, .2) && About(moved.Right, .65),
             $"The camera limits were not measured again on the next frame: {tracker.Limits}.");
@@ -627,8 +536,7 @@ internal static class ClawGrabChecks
             atEdge.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time = lostAt + GrabTracker.OutOfViewMilliseconds - 20 }) == GrabHold.Lost,
             "A hand that left through an edge was let go before the longer wait was over.");
         // Back in view: held from a new starting point, so nothing jumps, and the edge is forgotten.
-        int anchors = atEdge.Anchors;
-        Require(atEdge.Update(RoomClaw(++sequence, time += 33, .6f, .5f, room)) == GrabHold.Held && atEdge.Anchors == anchors + 1 &&
+        Require(atEdge.Update(RoomClaw(++sequence, time += 33, .6f, .5f, room)) == GrabHold.Held &&
             atEdge.LostEdge == CameraEdge.None, "The hand coming back did not resume the grab from a new starting point.");
         // Leaving through the edge again and staying away ends the grab after the longer wait.
         atEdge.Update(RoomClaw(++sequence, time += 33, .85f, .5f, edge));
@@ -646,10 +554,6 @@ internal static class ClawGrabChecks
         var border = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true, x: .97f));
         border.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time += 33 });
         Require(border.Limits is null && border.LostEdge == CameraEdge.Left, $"A palm at the picture's border did not name its edge: {border.LostEdge}.");
-        // Rebasing (after Windows restored a maximized window) is a new starting point too.
-        var rebased = new GrabTracker(GrabCompletion(), RoomClaw(++sequence, time += 33, .5f, .5f, room));
-        rebased.Rebase();
-        Require(rebased.Anchors == 2, "Rebasing the grab was not counted as a new starting point.");
     }
 
     // Practice holds its sample window with the same map, the practice area playing the screen.
@@ -663,19 +567,15 @@ internal static class ClawGrabChecks
         // Camera x .82 is .18 from the left of the mirrored preview: the claw closes near the camera's left edge.
         preview.Complete(GestureDesktopAction.MoveWindow, RoomClaw(++sequence, time, .82f, .5f, Room(.82f, .5f)), GrabCompletion());
         Require(preview.Holding, "Practice did not hold the sample window.");
+        var first = preview.SampleCorner;
+        Require(About(first.X, (.18 - .08) / .84) && About(first.Y, (.5 - .22) / .71) &&
+            preview.Camera is { Pushing: CameraEdge.None }, $"Wrong first lock position in Practice: {first}, {preview.Camera}.");
         for (int i = 0; i < 3; i++) preview.Follow(RoomClaw(++sequence, time += 33, .82f, .5f, Room(.82f, .5f)));
-        Require(About(preview.SampleCorner.X, .2) && About(preview.SampleCorner.Y, .2) && preview.Camera is { Pushing: CameraEdge.None },
-            $"The practice window jumped when the claw closed: {preview.SampleCorner}, {preview.Camera}.");
-        // Into the left band and held there: the sample window glides to the area's left edge, then stops gliding.
-        bool glided = false;
-        for (int i = 1; i <= 90; i++)
-        {
-            float x = MathF.Min(.92f, .82f + i * .01f); // camera x up is toward the preview's left
-            preview.Follow(RoomClaw(++sequence, time += 33, x, .5f, Room(x, .5f)));
-            glided |= preview.Camera is { Pushing: CameraEdge.Left };
-        }
-        Require(glided && About(preview.SampleCorner.X, 0) && preview.Camera is { Pushing: CameraEdge.None },
-            $"Practice did not glide to the area's left edge: corner {preview.SampleCorner}, camera map {preview.Camera}.");
+        Require(preview.SampleCorner == first, "Stationary lock drifted.");
+        for (int i = 1; i <= 60; i++)
+            preview.Follow(RoomClaw(++sequence, time += 33, .94f, .5f, Room(.94f, .5f)));
+        Require(About(preview.SampleCorner.X, 0) && preview.Camera is { Pushing: CameraEdge.Left },
+            $"Practice did not stop at the left edge: corner {preview.SampleCorner}, camera map {preview.Camera}.");
         // The hand leaves through the left edge: the camera map names it.
         preview.Follow(new GestureFrame(++sequence, time += 33, NoHand, NoHand));
         Require(preview.GripLook == GrabIndicator.Look.Lost && preview.Camera is { Exited: CameraEdge.Left },
@@ -890,8 +790,8 @@ internal static class ClawGrabChecks
         {
             (GrabIndicator.Look.Held, 0.0, "Hand inside", Map(.45f, .55f)),
             (GrabIndicator.Look.Held, 0.0, "Near the edge", Map(.05f, .5f)),
-            (GrabIndicator.Look.Held, 0.0, "Gliding left", Map(.03f, .5f, CameraEdge.Left)),
-            (GrabIndicator.Look.Held, 0.0, "Gliding up-left", Map(.02f, .03f, CameraEdge.Left | CameraEdge.Top)),
+            (GrabIndicator.Look.Held, 0.0, "Left edge", Map(.03f, .5f, CameraEdge.Left)),
+            (GrabIndicator.Look.Held, 0.0, "Top left", Map(.02f, .03f, CameraEdge.Left | CameraEdge.Top)),
             (GrabIndicator.Look.Lost, 0.0, "Left at the top", Map(.5f, 0, exited: CameraEdge.Top)),
             (GrabIndicator.Look.Lost, 0.0, "Left top-left", Map(0, 0, exited: CameraEdge.Top | CameraEdge.Left)),
         };

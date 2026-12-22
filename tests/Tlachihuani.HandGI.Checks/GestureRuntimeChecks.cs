@@ -652,6 +652,16 @@ internal static class GestureRuntimeChecks
         run.Push(null, "Open hand", 200, rightConfidence: .95f); // Higher threshold catches up at existing depth 1.
         Require(run.Hold(null, "Closed fist").MatchCount == 2, "Late catch-up pruned the leading candidate.");
         Require(run.Hold(null, "Thumb down").Completion?.GestureId == lower.Id, "Leading sequence failed after late catch-up.");
+
+        higher.MinimumConfidence = lower.MinimumConfidence;
+        higher.Sequence.States[0].RightMotion = new GestureMotionSettings { ConfidencePercent = 90 };
+        var perSign = new Replay(lower, higher);
+        perSign.Push(null, "Open hand", rightConfidence: .65f);
+        perSign.Push(null, "Open hand", 200, rightConfidence: .65f);
+        perSign.Push(null, "Open hand", 40, rightConfidence: .95f);
+        perSign.Push(null, "Open hand", 200, rightConfidence: .95f);
+        Require(perSign.Hold(null, "Peace and love").Completion?.GestureId == higher.Id,
+            "A stricter per-hand candidate was lost while the same starting sign grew clearer.");
     }
 
     private static void NoFreshRoot()

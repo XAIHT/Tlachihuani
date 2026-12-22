@@ -11,7 +11,7 @@ using Tlachihuani.Tray;
 namespace HandGI.App;
 
 // HandGI's window for everyone: which sign does what, which camera HandGI watches, and a place to
-// try the signs. How the recognition works is not set here; that is the expert view.
+// try the signs. Each static sign can follow the profile or use its own recognition and action settings.
 internal sealed class SettingsForm : StudioForm
 {
     internal static readonly GestureAction[] Choices =
@@ -72,7 +72,7 @@ internal sealed class SettingsForm : StudioForm
     private int tick;
     private bool busy, loading, selfEdit, camerasAsked, listingCameras, fitQueued;
     // Each sign's name and hint, so FitSigns can give them the lines they need.
-    private readonly List<(TableLayoutPanel Names, Label Name, Label Hint)> signText = new();
+    private readonly List<(TableLayoutPanel Row, TableLayoutPanel Names, Label Name, Label Hint, ComboBox Action, CheckBox On, bool Mine)> signText = new();
     private string notice = "";
     private DateTime noticeUntil;
     private (int Sign, string What, DateTime When) lastAction;
@@ -288,7 +288,7 @@ internal sealed class SettingsForm : StudioForm
         var profile = app.Profile;
         var sign = profile.Classes[index];
         bool mine = !sign.IsReadyMade;
-        var row = Studio.Grid(mine ? [42, -1, 196, 56, 96] : [42, -1, 196, 56], [-1]);
+        var row = Studio.Grid([42, -1, 196, 56, 92], [-1, 0]);
         var emoji = Studio.Label(sign.Emoji, EmojiFont, Studio.Text);
         emoji.TextAlign = ContentAlignment.MiddleCenter;
         row.Controls.Add(emoji, 0, 0);
@@ -301,7 +301,6 @@ internal sealed class SettingsForm : StudioForm
         name.AutoEllipsis = hint.AutoEllipsis = false;
         names.Controls.Add(name, 0, 1);
         names.Controls.Add(hint, 0, 2);
-        signText.Add((names, name, hint));
         row.Controls.Add(names, 1, 0);
         var action = Choice($"What {sign.Name} does");
         foreach (var choice in Choices) action.Items.Add(Describe(choice));
@@ -315,11 +314,21 @@ internal sealed class SettingsForm : StudioForm
         on.AccessibleName = sign.Locked ? $"{sign.Name} locked by a gesture" : $"{sign.Name} on";
         on.CheckedChanged += (_, _) => SetEnabled(index, on.Checked);
         row.Controls.Add(on, 3, 0);
+        signText.Add((row, names, name, hint, action, on, mine));
+        var buttons = Studio.Grid([-1], mine ? [-1, 30, 4, 30, -1] : [-1, 32, -1]);
+        var settings = new StudioButton("Settings…")
+        {
+            Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0), AccessibleName = $"Settings for {sign.Name}",
+        };
+        settings.Click += (_, _) => EditSignSettings(profile, sign);
+        buttons.Controls.Add(settings, 0, 1);
+        row.Controls.Add(buttons, 4, 0);
+        row.SetRowSpan(buttons, 2);
         if (mine)
         {
-            var remove = new StudioButton("Remove", ButtonTone.Danger) { AccessibleName = $"Remove {sign.Name}", Anchor = AnchorStyles.Left };
+            var remove = new StudioButton("Remove", ButtonTone.Danger) { AccessibleName = $"Remove {sign.Name}", Dock = DockStyle.Fill, Margin = settings.Margin };
             remove.Click += async (_, _) => await RemoveAsync(index);
-            row.Controls.Add(remove, 4, 0);
+            buttons.Controls.Add(remove, 0, 3);
         }
         return row;
     }
@@ -341,12 +350,25 @@ internal sealed class SettingsForm : StudioForm
             signList.SuspendLayout();
             for (int i = 0; i < signText.Count; i++)
             {
-                var (names, name, hint) = signText[i];
+                var (row, names, name, hint, action, on, mine) = signText[i];
+                // On narrow displays place the action below the text. Keep both commands available
+                // for taught signs even while the list is fitting itself around the scrollbar.
+                bool compact = width < LogicalToDeviceUnits(592);
+                int controlsHeight = compact ? LogicalToDeviceUnits(34) : 0;
+                if (row.RowStyles[1].Height != controlsHeight)
+                {
+                    row.SuspendLayout();
+                    row.RowStyles[1].Height = controlsHeight;
+                    row.SetColumnSpan(names, compact ? 3 : 1);
+                    row.SetRow(action, compact ? 1 : 0);
+                    row.SetRow(on, compact ? 1 : 0);
+                    row.ResumeLayout(true);
+                }
                 int nameHeight = Math.Max(nameLine, TextRenderer.MeasureText(graphics, name.Text, name.Font, new Size(Math.Max(1, name.Width), 10000), flags).Height);
                 int hintHeight = Math.Max(hintLine, TextRenderer.MeasureText(graphics, hint.Text, hint.Font, new Size(Math.Max(1, hint.Width), 10000), flags).Height);
                 names.RowStyles[1].Height = nameHeight;
                 names.RowStyles[2].Height = hintHeight;
-                signList.RowStyles[i].Height = Math.Max(rowHeight, nameHeight + hintHeight + spare);
+                signList.RowStyles[i].Height = Math.Max(mine ? LogicalToDeviceUnits(70) : rowHeight, nameHeight + hintHeight + spare + controlsHeight);
             }
             signList.ResumeLayout(true);
         }
@@ -386,6 +408,21 @@ internal sealed class SettingsForm : StudioForm
         });
     }
 
+    private void EditSignSettings(GestureProfile profile, GestureClass sign)
+    {
+        if (busy || app.Profile != profile || !profile.Classes.Contains(sign)) return;
+        using var paused = app.SuspendGestureActions();
+        using var editor = new StaticSignSettingsForm(sign, profile.Decision);
+        if (editor.ShowDialog(this) != DialogResult.OK) return;
+        if (app.Profile != profile || !profile.Classes.Contains(sign))
+        {
+            ShowNotice("The sign list changed. Open the sign again to edit its settings.");
+            return;
+        }
+        sign.Decision = editor.Value;
+        Save($"Updated settings for {sign.Name}");
+    }
+
     private void SetAction(int index, GestureAction action)
     {
         var sign = app.Profile.Classes[index];
@@ -409,7 +446,7 @@ internal sealed class SettingsForm : StudioForm
             app.SaveProfile();
             TraceLog.I("HandGI sign: " + change);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             TraceLog.E("HandGI could not save the signs", ex);
             ShowNotice("The change works now, but it could not be saved: " + ex.Message);
@@ -754,7 +791,7 @@ internal sealed class SettingsForm : StudioForm
             : running ? $"Watching with {engine!.ActiveCameraText()}   ·   hand control {(on ? "on" : "paused")}   ·   Ctrl+Alt+H switches it"
             : host.ProblemText.Length > 0 ? host.ProblemText
             : "The camera is off.";
-        FooterNote.Text = notice.Length > 0 && DateTime.UtcNow < noticeUntil ? notice : status;
+        FooterNote.Text = notice.Length > 0 && DateTime.UtcNow < noticeUntil ? notice : app.SettingsWarning ?? status;
         tryHint.Text = on
             ? app.HasSignLocks || app.HasSequenceVolumeReservations
                 ? "Hand control is on. Signs that an enabled gesture uses are locked (\U0001F512) in Statics: they work only in that gesture and never also change the sound or press a key."
