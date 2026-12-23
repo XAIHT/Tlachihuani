@@ -4,14 +4,20 @@
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
 
-Latest version: **[1.9.0](docs/releases/v1.9.0.md)**, released 22 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
+Latest version: **[1.10.0](docs/releases/v1.10.0.md)**, released 22 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
 companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. `Directory.Build.props` declares 1.9.0. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
+for source verification. `Directory.Build.props` declares 1.10.0. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically (the tag must be an ancestor of the current checkout; uncommitted changes are built and recorded in `source.json`), stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
+
+## HandGI tilted signs and keyboard holds · 1.10.0 · 22 December 2026
+
+Measure finger direction in camera pixels. Keep the upright check for Open hand on the static, taught, sequenced and held paths. Each anatomical hand has two tilted signs. Preserve the neutral angle between upright and tilted and keep the model label separate from the measured pose. See [the sign guide](docs/handgi.md).
+
+A dynamic finish stage may give one hand an Alt or Ctrl hold matching the action. Indifferent and Not present cannot own keys. The other hand can send successive Tab presses while the first hand maintains its sign. Keep keyboard delivery serialized, release owned keys on interrupted tracking, and never inject input in practice. Exercise `--tilt-checks`, `--tab-sessions` and `--tilt-ui` with the camera off. [Verification and replay scope](docs/verification/2026-12-22-handgi-tilt-tab.md)
 
 ## HandGI absolute placement and sign controls · 1.9.0 · 22 December 2026
 
@@ -19,7 +25,7 @@ for source verification. `Directory.Build.props` declares 1.9.0. The release bui
 
 ## HandGI hand frames and the two-hand hold · 1.8.0 · 16 December 2026
 
-`CornerEvidence` reads four signs from the joints: each hand has its own two frames, and the side facing the camera decides the corner it holds. A hand with a straight index finger is never a thumb sign or a fist (`Framing`), because the classifier confuses them. Two locked frames must hold opposite corners (`GestureHandCondition.LockProblem`) and use the action `GestureDesktopAction.ResizeWindow`, the last value of the enum; `GestureLibrary.Actions` gives the order of the lists, and `GestureLibrary.Upgrade` turns such a gesture saved as Move window into Resize window when it is read. Never cast a list position to the enum. The 1.8.0 approach to holding and resizing is documented in the [historical checks](docs/verification/2026-12-16-handgi-frame-signs.md).
+`CornerEvidence` reads four signs from the joints: each hand has its own two frames, and the side facing the camera decides the corner it holds. A hand with a straight index finger is never a thumb sign or a fist (`Framing`), because the classifier confuses them. Two locked frames must hold opposite corners (`GestureHandCondition.LockProblem`) and use the action `GestureDesktopAction.ResizeWindow`; `GestureLibrary.Actions` gives the order of the lists, and `GestureLibrary.Upgrade` turns such a gesture saved as Move window into Resize window when it is read. Never cast a list position to the enum. The 1.8.0 approach to holding and resizing is documented in the [historical checks](docs/verification/2026-12-16-handgi-frame-signs.md).
 
 ## HandGI claw snaps like the mouse · 1.8.0 · 16 December 2026
 
@@ -161,7 +167,7 @@ for `FlowRegistry.Idle` before closing. Keep the compiler and the pill validator
 Tlamatini. Since 1.1.0 (commit `41b045a`) the open window publishes
 its process record (`process.json`): **Services… → Runtime → Flow Pills → Stop** asks it to
 stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](docs/flow-pills.md)
-for behavior, limits and dated evidence. It ships in 1.0.0 through 1.9.0 and is verified from
+for behavior, limits and dated evidence. It ships in 1.0.0 through 1.10.0 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI

@@ -1,6 +1,6 @@
 # Privileges, installation and ownership
 
-Tlachihuani **[1.9.0](releases/v1.9.0.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
+Tlachihuani **[1.10.0](releases/v1.10.0.md)** uses a machine-wide Windows Installer package and a signed-in operator for its interactive features. Follow [Windows setup](../packaging/setup/README.md) for installation, removal and recovery.
 
 ## Hosted prompt integration · 23 November review
 
@@ -23,7 +23,7 @@ existing version identifiers and installed services remain unchanged.
 
 The three Windows services each run under their own virtual account, registered Manual: `NT SERVICE\Tlachihuani`, `NT SERVICE\Tlachihuani.Jobs` and `NT SERVICE\Tlachihuani.RemoteController`. Remote-Controller listens only on loopback (`127.0.0.1:12481` by default), uses P-256 device proofs and short-lived in-memory sessions, and keeps its installation manifest protected from service and operator writes. See [Remote-Controller storage and native control](remote-controller.md#storage-and-native-control).
 
-The interactive tray runs unelevated as the signed-in user. So does HandGI (`Tlachihuani.HandGI.exe`), one per Windows session, because the camera, the sound volume and its keyboard shortcut belong to that user; it is not a service and never runs in Session 0. Setup grants control rights to the operator selected in the unelevated review. An administrator who supplies UAC credentials does not replace that operator.
+The interactive tray runs unelevated as the signed-in user. So does HandGI (`Tlachihuani.HandGI.exe`), one per Windows session, because camera, audio and keyboard actions belong to that user. HandGI never runs in Session 0. Setup grants control rights to the operator selected in the unelevated review. An administrator who supplies UAC credentials does not replace that operator.
 
 Named-pipe DACLs explicitly allow the appropriate service or user identities, administrators and the configured operator. Reject network clients; the default pipe DACL is insufficient. Use precise rights that do not accidentally grant pipe-instance creation to clients. See [Microsoft's named-pipe security reference](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights).
 
@@ -52,9 +52,17 @@ The elevated setup transaction registers three own-process services as Manual an
 
 Removal verifies the installed XT and HandGI processes, retains their handles and requests shutdown before MSI removes the registered services and package files. A slow process can be ended through its verified handle. An interactive uninstaller launched inside the installation relocates to a private ProgramData copy so the wizard can stay open while its installed files are removed. MSI can roll back transaction changes. Applications that exited before the transaction stay closed. Downloads, exports, job state and account manifests are retained. [Setup and recovery](../packaging/setup/README.md) · [December removal and reinstall checks](verification/2026-12-06-installer-folder-release.md)
 
+## HandGI keyboard input
+
+**Alt+Tab** and **Ctrl+Tab** act on the local interactive desktop. HandGI checks the foreground window, desktop and keyboard state before sending the shortcut. A [modifier lock](handgi.md#cycle-through-applications-or-tabs) keeps Alt or Ctrl down across gestures. The held key also affects physical typing, so release the holding sign before using the keyboard. **Practice** simulates the action.
+
+HandGI requests key release on loss of the holding hand, a pause or an interruption in tracking. A watchdog covers stalled camera input. Changing the foreground window ends a Ctrl hold. An Alt hold can continue across the Windows switcher. If Windows accepts only part of a shortcut, HandGI retries outstanding key releases without replaying the Tab press. See [the camera-off checks and their limits](verification/2026-12-22-handgi-tilt-tab.md).
+
 ## Storage and diagnostics
 
 XT writes `Tlachihuani.log` (256 MB per file; the current file plus up to 40 older files, about 10 GB) in `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each Windows user; Services → See log shows it. Since 0.38.0 each service also writes a trace log under `%ProgramData%\XAIHT\<service>\logs`, which setup makes writable by the service and readable by the operator; XT copies those lines into Tlachihuani.log, and keys, tokens and passwords are masked. Each service log also rotates at 256 MB and keeps 4 older files; the full copy is in Tlachihuani.log. Since 0.37.0 XT can be connected to xaiht.org: it makes outgoing HTTPS requests only, with no listening port or firewall rule, and keeps one computer key in `xaiht-link.json`, protected with Windows DPAPI for that user. xaiht.org stores only the key's SHA-256. Diagnostic messages are logged and never executed. The separate typed prompt channel additionally requires explicit local account approval; its durable grants and receipts are in the RC service's ProgramData state. Prompts, answers and RC native frame contents are not written to XT's log. The website is a trusted HTTPS intermediary, not an end-to-end or PQ transport. See the [xaiht.org link](xaiht-link.md).
+
+### HandGI user files
 
 HandGI keeps its files in `%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI` for each Windows user: `service.json` (its running process, for XT), `settings.json` (camera and start choices) and `profiles\` (taught signs). The dynamic gesture library alternates between `gestures.library.json.slot-a` and `gestures.library.json.slot-b` in the same directory. Its log goes to that user's `Tlachihuani.log` as component `handgi`. It works only on this computer and never saves or sends pictures of the user ([HandGI](handgi.md)).
 

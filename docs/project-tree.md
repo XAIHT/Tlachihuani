@@ -1,6 +1,6 @@
-# Project files · 1.9.0
+# Project files · 1.10.0
 
-[**Tlachihuani 1.9.0**](releases/v1.9.0.md) was released on 22 December 2026. This inventory covers the source checkout on 22 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.10.0**](releases/v1.10.0.md) was released on 22 December 2026. This inventory covers the source checkout on 22 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -63,6 +63,7 @@ docs/releases/v0.37.0.md
 docs/releases/v0.38.0.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
+docs/releases/v1.10.0.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -121,6 +122,7 @@ docs/verification/2026-12-15-handgi-response-noise-devices.md
 docs/verification/2026-12-16-handgi-frame-signs.md
 docs/verification/2026-12-16-handgi-windows-snap.md
 docs/verification/2026-12-22-handgi-absolute-lock.md
+docs/verification/2026-12-22-handgi-tilt-tab.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -261,6 +263,7 @@ src/Tlachihuani.HandGI.Core/Vision/HandTracker.cs
 src/Tlachihuani.HandGI.Core/Vision/OpenPalmEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/PalmAnchors.cs
 src/Tlachihuani.HandGI.Core/Vision/SamplerGraph.cs
+src/Tlachihuani.HandGI.Core/Vision/TiltEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/TwoHandIdentityTracker.cs
 src/Tlachihuani.HandGI.Core/packages.lock.json
 src/Tlachihuani.HandGI/CameraReach.cs
@@ -292,6 +295,7 @@ src/Tlachihuani.HandGI/GestureOsd.cs
 src/Tlachihuani.HandGI/GesturePracticeForm.cs
 src/Tlachihuani.HandGI/GestureRuntime.cs
 src/Tlachihuani.HandGI/GestureStateMachine.cs
+src/Tlachihuani.HandGI/GestureTabKeys.cs
 src/Tlachihuani.HandGI/GlobalUsings.cs
 src/Tlachihuani.HandGI/GrabIndicator.cs
 src/Tlachihuani.HandGI/GripPhysics.cs
@@ -319,6 +323,7 @@ src/Tlachihuani.HandGI/Tools.cs
 src/Tlachihuani.HandGI/WindowCornerGrab.cs
 src/Tlachihuani.HandGI/WindowGestureActions.cs
 src/Tlachihuani.HandGI/WindowGestureGrab.cs
+src/Tlachihuani.HandGI/WindowGestureTab.cs
 src/Tlachihuani.HandGI/packages.lock.json
 src/Tlachihuani.Jobs/JobsHost.cs
 src/Tlachihuani.Jobs/OwnedProcesses.cs
@@ -497,6 +502,8 @@ tests/Tlachihuani.HandGI.Checks/GestureRuntimeChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStartIndexChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStateMachineChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStateMachineUiChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureTabKeysChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureTabSessionChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureTimingSweep.cs
 tests/Tlachihuani.HandGI.Checks/GestureUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureVideoCadenceChecks.cs
@@ -524,6 +531,9 @@ tests/Tlachihuani.HandGI.Checks/ResizeNoiseChecks.cs
 tests/Tlachihuani.HandGI.Checks/ResizeRangeReplayChecks.cs
 tests/Tlachihuani.HandGI.Checks/SignTuningChecks.cs
 tests/Tlachihuani.HandGI.Checks/StaticSignSettingsChecks.cs
+tests/Tlachihuani.HandGI.Checks/TiltEvidenceChecks.cs
+tests/Tlachihuani.HandGI.Checks/TiltPhotoChecks.cs
+tests/Tlachihuani.HandGI.Checks/TiltTabUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/Tlachihuani.HandGI.Checks.csproj
 tests/Tlachihuani.HandGI.Checks/WindowGestureActionChecks.cs
 tests/Tlachihuani.HandGI.Checks/packages.lock.json

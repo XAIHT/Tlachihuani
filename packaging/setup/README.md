@@ -1,6 +1,6 @@
 # Windows setup
 
-Latest version: **[1.9.0](../../docs/releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release after several pre-releases.
+Latest version: **[1.10.0](../../docs/releases/v1.10.0.md)**, released 22 December 2026; 1.0.0 was the first official release after several pre-releases.
 
 The two x64 Windows wizards use Tlamatini's dark setup palette, Segoe UI and the original XT icon. Their title and version label use the compiled assembly version sourced from the project's `Directory.Build.props`. Installer.exe contains a compressed Windows Installer package. Uninstaller.exe targets the corresponding registered product. Neither needs the source tree at runtime.
 
@@ -23,13 +23,19 @@ existing version identifiers and installed services remain unchanged.
 
 ## Install and operate
 
-Use Windows 11 x64. Extract the matching `Tlachihuani_Release_v1.9.0_Win11x64.zip` with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.9.0**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
+Use Windows 11 x64. [Verify the checksum](../../docs/releases/v1.10.0.md#download-checksum) of `Tlachihuani_Release_v1.10.0_Win11x64.zip` against its `.zip.sha256` file. Unpack the verified archive with **Extract All** and read `START-HERE.html`. This package carries private .NET 10 and CPython/libtorrent runtimes; clients do not need to install a runtime or SDK. Sign in as the intended operator. Open **Installer.exe**, choose **Review**, confirm version **1.10.0**, the operator and destination, and select **Install**. Approve UAC. If a different administrator supplies credentials, the operator shown in the original review remains the delegated operator.
 
 Before Review, choose **Show XT at Windows sign-in (all users of this PC)** or leave it unchecked. Review displays that choice. After **Installation complete**, the original unelevated wizard opens the gray tray icon once; all installed services remain stopped. **Start menu and Desktop shortcuts** always reopen XT. If the entire wizard was launched as administrator, use either shortcut from your normal Desktop session. Choose **Start Services** in XT when needed.
 
 The package installs three Manual Windows services: the primary service, Jobs/Torrenter and Remote-Controller. **Start Services** attempts all three, plus HandGI and Flow Pills in the signed-in session. Each component is attempted even if another fails. **Stop Services** includes all five. [Remote-Controller guide](../../docs/remote-controller.md).
 
-**HandGI** runs in the signed-in session. A fresh installed launch starts the selected or available camera and applies the saved hand-control setting. **Camera → Turn the camera off** stops capture. **Gestures → Statics** configures the signs for sound and Page Up/Page Down. **Gestures → Dynamics** lets users create one- or two-hand sequences for moving, closing, minimizing, maximizing or restoring the active window, opening Start, or pressing Page Up or Page Down. The **⋯** menu offers **Add preset · Close with right hand**. Practice shows a sample window. For live use, switch the gesture On and turn on hand control. Installing or repairing stops with a message while an installed HandGI is running. [HandGI guide](../../docs/handgi.md).
+**HandGI** runs in the signed-in session. A fresh launch starts the selected or available camera and applies the saved hand-control setting. **Camera → Turn the camera off** stops capture. Stop HandGI before installing or repairing.
+
+- **Try it** shows each hand’s sign. For **Open hand**, face your palm toward the camera and point your fingers straight up. Angle your straight fingers to show a tilted palm, or turn the hand over to show a tilted back of hand. Each hand has its own two tilted signs.
+- **Gestures → Statics** assigns sound, Page Up, Page Down, Alt+Tab or Ctrl+Tab to an individual sign. A Tab shortcut fires once per sign entry.
+- **Gestures → Dynamics** creates one- or two-hand sequences to move, resize, close, minimize, maximize or restore a window, open Start, or send a keyboard shortcut. The **⋯** menu offers **Add preset · Close with right hand**. You can also [hold Alt or Ctrl and advance with the other hand](../../docs/handgi.md#cycle-through-applications-or-tabs). **Practice** previews actions without sending keys. Enable the gesture and turn on hand control to use it.
+
+The [seven initial gestures](../../docs/handgi.md#gestures-on-first-use) do not assign either Tab shortcut. An existing library takes precedence when you reinstall. Review the saved signs for gestures that use **Open hand**. A tilted palm no longer satisfies that step.
 
 The optional per-machine Startup shortcut displays only XT at sign-in. With the option unchecked, no login shortcut is installed. The services use Manual startup under separate virtual accounts and stay stopped after reboot. Signing out/in does not stop services already started by the operator. Windows enforces service permissions separately.
 
@@ -43,9 +49,9 @@ Interactive Uninstaller.exe launched from the installed directory first starts a
 
 Windows Installer removes registered services, its own shortcuts and packaged files. Downloads, application-generated exports, job state and account manifests are retained. Reinstall as the original operator. Windows Installed apps also provides removal if the standalone uninstaller is lost. A different-version installation or a script-managed deployment must be maintained using the tools for that installation. An in-place upgrade is not offered by these wizards.
 
-### Moving from an earlier wizard installation to 1.9.0
+### Moving from an earlier wizard installation to 1.10.0
 
-This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.9.0 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani_Release_v1.9.0_Win11x64.zip` when its selected numeric tag is 1.9.0. Existing historical packages and tags remain unchanged.
+This applies to every earlier 1.x release and to the pre-releases alike: the wizards never install over an existing installation. Choose **Exit Tray… → End everything and exit**, remove the old wizard installation through Windows or its original uninstaller and run the 1.10.0 installer as the same operator. Preserve the retained identities, journal and downloads. The release builder writes the distributable to `dist/Tlachihuani_Release_v1.10.0_Win11x64.zip` when its selected numeric tag is 1.10.0. Existing historical packages and tags remain unchanged.
 
 For a legacy PowerShell installation, use its [unregister scripts](../windows/README.md) first. Disable its per-user XT startup entry. Preserve the legacy program directory and both ProgramData directories under separate backup names before a fresh wizard install. A journal in a renamed legacy folder is a backup, not an imported queue. Leave it intact.
 

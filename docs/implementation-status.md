@@ -1,6 +1,12 @@
-# Implementation status · 1.9.0
+# Implementation status · 1.10.0
 
-Latest version: **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.10.0](releases/v1.10.0.md)**, released 22 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.10.0 · Tilted hands and keyboard shortcuts · 22 December 2026
+
+HandGI distinguishes upright **Open hand** from a tilted palm or tilted back of the hand on either side. **Statics** lists 16 built-in signs. **Dynamics** offers 12 signs per hand plus **Present**, **Indifferent** and **Not present**. Both editors support **Alt+Tab** and **Ctrl+Tab**. In Dynamics, one hand can [keep the modifier down](handgi.md#cycle-through-applications-or-tabs) while the other repeats a sign or uses several assigned signs to advance. The seven initial gestures remain unchanged.
+
+[Camera-off verification](verification/2026-12-22-handgi-tilt-tab.md) classified all 12 original photos and their 12 mirrored copies correctly on both CPU and GPU. Keyboard tests simulated repeated Tab presses and key release. The mirrored images do not establish performance on independently photographed left hands. Live switching in an installed session requires a separate check.
 
 ## 1.9.0 · HandGI absolute placement and sign controls · 22 December 2026
 
@@ -250,7 +256,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.9.0](releases/v1.9.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.10.0](releases/v1.10.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -260,11 +266,10 @@ The implementation includes stalled-slot scheduling, disk-complete verification,
 accurate completed/stopped/error reporting, state-aware recovery controls and the
 sortable per-account workspace. Windows ZIP setup, optional XT sign-in startup,
 Manual services and Control Panel removal are carried forward. Their earlier
-package tests below retain the versions actually tested. No new package or
-installed-service acceptance is implied by this documentation bump.
+package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.9.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.10.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -341,7 +346,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.9.0 feature inventory.
+historical list as the current 1.10.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

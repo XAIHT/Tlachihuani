@@ -9,7 +9,7 @@ Panel, and Admin Panel**. Carry every other menu, page and action, including
 **Torrenter Workspace** and **Torrenter Sources**. English and Spanish must keep
 the same behavior and separate account/edition identities.
 
-Latest version: **[1.9.0](releases/v1.9.0.md)**. Firewall/network transport work
+Latest version: **[1.10.0](releases/v1.10.0.md)**. Firewall/network transport work
 is deferred by Angela; acceptance first runs through the real local connection.
 
 ## Hosted prompt integration · 23 November review

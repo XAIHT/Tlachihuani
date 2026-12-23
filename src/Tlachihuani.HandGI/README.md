@@ -1,6 +1,18 @@
 # HandGI
 
-In [Tlachihuani 1.9.0](../../docs/releases/v1.9.0.md), `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls and Page Up/Page Down and timed, one- or two-hand sequences to actions on the active window, Windows Start, or Page Up/Page Down. **Ctrl+Alt+H** toggles live hand control. Every locked **Move window** gesture places the active window's upper-left corner at the mapped hand position on the first locked frame. **Resize window** places two opposite corners at once. **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
+[Tlachihuani 1.10.0](../../docs/releases/v1.10.0.md) · Released 22 December 2026
+
+`Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls, page keys and one-shot Tab shortcuts. **Dynamics** adds timed sequences for windows, Start, page keys and [holding Alt or Ctrl with one sign while another advances the selection](../../docs/handgi.md#cycle-through-applications-or-tabs). **Ctrl+Alt+H** toggles live hand control. Every locked **Move window** gesture places the active window's upper-left corner at the mapped hand position on the first locked frame. **Resize window** places two opposite corners at once. **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
+
+## Sign recognition and keyboard actions
+
+- **Statics** offers 16 built-in signs. Each hand in **Dynamics** has eight shared signs, its own two hand frames, and its own **tilted palm** and **tilted back of hand** signs. [TiltEvidence.cs](../Tlachihuani.HandGI.Core/Vision/TiltEvidence.cs) measures finger direction in camera pixels and uses two depth cues to refine uncertain handedness. [GestureFusion.cs](../Tlachihuani.HandGI.Core/Gestures/GestureFusion.cs) and [GestureHandCondition.cs](GestureHandCondition.cs) apply the [upright and tilted rules](../../docs/handgi.md#upright-and-tilted-hands) to static and dynamic recognition. Tilting cannot sustain **Open hand**.
+- [GestureStateMachine.cs](GestureStateMachine.cs) stores the optional Alt or Ctrl choice separately for each hand in a finish stage. One hand can hold the modifier for the matching **Alt+Tab** or **Ctrl+Tab** action. A named sign or **Present** can hold it. Every path still requires a named sign. Window locks and key locks are mutually exclusive. Existing gestures omit the new fields and retain their earlier actions.
+- [WindowGestureTab.cs](WindowGestureTab.cs) binds the key to the holding hand's track. [GestureRuntime.cs](GestureRuntime.cs) restricts repeats to matching shortcuts that need the opposite hand. The final sign stays latched across key release to prevent accidental re-entry. A Ctrl hold ends on a foreground change. Alt can follow the Windows application switcher.
+- [GestureTabKeys.cs](GestureTabKeys.cs) coordinates one-shot shortcuts, held keys and the 350 ms watchdog with [PageKeys.cs](../Tlachihuani.HandGI.Core/Input/PageKeys.cs). It rejects conflicting keyboard input and retries interrupted key releases without replaying a Tab press. Practice sends no keys.
+- [Camera-off verification](../../docs/verification/2026-12-22-handgi-tilt-tab.md) covers recorded photographs and their reflections, simulated key sequences, and the editor at 96 and 144 DPI. The [checks guide](../../docs/handgi.md#checks) lists the replay arguments.
+
+## Application components
 
 - [Program.cs](Program.cs) reads the command line (`--service`, `--camera-off`,
   `--show signs|camera|try|expert`); a second launch hands over to the running HandGI

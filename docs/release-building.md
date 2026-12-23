@@ -1,6 +1,6 @@
 # Build the Windows release ZIP
 
-Latest version: **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026; 1.0.0 was the first official release.
+Latest version: **[1.10.0](releases/v1.10.0.md)**, released 22 December 2026; 1.0.0 was the first official release.
 
 Open a visible Command Prompt in the Tlachihuani repository root and run:
 
@@ -21,6 +21,8 @@ inside it in time. A capture build also checks visibility before capturing and b
 comparing the saved settings with the MSI. A run takes about four minutes once its packages are
 cached.
 
+**For the standard 1.10.0 package**, keep the checked-in settings and use the command above. The four tilted signs and the Tab actions ship in HandGI itself. They require no profile capture. See [the two release files](#files-for-version-1100).
+
 ## Compilar con la configuración guardada de HandGI
 
 Abre `Build-Release-With-Installed-HandGI.cmd` con doble clic en el Explorador, o
@@ -34,7 +36,10 @@ Este acceso ejecuta `Build-Release.cmd -CaptureInstalledHandGI`. Al elegirlo,
 autorizas que la configuración guardada de HandGI de tu usuario de Windows, incluidos
 sus perfiles y gestos, actualice [el archivo maestro](../config/HandGI.ReleaseSettings.json)
 antes de empaquetar. Para compilar con el maestro que ya está en el proyecto,
-ejecuta `.\Build-Release.cmd`.
+ejecuta `.\Build-Release.cmd`. Los cuatro signos inclinados, **Alt+Tab**,
+**Ctrl+Tab** y los bloqueos de tecla ya forman parte de HandGI. La versión
+1.10.0 conserva los siete gestos iniciales. No hace falta capturar un perfil
+para incluir estas funciones.
 
 **Si ya desinstalaste Tlachihuani, usa el mismo comando.** El lanzador lee
 `%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI` con la cuenta que configuró los gestos.
@@ -128,21 +133,21 @@ file locks within its deadline. Use the repaired checkout and rerun
 `Build-Release.cmd`; do not disable the lifetime checks or kill processes by name.
 See the [reproduction and regression evidence](verification/2026-11-30-release-compiler-marker.md).
 
-## Files for version 1.9.0
+## Files for version 1.10.0
 
-For the seven versioned HandGI gestures, run `Build-Release.cmd` from the checkout at `v1.9.0`. Use the capture launcher only to replace that master with saved user settings. Check that the build reports `READY` and both filenames below. Ángela publishes the files together on GitHub.
+For the seven versioned HandGI gestures, run `Build-Release.cmd` from the checkout at `v1.10.0`. Use the capture launcher only to replace that master with saved user settings. Check that the build reports `READY` and both filenames below. Ángela publishes the files together on GitHub.
 
-- `dist/Tlachihuani_Release_v1.9.0_Win11x64.zip`
-- `dist/Tlachihuani_Release_v1.9.0_Win11x64.zip.sha256`
+- `dist/Tlachihuani_Release_v1.10.0_Win11x64.zip`
+- `dist/Tlachihuani_Release_v1.10.0_Win11x64.zip.sha256`
 
-Use the [1.9.0 release notes](releases/v1.9.0.md) for the download check. A checksum belongs to one exact ZIP and must be regenerated when the archive changes.
+Use the [1.10.0 release notes](releases/v1.10.0.md#download-checksum) for the download check. A checksum belongs to one exact ZIP and must be regenerated when the archive changes.
 
 ## Version and source
 
-The numeric product version is **1.9.0**. The existing builder selects the
-`v1.9.0` tag under the rules below. A documentation edit or GitHub channel
+The numeric product version is **1.10.0**. The existing builder selects the
+`v1.10.0` tag under the rules below. A documentation edit or GitHub channel
 label does not select or stamp the binary version. Do not expect a suffixed
-`v1.9.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
+`v1.10.0-rc.1` tag to be selected. Tagging and packaging are separate steps.
 
 Each invocation reads local Git tags again. The highest numeric stable tag in
 `vX.Y.Z` or `X.Y.Z` form supplies the version; creation dates and lexical sorting
@@ -155,13 +160,15 @@ The current working tree supplies the code, including local edits. The builder
 stamps `Directory.Build.props` and internal Tlachihuani project dependency ranges
 in lockfiles to the selected stable version, including internal ranges previously
 pinned to a prerelease. On 7 December the documentation audit found 56 internal
-preview entries across 12 lockfiles. The 1.9.0 stamp also covers those ranges.
+preview entries across 12 lockfiles. The 1.10.0 version update also covers those ranges.
 External package versions and hashes retain their locked values.
 No Git commit, push or upload is performed. A local `source.json` records the tag, checkout commit and whether local edits were present. In a capture run, `source.json` is written before the capture replaces the master. The captured file is kept in the run folder as `HandGI.ReleaseSettings.json`, and its SHA-256 is printed in the build log.
 
 ## HandGI release settings
 
 The release builder takes HandGI's initial configuration from [config/HandGI.ReleaseSettings.json](../config/HandGI.ReleaseSettings.json). The version 1 document contains the effective HandGI settings, named profiles, gesture definitions with their enabled states, and any captured copies of the three supported product models. `LastProfile` stores a filename so that HandGI can resolve the profile on another PC.
+
+The seven gestures in the [standard configuration](handgi.md#gestures-on-first-use) include no Alt or Ctrl holds. Existing gesture libraries take precedence, including deliberately empty ones. Before distributing a custom profile, review which shortcuts it enables. A saved key lock chooses the hand and modifier for a future [Tab gesture](handgi.md#cycle-through-applications-or-tabs). It never restores a key in the pressed state on startup.
 
 Use `Build-Release-With-Installed-HandGI.cmd` to capture and build even after
 uninstalling. Both paths read the signed-in Windows user's saved files under

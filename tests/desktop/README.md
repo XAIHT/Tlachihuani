@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.9.0](../../docs/releases/v1.9.0.md)** workspace, use
+For the **[1.10.0](../../docs/releases/v1.10.0.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -47,6 +47,10 @@ Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
 | Check | What it measures |
 |---|---|
+| `--tilt-checks` | Checks upright and tilted sign boundaries and shortcut delivery with simulated keys. |
+| `--tab-sessions <output>` | Holds Alt or Ctrl while the other hand repeats or changes signs. Checks release after pause, stalled frames and identity loss. |
+| `--tilt-ui <output> desktop` or `96dpi` | Checks sign icons, hand-specific key boxes, undo, redo, save and reopen. |
+| `--tilt-photos <output> <backs...> <palms...>` or `--tilt-photos-cpu` | Optional local replay. Supply equal numbers of same-size right-hand images, backs first. The tracker also reads horizontal reflections. Keep the originals outside Git. [Scope and results](../../docs/verification/2026-12-22-handgi-tilt-tab.md) |
 | `--gesture-runtime-regressions` | Stage locks, shared starts, branches, deadlines, ambiguous completions and repeat suppression. |
 | `--gesture-video-repeat` | Decodes the measured signs from prepared video frames using the original timestamps. Each pass starts a fresh tracker and matcher. Desktop input stays off. |
 | `--gesture-explorer-video <output> <frame-trace>` | Replays recorded hand observations through a resident HandGI run with Settings and Practice closed. Checks Alt+F4 against a dedicated Explorer window and verifies other Explorer windows survive. |

@@ -1,6 +1,6 @@
 # Architecture
 
-Version **[1.9.0](releases/v1.9.0.md)**, released 22 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
+Version **[1.10.0](releases/v1.10.0.md)**, released 22 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -34,7 +34,7 @@ flowchart LR
     TRAY["Tlachihuani.Tray — user session; XT icon"] <-->|"local named pipe"| SVC
     TRAY -->|"shared native control library"| SCM
     TRAY -->|"Stop Services: the process SCM names, executable checked"| SVC
-    TRAY <-->|"per-user pipe, verified process record"| HANDGI["HandGI — interactive camera, sound and window gestures"]
+    TRAY <-->|"per-user pipe, verified process record"| HANDGI["HandGI — camera, sound, keyboard and window gestures"]
     TRAY -->|"launch and stop"| FP["Flow Pills — interactive session"]
     TRAY <-->|"Jobs control pipe"| JOBS
     TRAY <-->|"RC control pipe"| RC
@@ -48,10 +48,15 @@ The per-user HandGI process evaluates camera observations and dispatches actions
 
 ```mermaid
 flowchart LR
-    H["Hand observations and timestamps"] --> S["Static sign decision"]
-    H --> G["GestureRuntime"]
-    S --> K["Sound or page keys"]
+    H["Hand observations and timestamps"] --> T["Hand, facing direction and finger angle"]
+    T --> S["Static sign decision"]
+    T --> G["GestureRuntime"]
+    S --> K["Sound, page key or single shortcut"]
     G --> L{"Locked finish?"}
+    L -->|Alt or Ctrl| B["Hold one modifier"]
+    B -->|Other hand repeats| C["Send one Tab press"]
+    C --> B
+    B -->|Release or interruption| U["Release the key"]
     L -->|Move| M["Map grip to upper left"]
     L -->|Resize| R["Map opposite corners"]
     L -->|No| D["Dispatch configured action"]
@@ -63,7 +68,11 @@ flowchart LR
     P -->|Recovered| F
 ```
 
-## Implemented planes · 1.9.0
+**Orientation.** `TiltEvidence` measures the direction of the four fingers in camera pixels. The direction test reserves up to 12° from vertical for upright signs and 18° through 100° for tilted signs. Neither starts in the intervening gap. The hand and the side facing the camera select one of four tilted signs. This test also applies to taught replacements for **Open hand**.
+
+**Keyboard.** Only a finish stage can assign a key hold. `GestureRuntime` matches further Tab steps for the same action while `WindowGestureActions` checks that the original hand still holds its sign. `GestureTabKeys` keeps one modifier down until release, guards against conflicting keys and uses a 350 ms watchdog if frames stop. A Ctrl hold is bound to its original foreground window. An Alt hold can follow the application switcher. See [key assignments](handgi.md#cycle-through-applications-or-tabs) and [simulated input checks](verification/2026-12-22-handgi-tilt-tab.md).
+
+## Implemented planes · 1.10.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and
@@ -78,7 +87,7 @@ account `NT SERVICE\<service name>`.
 | `Tlachihuani.RemoteController` (`RCServer/Tlachihuani.RC.Server.exe`) | Tlamatini-RC web client, enrollment, device grants, sessions, receipts, events and schedules; local-only on `127.0.0.1:12481` by default | [Remote-Controller](remote-controller.md) |
 | `Tlachihuani.Tray` (XT) | Session tray, Services and Remote-Controller panels, the interactive-session application-launch broker used by RC, Tlachihuani.log with See log, and the xaiht.org link | [Panel and tray](panel-and-tray.md), [xaiht.org link](xaiht-link.md) |
 | `Tlachihuani.Tray --flow-pills` (Flow Pills) | A separate per-user window, not a service: opens, draws and runs Tlamatini's `.flw` flows and `.fpmt` flow pills, each run on its own thread and in its own Windows job | [Flow Pills](flow-pills.md) |
-| `Tlachihuani.HandGI` (HandGI) | Signed-in user's camera, static-sign sound and Page Up/Page Down control and configurable sequences of left/right hand conditions. Practice shows recognition. With hand control on, a completed enabled sequence can act on the visible foreground window, open Start, or press Page Up or Page Down. A Move window gesture with Lock holds the active window while its locked sign, such as a closed claw, is kept | [HandGI](handgi.md) |
+| `Tlachihuani.HandGI` (HandGI) | Uses the signed-in user’s camera for static signs and one- or two-hand sequences. Controls sound, windows, Start, Page Up, Page Down, Alt+Tab and Ctrl+Tab. A finish stage can lock a window grip or hold a keyboard modifier. Practice previews the action. | [HandGI](handgi.md) |
 
 XT polls xaiht.org over outgoing HTTPS. It logs and acknowledges diagnostic messages. For a typed prompt, XT hands the operation to Remote-Controller for the approved Tlamatini account, then relays the account’s progress, approval requests and answer. See [the xaiht.org link](xaiht-link.md).
 
@@ -131,8 +140,8 @@ The Windows services and WinForms session applications run on .NET 10. The x64 p
 | `src/Tlachihuani.Elevated` | Design placeholder for a separately consented elevated helper. XT implements its service shutdown in `Tlachihuani.Windows/ForcedStop.cs` |
 | `src/Tlachihuani.Jobs` | Implemented: provider registry, Torrenter worker lifetime, REST/web facade and launcher page on port 12064 |
 | `src/Tlachihuani.FlowPills` | Implemented: flow documents, the run registry and admission limits, `.flw` runs with Tlamatini's agents in owned jobs (compiled by `workers/flowpills`), `.fpmt` runs with Tlamatini's models, independent log tails |
-| `src/Tlachihuani.HandGI` | Implemented: HandGI's per-user process, its Gestures page, sequence editor, practice and camera views, saved libraries, stage matching and desktop actions, the claw window grab with its camera map (drawn shapes only, never the camera's picture) and the Try it list of signs. XT uses its control pipe |
-| `src/Tlachihuani.HandGI.Core` | Implemented: camera capture, hand tracking and sign recognition with ONNX Runtime, per-hand sign classification and confidence, the claw signs measured from the hand's joints (`ClawEvidence`), the room a hand has before it leaves the camera's view (`FrameRoom`), timestamped tracking observations, per-user settings, static sound actions and self-tests |
+| `src/Tlachihuani.HandGI` | Implemented: HandGI's per-user process, its Gestures page, sequence editor, practice and camera views, saved libraries, stage matching, window actions, modifier holds and Tab delivery, the claw window grab with its camera map (drawn shapes only, never the camera's picture) and the Try it list of signs. XT uses its control pipe |
+| `src/Tlachihuani.HandGI.Core` | Implemented: camera capture, hand tracking and sign recognition with ONNX Runtime, per-hand sign classification and confidence, finger angle and hand orientation (`TiltEvidence`), the claw signs measured from the hand's joints (`ClawEvidence`), the room a hand has before it leaves the camera's view (`FrameRoom`), timestamped tracking observations, per-user settings, static sound actions and self-tests |
 | `src/Tlachihuani.RC` | Implemented: Remote-Controller contracts, access/permissions, durable operations and state store |
 | `src/Tlachihuani.RC.Server` | Implemented: Remote-Controller service, web client assets, mobile workspace and outbound hosted connector |
 | `src/Tlachihuani.RC.Cloud` | Implemented for development only: hosted BFF, OIDC sign-in, computer directory and bounded relay |

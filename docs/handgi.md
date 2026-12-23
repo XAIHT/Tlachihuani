@@ -1,8 +1,8 @@
 # HandGI · hand gestures
 
-HandGI controls the sound and presses Page Up or Page Down with static signs, and performs desktop actions, including Page Up and Page Down, with user-defined gestures in [Tlachihuani 1.9.0](releases/v1.9.0.md). A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
+HandGI controls sound, presses keys and moves windows using hand signs. You can [cycle through applications or tabs](#cycle-through-applications-or-tabs) by keeping one hand steady and repeating a sign with the other. A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
-[1.9.0 release notes](releases/v1.9.0.md) · [Per-sign settings](#tune-one-sign) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
+[1.10.0 release notes](releases/v1.10.0.md) · [Upright and tilted hands](#upright-and-tilted-hands) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
 
 ## Using it
 
@@ -12,15 +12,17 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 |---|---|
 | **Start** / **Stop** | Starts or stops installed HandGI. Closing its settings window keeps it running; the separate preview launcher exits when its main window closes. |
 | **Pause** / **Turn on** | Pauses hand control (HandGI still watches and shows what it sees, but changes nothing) or turns it back on. **Ctrl+Alt+H** does the same. |
-| **Signs…** | Opens the **Gestures** tab. **Statics** switches the ready-made signs and the signs you teach on or off and gives each one an action: a sound action, or Page Up or Page Down. **Dynamics** creates, edits, enables and practices desktop gestures; their actions include Page Up and Page Down. |
+| **Signs…** | Opens **Gestures**. Use **Statics** to assign sound, page keys, Alt+Tab or Ctrl+Tab to individual signs. Use **Dynamics** to create, edit and practice sequences, including two-hand key holds. |
 | **Camera…** | Which camera, mirror the picture, the volume display and gesture banner, start paused, or turn the camera off. |
 | **Try it…** | Lists what each hand shows as you make it: every sign, and when a hand comes into view or leaves. |
 
-**Try it → Last signs** lists, newest first, what each hand shows: every sign, **Present** when the hand is in view without a sign, and **Not present** when it leaves the camera's view. These lines name the hand and show a picture of each sign; signs that hold together share a line, such as **Open hand + Claw open**. **Indifferent** is never listed. A line is added only once the reading settles: a sign after 0.3 seconds, Present after 0.8 seconds, and a hand gone after 0.5 seconds. A hand moving between signs therefore does not flood the list. When a static sign acts, the list also says what it did, as `<sign> · <action>`, or `<sign> · would do: <action> (hand control paused)` while hand control is paused; a sign you taught is listed as `<sign> · seen`. These lines name no hand. Holding a sign repeats its action, but the same action is listed at most once every 2 seconds. The list keeps the last 14 lines.
+**Try it → Last signs** keeps the last 14 entries, newest first. It shows the hand and a picture of each sign. Compatible signs can share a line, such as **Open hand + Claw open**. A sign appears after 0.3 seconds, **Present** after 0.8 seconds in view without a sign, and **Not present** after 0.5 seconds out of view. **Indifferent** never appears.
 
-**Statics** starts with twelve ready-made signs. Three are switched on: **Thumb up** turns the
+Static actions appear separately as `<sign> · <action>` or, while paused, `<sign> · would do: <action> (hand control paused)`. A taught sign appears as `<sign> · seen`. The list shows the same action at most once every 2 seconds, even for repeating volume steps and page keys. **Alt+Tab** and **Ctrl+Tab** fire once per sign entry.
+
+**Statics** starts with sixteen ready-made signs. Three are switched on: **Thumb up** turns the
 volume up, **Thumb down** turns it down and **Peace and love** (the V sign) mutes or unmutes.
-The other nine start switched off with no action; to use one, switch it on and choose its action.
+The other thirteen start switched off. To use one, switch it on and choose its action.
 HandGI works only on this computer; it never saves or sends pictures of you. The expert view
 (from HandGI settings) opens the full engine tools and turns the camera on.
 
@@ -31,6 +33,10 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 | **Peace and love** | On | Mutes or unmutes |
 | **Open hand** | Off | None |
 | **Back of the hand** | Off | None |
+| **Left tilted palm** | Off | None |
+| **Right tilted palm** | Off | None |
+| **Left tilted back of hand** | Off | None |
+| **Right tilted back of hand** | Off | None |
 | **Closed fist** | Off | None |
 | **Claw open** | Off | None |
 | **Claw closed** | Off | None |
@@ -39,9 +45,8 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 | **Front Right Hand Frame** | Off | None |
 | **Back Right Hand Frame** | Off | None |
 
-Each sign, ready-made or taught, can do one of these: nothing, turn the volume up or down,
-mute or unmute, work as a **Volume lever** (raise or lower the hand to set the volume), or press
-**Page Up (Re Pág)** or **Page Down (Av Pág)**. No sign has Page Up or Page Down until you choose it. A gesture in **Dynamics** can press them too; it presses the key once each time the gesture completes (see the action table under [Create and edit gestures](#create-and-edit-gestures)).
+Each sign can do nothing, adjust volume, mute or unmute, work as a **Volume lever**, or send **Page Up**, **Page Down**, **Alt+Tab** or **Ctrl+Tab**. In Statics, each Tab shortcut fires once when you make the sign. Relax and repeat the sign to send it again. To hold Alt or Ctrl across several steps, use [Dynamics](#cycle-through-applications-or-tabs).
+
 A page key is pressed once when the sign is recognized and, after a short pause, repeats while you
 hold the sign, using its repeat interval. HandGI never presses it while Shift, Ctrl, Alt
 or the Windows key is held down, so it cannot turn into a shortcut. Page keys go to the program you
@@ -50,26 +55,24 @@ Settings from an earlier version keep their choices and taught signs and gain th
 the starting values above.
 See [Tune one sign](#tune-one-sign) to change recognition or repeat timing for a single sign.
 
-**Locked signs (🔒).** A sign that an enabled gesture in **Dynamics** uses, with either hand, is
-locked in Statics: its switch shows 🔒 and cannot be ticked, its row names the gestures that use it,
-and it does nothing there. That gesture alone uses the sign, so making the gesture never also
-changes the sound or presses a key. A sign you taught to replace a ready-made sign is locked with
-it. Your own on or off choice is kept, and it applies again once no enabled gesture uses the sign:
-switching that gesture off, or changing its signs, unlocks it. Two tracked hands also suppress
-static actions, so a sign shown inside a two-hand sequence does not act in Statics.
+**Locked signs (🔒).** An enabled Dynamics gesture reserves its signs in Statics, including any taught replacements. A reserved row lists the gestures using it. Its switch is unavailable and its static action stays silent. Several gestures can share one sign. Your saved on/off choice takes effect again when the last gesture using the sign is disabled or edited to remove it. Two tracked hands also suppress static actions. A padlock in Statics only reserves a sign. To keep a key pressed, configure a [key lock in Dynamics](#cycle-through-applications-or-tabs).
 
-Dynamics uses ten signs in each hand lane: **Thumb up**, **Thumb down**, **Closed fist**,
-**Open hand**, **Back of the hand**, **Peace and love**, **Claw open**, **Claw closed** and that hand's own
-two [hand frames](#move-and-resize-a-window-with-both-hands), plus the hand conditions **Present**,
-**Not present** and **Indifferent**.
-The two claw signs are measured from the hand's landmarks; see [Grab a window with the claw](#grab-a-window-with-the-claw).
-**Open hand** and **Back of the hand** are the same open shape: HandGI tells them apart by which side
-of the hand faces the camera, measured from the hand's joints together with whether it is the left
-or the right hand. The palm toward the camera is **Open hand**; the back of the hand toward the
-camera is **Back of the hand**. A hand held almost edge-on, where the side is unclear, counts as
-**Open hand**. A hand cannot show both at once. CPU and GPU classifiers expose the five model signs
-(**Thumb up**, **Thumb down**, **Closed fist**, **Open hand** and **Peace and love**) plus None; the
-original model bundle remains unchanged for provenance and hash verification.
+### Upright and tilted hands
+
+Dynamics offers twelve signs for each hand. Both hands can show **Thumb up**, **Thumb down**, **Closed fist**, **Open hand**, **Back of the hand**, **Peace and love**, **Claw open** and **Claw closed**. Each hand also has its own two tilted signs and two [hand frames](#move-and-resize-a-window-with-both-hands). **Present**, **Not present** and **Indifferent** are additional conditions.
+
+| What faces the camera | Fingers straight up | Straight fingers leaning to either side |
+|---|---|---|
+| Palm | **Open hand** | **Left tilted palm** or **Right tilted palm** |
+| Back of hand | **Back of the hand** | **Left tilted back of hand** or **Right tilted back of hand** |
+
+For a tilt, keep your thumb apart and the other four fingers straight. Left and right identify your hands regardless of where they appear in the picture. For **Open hand**, all four fingers must point up. HandGI measures their average direction in camera pixels. It accepts up to 12° from vertical as upright and 18° through 100° as tilted. In the gap, neither sign activates. Tilting also ends an existing Open hand hold, including a taught replacement. Keep the entire hand in view and avoid turning it edge-on.
+
+**Check your pose before assigning an action.** Pause hand control and open **Try it → Last signs**. Hold each pose for about a second. Show an upright right palm, tilt the straight fingers diagonally, then turn the back of the same hand toward the camera while keeping the tilt. Look for **Open hand**, **Right tilted palm**, then **Right tilted back of hand**. Repeat with the left hand. If the sign disappears between upright and tilted, lean a little farther and keep the thumb away from the index finger.
+
+The original classifier still supplies its six scores. HandGI checks the joints before accepting a score and uses two depth measurements to help distinguish the palm from the back when the hand model is uncertain. [Claw signs](#grab-a-window-with-the-claw) use the finger joints too. An identified tilt cannot start an open claw.
+
+### Live feedback and camera controls
 
 On the Gestures page, Statics and Dynamics each take half of the height. Each sign's name and hint get the
 lines they need, Statics always shows at least its first two signs in full, and the page scrolls when the
@@ -95,7 +98,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.9.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. Each starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout; Resize Window starts when both hands are **Present**.
+Tlachihuani 1.10.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -122,7 +125,7 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.9.0 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.10.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -235,10 +238,11 @@ their process-identity, session and window eligibility checks.
 | Minimize / Maximize / Restore window | Requests the corresponding native window operation. |
 | Open Start | Sends a Windows-key press and release. |
 | Page Up (Re Pág) / Page Down (Av Pág) | Sends one press of that key to the active window. Never sent while Shift, Ctrl, Alt or the Windows key is held. |
+| Alt+Tab / Ctrl+Tab | Sends one shortcut or [holds Alt or Ctrl with one hand](#cycle-through-applications-or-tabs) while the other advances the selection. |
 | Does nothing | Available while designing or practicing. |
 
 HandGI checks both hands in the same fresh camera frame. Each classified sign must
-reach its entry confidence to start its hold. Claws and hand frames use measured
+reach its entry confidence to start its hold. Claws, tilted signs and hand frames use measured
 joints. A held sign can continue on weaker evidence, as described below.
 Two required hands need distinct tracks.
 Each hand keeps its own hold time. Each hand also keeps its left or right identity
@@ -249,6 +253,7 @@ moved to the other hand's lane with its old identity.
 
 When the model is uncertain between an open palm and an unclassified hand, HandGI
 can use the visible finger joints to confirm that all five fingers are extended.
+The four long fingers must still point up for **Open hand**.
 This also works when only your wrist is just outside the picture, as happens with a
 hand close to the camera; every finger joint must still be visible.
 Practice and the on-screen indicator mark those readings **shape + model**.
@@ -290,8 +295,8 @@ Two more rules keep camera noise from deciding a gesture. Neither changes the si
 model reports; they only decide whether a stage is held.
 
 - **Weaker evidence keeps a lock, but never starts one.** A locked sign still counts as
-  seen while the hand's own finger joints show it (all fingers straight for
-  **Open hand**, all fingers straight with the back of the hand toward the camera for
+  seen while the hand's own finger joints show it (fingers straight up for
+  **Open hand**, fingers straight up with the back of the hand toward the camera for
   **Back of the hand**, the four fingers folded for **Closed fist**), or while the model still
   ranks it first among the named signs with enough confidence to keep it. By
   default that threshold is half the sign's entry confidence.
@@ -358,6 +363,42 @@ Stages recognize hand signs and visibility. A crossing or occluded hand can inte
 
 Five recorded right-hand performances produced exactly one Close on each of 500 full-video replays. The preset also passed 735 timing variations. In separate runs with Settings and Practice closed, replayed observations from each clip closed a dedicated File Explorer window through Alt+F4. These checks used recorded input with the camera off. Recognition with other users, cameras and lighting needs live testing. [Recorded Close verification](verification/2026-12-06-handgi-recorded-close.md)
 
+### Cycle through applications or tabs
+
+Use **Alt+Tab** to switch applications or **Ctrl+Tab** to move through tabs in a program that supports it. The **Finish stage** determines what happens.
+
+| Key lock | Other hand at the finish | Result |
+|---|---|---|
+| Both boxes clear | Any valid condition | Sends one complete shortcut. During an existing hold of the same key, a matching gesture using the free hand presses Tab once instead. |
+| One box checked | Named sign or **Present** | Holds the key and presses Tab once. Repeating the other hand's sign advances again. For **Present**, move that hand out of view and back. |
+| One box checked | **Indifferent** or **Not present** | Holds only the key. Use a separate gesture with the same action to press Tab. |
+
+**Cycle applications with one gesture**
+
+1. In **Gestures → Dynamics → New gesture**, choose **Alt+Tab** and name the gesture **Cycle applications**.
+2. Add one stage. Choose **Open hand** on the left and **Right tilted palm** on the right. Make it both the start and the **Finish stage**.
+3. Under **Left lock**, tick **Alt**. Leave the right box clear. Choose **Accept**. Check the signs in **Practice**, which sends no keys. Choose **Done**, switch the gesture on, then select **Turn on hand control**.
+4. Focus an application. Keep your left palm facing the camera with your fingers straight up. Show your right palm at a tilt. When both signs meet their hold times, the application switcher opens.
+5. Keep your left hand upright. Relax your right hand for at least 250 ms, then show the right tilt again. Each new hold advances one place. A steady right hand does not repeat. When you reach the application you want, relax the left hand to release Alt.
+
+**Use several signs with one hold**
+
+Switch off the paired example above to avoid overlapping gestures. Create three separate **Alt+Tab** gestures, each with one stage marked as both start and finish.
+
+| Gesture name | Left hand | Right hand | Key lock |
+|---|---|---|---|
+| Hold Alt | Open hand | Indifferent | Left Alt |
+| Advance with palm | Indifferent | Right tilted palm | Both clear |
+| Advance with back | Indifferent | Right tilted back of hand | Both clear |
+
+Enable all three. Establish the left hold **first**, then alternate the right-hand signs. With the gesture banner on, look for **Alt held** before showing the right-hand sign. Keep your left hand steady until you reach the application you want. Without the left hold, either right-hand gesture sends a complete Alt+Tab shortcut on its own.
+
+**Switch tabs or reverse hands.** Choose **Ctrl+Tab** for all gestures in the set and tick **Ctrl** on the holding hand. You can reverse the hands in either example. For a right-hand hold, use the **Left tilted palm** and **Left tilted back of hand** signs to advance.
+
+**Change the key lock.** Any named sign on the selected hand can hold a key. **Present** can also hold it if the path includes a named sign. In that case, changing the holding hand's pose keeps the key down. Move that hand out of view to release it. **Indifferent** and **Not present** cannot hold a key. Checking the other hand moves the lock to that hand. Key locks and window locks cannot share a stage. When changing actions, clear any incompatible lock before saving.
+
+**Release and recovery.** A held modifier affects your physical keyboard too. Release the sign before typing. If the shortcut is refused, release Tab, Shift, Alt, Ctrl and the Windows key, relax both hands, then try again. HandGI ends a key hold when its condition fails, tracking becomes uncertain, hand control pauses, you start Practice, the next sequence times out, or the camera stops supplying observations for 350 ms. The **Missing samples** setting cannot keep a key down after tracking is lost. Ctrl also releases if the foreground window changes. Alt can follow the application switcher as focus changes. Windows and individual programs decide how to handle each shortcut.
+
 ## Tune one sign
 
 Try a gesture with its saved settings first. If a particular stage is unreliable,
@@ -377,6 +418,8 @@ You can edit it while it is off or reserved by Dynamics. Saving leaves that stat
 | **Volume** for up or down | **Volume step** applies initially. Repeats use **Held step** after **Held step delay**. | 4 percentage points, then 6 after 1,000 ms. Repeat every 250 ms. |
 | **Volume** for the lever | Higher **Lever gain** covers the range with less vertical travel. **Volume ceiling** caps the output for the lever or volume steps. | Gain 1.6×, ceiling 100% |
 | **Page keys** | The first press is immediate. Repeating starts after **First repeat delay**, with at least one **Repeat interval** before the next press. | 1,000 ms delay, 250 ms interval |
+
+For **Alt+Tab** or **Ctrl+Tab**, use **Recognition** to tune when the shortcut fires. The page-key repeat settings do not apply.
 
 The 30 fps preview shows one second of full confidence followed by one second at zero.
 Compare the dashed input with the solid filtered line and the start and end frames.
@@ -400,7 +443,7 @@ again. **Cancel** discards edits.
    current group. **Reset all** restores every group for just this hand and stage.
 
 All actions have **Recognition** and **Signal**, including Close, Minimize, Maximize,
-Restore, Open Start and page keys. Existing gestures without overrides keep their
+Restore, Open Start, page keys, Alt+Tab and Ctrl+Tab. Existing gestures without overrides keep their
 saved hold, lock and confidence values. New controls use their defaults automatically.
 Changing a sign resets that hand's overrides in the selected stage. Use **Undo** to
 recover the previous sign and settings. Gesture exports include the custom values.
@@ -412,7 +455,7 @@ recover the previous sign and settings. Gesture exports include the custom value
 | **Classifier confidence** | 0 inherits the gesture | Choose 25–99% for this sign. |
 | **Confirmation gap** | 0 ms | Choose 0–200 ms. Shorter gaps in clear readings of the same tracked hand preserve the run without adding matches. A clear conflicting sign breaks it. |
 | **Missing samples** | −1 ms follows this sign's lock time | Set 0–5,000 ms to adjust tolerance after confirmation independently of lock time. |
-| **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws and frames omit both classifier controls. |
+| **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws, hand frames and tilted signs omit both classifier controls. |
 | **Evidence threshold** | 0% uses timing alone | Require a fraction of supporting readings since this sign started. At 100% a single unsupported reading resets the run. A missing hand cannot finish a required sign. |
 
 ### Motion while a window is held
@@ -477,7 +520,8 @@ New users already have this gesture, enabled, as **Move Window** ([Gestures on f
 4. Practice the gesture, then switch it **On**.
 
 **Lock** is available for a sign in a finish stage of **Move window** or **Resize window**.
-The conditions **Present**, **Not present** and **Indifferent** have no lock. **Lock time**
+**Present**, **Not present** and **Indifferent** cannot hold a window. **Present** can
+[hold a key](#cycle-through-applications-or-tabs). **Lock time**
 sets how long HandGI checks a sign. The **Lock** checkbox tells HandGI which hand to
 follow after the gesture completes.
 
@@ -688,7 +732,9 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.9.0 application includes the right-hand Close preset directly in the Dynamics menu.
+The camera-off checks include `--tilt-checks` for orientation and key delivery, `--tab-sessions OUTPUT` for the simulated keyboard, and `--tilt-ui OUTPUT desktop` or `96dpi` for the editor. To replay local right-hand examples, use `--tilt-photos OUTPUT BACKS... PALMS...` or `--tilt-photos-cpu` with equal groups of same-size images. The check tests both the original images and their horizontal reflections. It never needs the camera.
+
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.10.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

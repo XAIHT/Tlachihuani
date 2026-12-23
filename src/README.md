@@ -1,6 +1,6 @@
 # Source components
 
-The [1.9.0](../docs/releases/v1.9.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
+The [1.10.0](../docs/releases/v1.10.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
 
 | Release component | Role |
 |---|---|
@@ -8,7 +8,7 @@ The [1.9.0](../docs/releases/v1.9.0.md) [solution](../Tlachihuani.slnx) includes
 | Jobs | SCM service that runs Torrenter, its queue and local REST workspace. |
 | RC.Server | Remote-Controller SCM service for local pairing and approved Tlamatini account access. |
 | Tray (XT) | Signed-in-user service overview, aggregate Start/Stop, website link and launch broker. XT also hosts Flow Pills in its own process. |
-| HandGI | Signed-in-user camera capture, static sound controls and configurable desktop gesture sequences. |
+| HandGI | Signed-in-user camera capture, sixteen built-in signs, sound and page controls, one-shot Tab shortcuts and [gesture sequences with per-hand key and window locks](../docs/handgi.md). |
 | Control | Fixed-service JSON command line for status, events, start, stop and restart. |
 
 Contracts, Core, Client and Windows implement the shared protocol and lifecycle. FlowPills, HandGI.Core and RC supply their respective runtime libraries. RC.Cloud is a separate loopback development host. Tlachihuani.Elevated is a design placeholder for a lifecycle helper. The installer uses its own maintenance helper. [Implementation status](../docs/implementation-status.md)
