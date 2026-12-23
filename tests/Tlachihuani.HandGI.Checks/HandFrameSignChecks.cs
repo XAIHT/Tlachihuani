@@ -927,7 +927,9 @@ internal static class HandFrameSignChecks
         var pair = new Pair(true, false, (.3f, .4f), (.6f, .5f));
         var original = Visible(window);
         var result = actions.Execute(Completion(GestureHandCondition.Indifferent, BackRight, lockLeft: false), pair.Frame(first: Gone), true);
-        await Task.Delay(160);
+        // A DPI-virtualized window may round its position by one pixel. Let
+        // VerifyPosition read the settled DWM corner after its 200 ms delay.
+        await Task.Delay(260);
         var before = Visible(window);
         Require(before != original && before.Size == original.Size, $"Single-frame lock failed to place the window: {before} from {original}.");
         Require(result.Success && actions is { IsGrabbing: true, IsHoldingCorners: false } && actions.Indicator is { HeldCorner: WindowCorner.UpperLeft } shape && shape.Corner == Edges.At(before, WindowCorner.UpperLeft),
@@ -938,7 +940,7 @@ internal static class HandFrameSignChecks
             actions.UpdateMove(pair.Frame(first: Gone), true);
             await Task.Delay(33);
         }
-        await Task.Delay(200);
+        await Task.Delay(260);
         var after = Visible(window);
         Require(after.Size == before.Size && after.Left > before.Left + 40 && after.Top > before.Top + 20 && actions.Indicator!.Corner == Edges.At(after, WindowCorner.UpperLeft),
             $"One hand did not move the window by its corner: {after} from {before}, lock shape {actions.Indicator!.Corner}.");

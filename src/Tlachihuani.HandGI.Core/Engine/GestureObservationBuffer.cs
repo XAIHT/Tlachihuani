@@ -8,6 +8,7 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
 {
     /// <summary>Landmark shapes and the strongest named class, for the gesture lock only; never the reported sign.</summary>
     public bool OpenShape { get; init; }
+    public bool? Upright { get; init; }
     public bool FistShape { get; init; }
     /// <summary>Which face of the hand the camera sees (from the joints and the hand's side); neither: edge-on or unknown.</summary>
     public bool BackFacing { get; init; }
@@ -37,7 +38,7 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     internal static GestureObservedHand From(HandFrame hand) => new(hand.HasHand, hand.TrackId, hand.SignName,
         hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0)
     {
-        OpenShape = hand.OpenShape, FistShape = hand.FistShape, NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
+        OpenShape = hand.OpenShape, Upright = hand.Upright, FistShape = hand.FistShape, NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
         BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
         PinchRatio = hand.HasHand ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,

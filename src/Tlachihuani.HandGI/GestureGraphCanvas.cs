@@ -181,8 +181,8 @@ internal sealed class GestureGraphCanvas : Control
             // Stage numbers, roles and synchronization stay outside the sign-name nodes.
             g.DrawString($"STAGE {index + 1:00}{role}", captionFont, captionInk,
                 new RectangleF(0, left.Top - 27 * ScaleFactor, Width, 21 * ScaleFactor), center);
-            DrawNode(g, left, state.LeftSign, selected, false, state.LeftLock);
-            DrawNode(g, right, state.RightSign, selected, true, state.RightLock);
+            DrawNode(g, left, state.LeftSign, selected, false, state.LeftLock, state.LeftModifier);
+            DrawNode(g, right, state.RightSign, selected, true, state.RightLock, state.RightModifier);
         }
         if (connectionSource is Guid sourceId && graph.States.FirstOrDefault(s => s.Id == sourceId) is { } source)
         {
@@ -201,7 +201,7 @@ internal sealed class GestureGraphCanvas : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
     }
 
-    private void DrawNode(Graphics g, RectangleF box, string? sign, bool selected, bool rightHand, bool locked = false)
+    private void DrawNode(Graphics g, RectangleF box, string? sign, bool selected, bool rightHand, bool locked, GestureModifier modifier)
     {
         bool absent = sign == GestureHandCondition.NotPresent;
         bool indifferent = sign == GestureHandCondition.Indifferent;
@@ -229,6 +229,17 @@ internal sealed class GestureGraphCanvas : Control
         float radius = Math.Min(3.5f * DeviceDpi / 96f, 4 * ScaleFactor);
         g.FillEllipse(port, box.Left + box.Width / 2 - radius, box.Top - radius, radius * 2, radius * 2);
         g.FillEllipse(port, box.Left + box.Width / 2 - radius, box.Bottom - radius, radius * 2, radius * 2);
+        if (modifier != GestureModifier.None && ScaleFactor >= .35f)
+        {
+            // A key above the hand stays clear of both the sign and the connection port.
+            var key = new RectangleF(box.Left + 4 * ScaleFactor, box.Top - 22 * ScaleFactor, 40 * ScaleFactor, 19 * ScaleFactor);
+            using var keyFace = new GraphicsPath();
+            keyFace.AddRoundedRectangle(key, new SizeF(4 * ScaleFactor, 4 * ScaleFactor));
+            g.FillPath(port, keyFace);
+            using var keyInk = new SolidBrush(Studio.Pane);
+            using var keyFont = new Font(Studio.Caption.FontFamily, Studio.Caption.Size * zoom, FontStyle.Bold);
+            g.DrawString(modifier.ToString(), keyFont, keyInk, key, center);
+        }
         if (!locked) return;
         // Lock: a padlock badge on the stage's corner, in the hand's colour.
         float badge = 9.5f * ScaleFactor;

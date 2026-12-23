@@ -151,7 +151,7 @@ internal sealed partial class AppController
             var hand = ModelCatalog.LoadVerified(ModelCatalog.Hand);
             var gestures = GestureModel;
             Log.Info($"Google's gestures ready: {gestures.Describe()}.");
-            Engine = new GestureEngine(palm, hand, gestures, Volume, Log, Profile);
+            Engine = new GestureEngine(palm, hand, gestures, Volume, Log, Profile, GestureTabKeys.TryShortcut);
             Engine.Armed = Settings.StartArmed;
             Engine.SuppressActions = gestureSuspensions > 0;
             ConfigureSequenceSignReservations();
@@ -216,6 +216,7 @@ internal sealed partial class AppController
 
     public void SetProfile(GestureProfile profile)
     {
+        ResetGestureDelivery();
         Profile = profile;
         _profileLoadWarning = null;
         ApplySignLocks(notify: false); // a sign an enabled gesture uses stays locked in the new profile too
@@ -226,6 +227,7 @@ internal sealed partial class AppController
     /// <summary>Call after editing the current profile (classes, samples, weights, decision rules).</summary>
     public void ProfileEdited()
     {
+        ResetGestureDelivery();
         ApplySignLocks(notify: false); // a new taught replacement of a locked sign is locked with it
         Engine?.SetProfile(Profile);
         ProfileChanged?.Invoke();

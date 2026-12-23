@@ -41,6 +41,10 @@ try {
     }
     & $exe --sign-tuning-checks
     if ($LASTEXITCODE) { throw 'Per-sign recognition, noise and tracking settings failed.' }
+    & $exe --tilt-checks
+    if ($LASTEXITCODE) { throw 'Upright and tilted signs or simulated Tab input failed.' }
+    & $exe --tab-sessions (Join-Path $Output 'tab-sessions')
+    if ($LASTEXITCODE) { throw 'Modifier hold, repeat or release failed.' }
     & $exe --static-settings-ui (Join-Path $Output 'static-settings')
     if ($LASTEXITCODE) { throw 'Static and taught sign controls failed.' }
     & $exe --control-pipe
@@ -77,6 +81,10 @@ try {
     & $exe --absolute-window-lock (Join-Path $Output 'absolute-window-lock')
     if ($LASTEXITCODE) { throw ('Absolute lock across window threads failed (exit ' + $LASTEXITCODE + ').') }
     foreach ($mode in @('96dpi','desktop')) {
+        [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
+        Assert-VisibleDevelopmentConsole
+        & $exe --tilt-ui (Join-Path $Output ('tilt-' + $mode)) $mode
+        if ($LASTEXITCODE) { throw ($mode + ' tilted sign and modifier editor failed.') }
         [void][GestureSuiteWindow]::SetForegroundWindow($consoleWindow)
         Assert-VisibleDevelopmentConsole
         & $exe --motion-settings-ui (Join-Path $Output ('motion-' + $mode)) $mode

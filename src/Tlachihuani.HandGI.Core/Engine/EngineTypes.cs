@@ -98,11 +98,13 @@ public sealed class HandFrame
     public string? SignName;
     public float Confidence;
     public float OpenPalmGeometrySupport;
+    /// <summary>All four fingers point up. Null on reports made without measuring the joints.</summary>
+    public bool? Upright;
     /// <summary>The landmarks alone show an open hand (every digit straight). Never changes SignName.</summary>
     public bool OpenShape;
     /// <summary>The landmarks alone show the four fingers folded (a fist or a thumb sign). Never changes SignName.</summary>
     public bool FistShape;
-    /// <summary>The joints and the hand's side show its back to the camera (BackOfHandEvidence); an open hand is then "Back of the hand".</summary>
+    /// <summary>The joints and the hand's side show its back to the camera (BackOfHandEvidence).</summary>
     public bool BackFacing;
     /// <summary>The joints and the hand's side show its palm to the camera. Neither flag: edge-on or unknown.</summary>
     public bool PalmFacing;
@@ -150,6 +152,7 @@ public sealed class HandFrame
         TrackId = 0;
         SignName = null;
         Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
+        Upright = null;
         OpenShape = FistShape = BackFacing = PalmFacing = false;
         PinchRatio = float.NaN;
         ClawClosed = ClawOpen = ClawClosedHeld = ClawOpenHeld = false;
@@ -170,6 +173,7 @@ public sealed class HandFrame
         destination.SignName = SignName;
         destination.Confidence = Confidence;
         destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
+        destination.Upright = Upright;
         destination.OpenShape = OpenShape;
         destination.FistShape = FistShape;
         destination.BackFacing = BackFacing;
@@ -215,9 +219,11 @@ public sealed class HandFrame
         // Sequence recognition applies the confidence saved with each gesture downstream.
         // Preserve the classifier's winner here instead of imposing the static-volume gate.
         SignName = SequenceSign(Ready, out Confidence);
+        var pose = OpenPalmEvidence.Measure(observation, width, height);
+        Upright = pose.Upright;
         if (SignName is null or "Open hand")
         {
-            float shape = OpenPalmEvidence.Support(observation, width, height);
+            float shape = OpenPalmEvidence.Support(observation, pose);
             // Use the weakest measured joint alignment and the raw Open score as
             // equally weighted evidence. Capping the model term at the binary-tie
             // boundary limits this ambiguity correction to .75, and preserves the
@@ -233,7 +239,7 @@ public sealed class HandFrame
         // Landmark shapes and the strongest named class, for the gesture runtime's lock only
         // (keeping a lock, vetoing a contradicted sign). They never change SignName or Confidence.
         bool present = observation.Presence is >= .90f and <= 1f;
-        OpenShape = present && OpenPalmEvidence.Shape(observation, width, height) > 0;
+        OpenShape = pose.Alignment > 0;
         FistShape = present && !OpenShape && FistEvidence.Shape(observation, width, height);
         // The claw gap is measured on every tracked hand: a held claw must survive a frame whose
         // presence dips (motion blur), while starting a claw needs the same clear hand as the shapes.
@@ -258,10 +264,25 @@ public sealed class HandFrame
         int facing = present ? BackOfHandEvidence.Facing(observation, side) : 0;
         BackFacing = facing > 0;
         PalmFacing = facing < 0;
-        if (BackFacing)
+        // The classifier's Open row is rotation insensitive. Apply direction
+        // to both the reported winner and the weaker evidence for a held sign.
+        if (!pose.Upright)
+        {
+            if (SignName == "Open hand") { SignName = null; Confidence = 0; }
+            if (NamedSign == "Open hand") { NamedSign = null; NamedScore = 0; }
+        }
+        else if (BackFacing)
         {
             if (SignName == "Open hand") SignName = BackOfHand;
             if (NamedSign == "Open hand") NamedSign = BackOfHand;
+        }
+        if (TiltedSign(pose, side, facing) is { } tilt)
+        {
+            SignName = tilt;
+            Confidence = 1;
+            // The straight fingers and extended thumb also meet the open-claw
+            // gap rule. Do not start a grab from a tilt or disturb a held grip.
+            ClawOpen = false;
         }
         // The hand frame: which window corner the hand frames, from the joints, its side and the face it shows.
         var corner = CornerEvidence.Measure(observation, width, height, side);
@@ -283,20 +304,34 @@ public sealed class HandFrame
 
     /// <summary>The sign name of an open hand that shows its back to the camera.</summary>
     public const string BackOfHand = "Back of the hand";
+    public const string LeftTiltedPalm = "Left tilted palm", RightTiltedPalm = "Right tilted palm",
+        LeftTiltedBack = "Left tilted back of hand", RightTiltedBack = "Right tilted back of hand";
+
+    private static string? TiltedSign(OpenPalmEvidence.Reading pose, int side, int facing) =>
+        !pose.Tilted ? null : (side, facing) switch
+        {
+            (0, -1) => LeftTiltedPalm,
+            (1, -1) => RightTiltedPalm,
+            (0, 1) => LeftTiltedBack,
+            (1, 1) => RightTiltedBack,
+            _ => null,
+        };
 
     /// <summary>
-    /// The joints' view of one hand for the ready-made static signs that are not classifier rows, measured with
-    /// the same rules as <see cref="Set"/>: which face the camera sees, the two claws and the hand frame.
+    /// The static decision uses the same face, finger direction, claw and corner rules as <see cref="Set"/>.
     /// </summary>
     internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
     {
         if (!observation.HasHand || observation.Presence is not (>= .90f and <= 1f)) return default;
-        bool open = OpenPalmEvidence.Shape(observation, width, height) > 0;
+        var pose = OpenPalmEvidence.Measure(observation, width, height);
+        bool open = pose.Alignment > 0;
         bool fist = !open && FistEvidence.Shape(observation, width, height);
         var claw = ClawEvidence.Measure(observation, width, height);
         var corner = CornerEvidence.Measure(observation, width, height, side);
-        return new HandShapeSignals(BackOfHandEvidence.Facing(observation, side) > 0, claw.Open && !fist, claw.Closed && !fist && !open,
-            !fist && !open ? corner.Shown : WindowCorner.None, corner.Framing && !fist);
+        int facing = BackOfHandEvidence.Facing(observation, side);
+        string? tilt = TiltedSign(pose, side, facing);
+        return new HandShapeSignals(facing > 0, claw.Open && !fist && tilt is null, claw.Closed && !fist && !open,
+            !fist && !open ? corner.Shown : WindowCorner.None, corner.Framing && !fist, pose.Upright, tilt);
     }
 
     internal static string? SequenceSign(float[]? ready, out float confidence)

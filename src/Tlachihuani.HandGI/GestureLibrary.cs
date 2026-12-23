@@ -10,8 +10,11 @@ internal enum GestureDesktopAction
     // New actions go at the end, so gestures saved earlier keep their meaning.
     None, MoveWindow, CloseWindow, MinimizeWindow, MaximizeWindow, RestoreWindow, OpenStart, PageUp, PageDown,
     /// <summary>Two locked hand frames hold opposite corners: move and resize. Last, so saved gestures keep their numbers.</summary>
-    ResizeWindow
+    ResizeWindow,
+    AltTab, CtrlTab
 }
+
+internal enum GestureModifier { None, Alt, Ctrl }
 
 internal sealed record GestureLibrarySummary(Guid Id, string Name, bool Enabled, GestureDesktopAction Action, int StageCount);
 
@@ -100,6 +103,13 @@ internal sealed class GestureLibrary
     internal static IReadOnlyList<GestureDesktopAction> Actions { get; } = [GestureDesktopAction.None, GestureDesktopAction.MoveWindow, GestureDesktopAction.ResizeWindow,
         .. Enum.GetValues<GestureDesktopAction>().Where(action => action is not (GestureDesktopAction.None or GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow))];
 
+    internal static GestureModifier ModifierFor(GestureDesktopAction action) => action switch
+    {
+        GestureDesktopAction.AltTab => GestureModifier.Alt,
+        GestureDesktopAction.CtrlTab => GestureModifier.Ctrl,
+        _ => GestureModifier.None
+    };
+
     internal static string Describe(GestureDesktopAction action) => action switch
     {
         GestureDesktopAction.MoveWindow => "Move window",
@@ -110,6 +120,8 @@ internal sealed class GestureLibrary
         GestureDesktopAction.RestoreWindow => "Restore window",
         GestureDesktopAction.OpenStart => "Open Start",
         GestureDesktopAction.PageUp => "Page Up (Re Pág)",
+        GestureDesktopAction.AltTab => "Alt+Tab",
+        GestureDesktopAction.CtrlTab => "Ctrl+Tab",
         GestureDesktopAction.PageDown => "Page Down (Av Pág)",
         _ => "Does nothing"
     };
@@ -221,7 +233,8 @@ internal sealed class GestureLibrary
         if (item.Sequence is null) return "This gesture is missing its sequence.";
         var problem = item.Sequence.ValidateStructure();
         if (problem is not null) return problem;
-        if (!item.Enabled) return null;
+        if (!item.Enabled)
+            return item.Sequence.States.Any(state => state.HasModifier) ? ActionProblem(item.Sequence, item.Action) : null;
         if (item.Action == GestureDesktopAction.None) return "Choose an action before switching the gesture on.";
         return item.Sequence.Validate() ?? ActionProblem(item.Sequence, item.Action);
     }
@@ -247,7 +260,10 @@ internal sealed class GestureLibrary
         if (action == GestureDesktopAction.MoveWindow && sequence.States.Any(state => state.IsFinish && state.HasSigns &&
             !GestureHandCondition.IsSign(state.LeftSign) && !GestureHandCondition.IsSign(state.RightSign)))
             return "Move window needs a recognized hand sign in every finish stage. That hand controls the movement.";
-        // Lock holds something after the gesture finishes; of the actions, only Move window and Resize window hold anything.
+        var modifier = ModifierFor(action);
+        if (sequence.States.Any(state => state.HasModifier &&
+            (state.LeftModifier != GestureModifier.None ? state.LeftModifier : state.RightModifier) != modifier))
+            return "Choose Alt+Tab for Hold Alt or Ctrl+Tab for Hold Ctrl, or clear the key lock.";
         if (action is not (GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow or GestureDesktopAction.None) && sequence.States.Any(state => state.HasLock))
             return "Lock holds a window while your hand keeps its sign. Choose Move window or Resize window, or untick Lock.";
         return null;

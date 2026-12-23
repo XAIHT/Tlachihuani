@@ -716,10 +716,7 @@ internal static class ExplorerGestureCloseChecks
             };
             if (sign is not null)
             {
-                var observation = new HandObservation { HasHand = true, TrackId = 2, Presence = .99f, Handedness = .99f };
-                observation.Ready[0] = 1 - confidence;
-                observation.Ready[sign == "Open hand" ? 4 : 3] = confidence;
-                report.RightHand.Set(observation, 640, 480);
+                report.RightHand.Set(TiltEvidenceChecks.RightClosePose(sign, confidence), 640, 480, side: 1);
                 report.HasHand = true;
             }
             engine.PublishReport(report);

@@ -29,12 +29,12 @@ internal sealed partial class WindowGestureActions
     internal string? LastTargetDiagnostic { get; private set; }
     internal bool IsMoving => _move is not null || _grab is not null || _corners is not null;
 
-    internal WindowGestureActions() { }
-    private WindowGestureActions(HashSet<nint> ownedTestWindows)
+    internal WindowGestureActions() : this(TabKeyboard) { }
+    private WindowGestureActions(HashSet<nint> ownedTestWindows) : this()
     {
         _ownedTestWindows = ownedTestWindows;
     }
-    private WindowGestureActions(WindowTarget verifiedExternalTestWindow)
+    private WindowGestureActions(WindowTarget verifiedExternalTestWindow) : this()
     {
         _verifiedExternalTestWindow = verifiedExternalTestWindow;
     }
@@ -89,9 +89,13 @@ internal sealed partial class WindowGestureActions
             return LastResult = new(true, "Gesture detected. No action is assigned.");
         // A classified finish can wait briefly for the UI thread. Compare its observed
         // foreground with the window that would receive input, including for modal dialogs.
-        nint foreground = GetForegroundWindow();
+        bool tab = GestureLibrary.ModifierFor(completion.Action) != GestureModifier.None;
+        nint foreground = tab ? tabKeyboard.Foreground : GetForegroundWindow();
         if (expectedForeground.HasValue && (foreground == 0 || foreground != expectedForeground.Value))
             return LastResult = new(false, "The active window changed before the gesture could act. Repeat the gesture.");
+        if (tab) return LastResult = ExecuteTab(completion, frame, guard, foreground);
+        if (GestureTabKeys.Busy || completion.HasModifier)
+            return LastResult = new(false, "Release the held key before another action.");
         if (completion.Action == GestureDesktopAction.OpenStart)
         {
             StopMoving();
@@ -349,6 +353,7 @@ internal sealed partial class WindowGestureActions
 
     internal WindowActionResult Cancel(string reason = "Gesture actions paused.")
     {
+        ReleaseModifier();
         if (_corners is not null) return EndCorners(reason);
         if (_grab is not null) return EndGrab(reason);
         var target = _move?.Target;

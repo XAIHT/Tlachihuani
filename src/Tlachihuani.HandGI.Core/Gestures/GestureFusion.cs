@@ -4,13 +4,31 @@ using HandGI.Core.Vision;
 namespace HandGI.Core.Gestures;
 
 /// <summary>
-/// What the hand's joints show in one frame, for the ready-made signs that are not a classifier row:
-/// which face of the hand the camera sees (from the joints and the hand's side), the two claws and the hand frame.
+/// Geometry shared by static recognition and action selection for this frame.
 /// </summary>
 /// <param name="Corner">The window corner a hand frame shows; None without one.</param>
 /// <param name="Framing">The index finger is straight and the others folded: no fist and no thumb sign, whatever the classifier says.</param>
+/// <param name="Upright">All four long fingers point up.</param>
+/// <param name="TiltedSign">A tilted hand identified by anatomical side and visible face.</param>
 public readonly record struct HandShapeSignals(bool BackFacing, bool ClawOpen, bool ClawClosed,
-    WindowCorner Corner = WindowCorner.None, bool Framing = false);
+    WindowCorner Corner = WindowCorner.None, bool Framing = false, bool Upright = false, string? TiltedSign = null)
+{
+    // The same geometry gate is applied before allocating the learned share
+    // and before smoothing. A replacement retains its ready-made sign's id.
+    internal bool Eligible(GestureClass gesture)
+    {
+        if (!gesture.Enabled || gesture.Locked) return false;
+        var original = gesture.ReadyMadeId is { } id ? ReadyGestures.Find(id) : null;
+        return original is null ? !gesture.IsReadyMade : Allows(original);
+    }
+
+    internal bool Allows(ReadyGesture sign) => sign switch
+    {
+        { Source: ReadySignSource.Tilt } => sign.Name == TiltedSign,
+        { Label: ReadyGestures.OpenPalmLabel } => Upright && BackFacing == (sign.Source == ReadySignSource.BackOfHand),
+        _ => TiltedSign is null,
+    };
+}
 
 /// <summary>
 /// Turns the GPU's answers for one frame into one probability per gesture of the profile, the way
@@ -35,7 +53,7 @@ public sealed class GestureFusion
     /// <summary>Cosine similarity of this frame to the centre of each of your gestures (by your-gesture position), for the hand it resembles more.</summary>
     public float[] Similarity { get; } = new float[HandGraphs.MaxOwnGestures];
 
-    /// <param name="shape">The joints' view of this hand; the default (nothing seen) leaves the back of the hand, the claws and the hand frames at 0.</param>
+    /// <param name="shape">Without measured geometry the open hands, tilts, claws and frames receive zero.</param>
     public void Fuse(GestureProfile profile, MediaPipeGestureModel model, ReadOnlySpan<float> ready, ReadOnlySpan<float> own, ReadOnlySpan<float> embedding, Span<float> fused,
         HandShapeSignals shape = default)
     {
@@ -68,7 +86,7 @@ public sealed class GestureFusion
                     }
                 }
                 Similarity[j] = similarity;
-                if (!classes[mine[j]].Enabled || classes[mine[j]].Locked) continue;
+                if (!shape.Eligible(classes[mine[j]])) continue;
                 float gate = Math.Clamp(margin / GateRamp, 0f, 1f);
                 float p = own[j + 1] * gate;
                 fused[mine[j]] = p;
@@ -87,15 +105,15 @@ public sealed class GestureFusion
     }
 
     /// <summary>
-    /// One ready-made sign's evidence in this frame. The classifier's open-hand row belongs to Open hand while
-    /// the palm (or an unknown face) is toward the camera, and to Back of the hand while its back is. A hand frame
-    /// looks like a thumb sign to the classifier, so its fist and thumb rows count for nothing while one shows.
+    /// The classifier's open-hand row is usable only for upright hands. A tilt has
+    /// its own joint evidence even when the classifier returns None.
     /// </summary>
-    public static float ReadyScore(ReadyGesture sign, ReadOnlySpan<float> ready, HandShapeSignals shape) => sign.Source switch
+    public static float ReadyScore(ReadyGesture sign, ReadOnlySpan<float> ready, HandShapeSignals shape) =>
+        !shape.Allows(sign) ? 0f : sign.Source switch
     {
-        ReadySignSource.Classifier => sign.Label == ReadyGestures.OpenPalmLabel && shape.BackFacing ||
-            ReadyGestures.Folded(sign.Label) && shape.Framing ? 0f : Row(ready, sign.Label),
-        ReadySignSource.BackOfHand => shape.BackFacing ? Row(ready, sign.Label) : 0f,
+        ReadySignSource.Classifier => ReadyGestures.Folded(sign.Label) && shape.Framing ? 0f : Row(ready, sign.Label),
+        ReadySignSource.BackOfHand => Row(ready, sign.Label),
+        ReadySignSource.Tilt => 1f,
         ReadySignSource.ClawOpen => shape.ClawOpen ? 1f : 0f,
         ReadySignSource.ClawClosed => shape.ClawClosed ? 1f : 0f,
         ReadySignSource.HandFrame => sign.Corner != WindowCorner.None && shape.Corner == sign.Corner ? 1f : 0f,

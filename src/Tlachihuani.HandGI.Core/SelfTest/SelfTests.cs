@@ -150,6 +150,24 @@ public static class SelfTests
                 hand.Landmarks[i * 3] = x + (i % 5 - 2) * 8;
                 hand.Landmarks[i * 3 + 1] = y + (i / 5 - 2) * 10;
             }
+            if (sign == ReadyGestures.OpenPalmLabel)
+            {
+                // A grid of dummy points is no longer valid evidence for an upright hand.
+                hand.Landmarks[0] = x;
+                hand.Landmarks[1] = y + 28;
+                for (int finger = 0; finger < 4; finger++)
+                for (int joint = 0; joint < 4; joint++)
+                {
+                    int offset = 3 * (5 + finger * 4 + joint);
+                    hand.Landmarks[offset] = x + (finger - 1.5f) * 9;
+                    hand.Landmarks[offset + 1] = y - 6 - joint * 11;
+                }
+                for (int joint = 1; joint <= 4; joint++)
+                {
+                    hand.Landmarks[3 * joint] = x - joint * 9;
+                    hand.Landmarks[3 * joint + 1] = y + 28 - joint * 8;
+                }
+            }
             hand.Ready[sign] = .98f;
             return hand;
         }

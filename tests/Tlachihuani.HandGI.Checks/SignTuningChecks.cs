@@ -229,6 +229,7 @@ internal static class SignTuningChecks
         foreach (var item in configured) GestureLibrary.Upgrade(item);
         var active = configured.Where(d => d.Enabled).ToArray();
         Require(active.Length > 0, "No enabled gestures were found.");
+        GestureTabSessionChecks.AlongsideDefaults(configured);
         // Run every enabled definition alongside all its real competitors.
         foreach (var item in active)
         {
@@ -339,10 +340,13 @@ internal static class SignTuningChecks
             sign.Decision = rules.Clone();
             var decider = new GestureDecider(profile, new Sink(), () => false);
             var probabilities = new float[profile.Classes.Count];
+            var shape = new HandShapeSignals(sign.Ready?.Source == ReadySignSource.BackOfHand, false, false,
+                Upright: sign.Ready?.Label == ReadyGestures.OpenPalmLabel,
+                TiltedSign: sign.Ready?.Source == ReadySignSource.Tilt ? sign.Name : null);
             int At(int ms, float score)
             {
                 probabilities[i] = score;
-                return decider.Update(true, probabilities, .5f, ms, 0, []).ActiveClass;
+                return decider.Update(true, probabilities, .5f, ms, 0, [], shape).ActiveClass;
             }
             Require(At(0, .8f) < 0 && At(20, .8f) == i && At(40, 0) == i && At(60, 0) < 0 &&
                 At(80, .8f) < 0 && At(100, .8f) < 0 && At(120, .8f) == i,
@@ -407,7 +411,12 @@ internal static class SignTuningChecks
                 GestureAction.VolumeLever => .6f, _ => .5f
             };
             Require(Math.Abs(sink.Level - expected) < 1e-5f && sink.Muted == (action == GestureAction.MuteToggle) &&
-                sink.Keys.Count == (action is GestureAction.PageUp or GestureAction.PageDown ? 2 : 0) &&
+                sink.Keys.Count == (action switch
+                {
+                    GestureAction.PageUp or GestureAction.PageDown => 2,
+                    GestureAction.AltTab or GestureAction.CtrlTab => 1,
+                    _ => 0
+                }) &&
                 sink.Keys.All(k => k == action), $"Static action parameters ignored for {action}.");
         }
     }

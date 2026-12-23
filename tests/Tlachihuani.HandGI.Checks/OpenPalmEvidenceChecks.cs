@@ -7,18 +7,24 @@ internal static class OpenPalmEvidenceChecks
 {
     internal static void Run()
     {
-        foreach (var (scale, angle, mirror) in new[] { (1f, 0f, false), (.5f, 1.55f, false), (1.8f, -1.1f, true) })
+        foreach (var (scale, angle, mirror) in new[] { (1f, 0f, false), (.5f, .12f, false), (1.8f, -.12f, true) })
         {
             var hand = OpenHand(scale, angle, mirror);
             var report = Read(hand);
             Check(report.SignName == "Open hand" && report.OpenPalmGeometrySupport > .90f &&
                 report.Confidence == (.45f + report.OpenPalmGeometrySupport) * .5f && report.Confidence <= .75f &&
-                report.Ready.SequenceEqual(hand.Ready), "Equivalent rotated, mirrored and scaled open hands must retain the raw scores and corroborate Open.");
+                report.Ready.SequenceEqual(hand.Ready), "Upright mirrored and scaled hands must retain the raw scores and corroborate Open.");
             var copy = new HandFrame();
             report.CopyTo(copy);
             Check(copy.OpenPalmGeometrySupport == report.OpenPalmGeometrySupport, "Frame copying lost landmark corroboration.");
             copy.Set(new HandObservation(), 640, 480);
             Check(copy.OpenPalmGeometrySupport == 0 && copy.SignName is null, "A lost hand retained landmark evidence.");
+        }
+        foreach (var angle in new[] { 1.55f, -1.1f, MathF.PI })
+        {
+            var report = Read(OpenHand(angle: angle));
+            Check(report is { OpenShape: true, Upright: false, SignName: null, NamedSign: null, OpenPalmGeometrySupport: 0 },
+                "A rotated hand keeps its open shape but must never corroborate Open or guess an anatomical side.");
         }
         foreach (var extended in new[] { 0, 1, 2 })
         {
@@ -38,9 +44,9 @@ internal static class OpenPalmEvidenceChecks
         // A hand close to the camera may lose only its wrist past the frame edge; the visible
         // straight digits still corroborate. A wrist far outside the frame is extrapolated.
         var nearCamera = OpenHand();
-        for (int i = 0; i < nearCamera.Landmarks.Length / 3; i++) nearCamera.Landmarks[i * 3 + 1] -= 225;
+        for (int i = 0; i < nearCamera.Landmarks.Length / 3; i++) nearCamera.Landmarks[i * 3 + 1] += 225;
         var near = Read(nearCamera);
-        Check(nearCamera.Landmarks[1] < 0 && near.SignName == "Open hand" && near.OpenPalmGeometrySupport > .90f,
+        Check(nearCamera.Landmarks[1] >= 480 && near.SignName == "Open hand" && near.OpenPalmGeometrySupport > .90f,
             "A clear open hand with only its wrist outside the frame was not corroborated.");
         Reject(hand => hand.Landmarks[1] = -200, "Wrist far outside the frame");
         Reject(hand => hand.Landmarks[62] = float.NaN, "Invalid landmark");
@@ -52,7 +58,7 @@ internal static class OpenPalmEvidenceChecks
         strong.Ready[0] = .04f; strong.Ready[4] = .96f;
         Check(Read(strong) is { Confidence: .96f, OpenPalmGeometrySupport: 0 }, "Strong neural Open evidence must keep its full original confidence.");
         ShapeFacts();
-        Console.WriteLine("PASS Open palm landmark corroboration: 3D angle/scale/mirror invariance, raw-score preservation, curled digits, thumb, clipping, invalid samples and competing classes.");
+        Console.WriteLine("PASS Upright open palm, rotation-independent shape, raw-score preservation, curled digits, thumb, clipping, invalid samples and competing classes.");
     }
 
     // The landmark shapes and strongest named class the gesture runtime uses to keep a lock and to
@@ -118,7 +124,7 @@ internal static class OpenPalmEvidenceChecks
         {
             var point = Vector3.Transform(joints[i] * scale, rotation);
             hand.Landmarks[i * 3] = 320 + (mirror ? -point.X : point.X);
-            hand.Landmarks[i * 3 + 1] = 220 + point.Y;
+            hand.Landmarks[i * 3 + 1] = 260 - point.Y;
             hand.Landmarks[i * 3 + 2] = point.Z;
         }
         return hand;

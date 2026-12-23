@@ -20,7 +20,7 @@ internal sealed class MoveWindowForm : Form
     private readonly ComboBox leftSign = SignChoice("Left hand sign", false), rightSign = SignChoice("Right hand sign", true);
     private readonly NumericUpDown leftHold = HoldChoice("Left hand hold time in milliseconds"),
         rightHold = HoldChoice("Right hand hold time in milliseconds");
-    private readonly CheckBox leftLock = LockChoice("Lock the left hand sign"), rightLock = LockChoice("Lock the right hand sign");
+    private readonly CheckBox leftLock = LockChoice(), rightLock = LockChoice();
     private readonly StudioButton leftMotion = new("Left motion…") { AccessibleName = "Left hand motion settings" },
         rightMotion = new("Right motion…") { AccessibleName = "Right hand motion settings" };
     private readonly ToolTip lockTips = new() { AutoPopDelay = 12000, InitialDelay = 400 };
@@ -76,8 +76,7 @@ internal sealed class MoveWindowForm : Form
         BackColor = Studio.Surface;
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size(1240, 730);
-        // Wide enough that each hand field shows the longest sign name, "Back of the hand", in full.
-        // Wide enough for the longest sign name (Front Right Hand Frame) beside its picture, hold time and Lock.
+        // Both hand fields have room for the sign picture, name, hold time and lock.
         MinimumSize = SizeFromClientSize(new Size(1120, 580));
         StartPosition = FormStartPosition.CenterParent;
         // A minimized modal editor needs its own taskbar entry so the user can
@@ -145,7 +144,7 @@ internal sealed class MoveWindowForm : Form
         layout.Controls.Add(body, 0, 2);
         layout.Controls.Add(footer, 0, 3);
         Controls.Add(layout);
-        // A Hand Frame belongs to one hand: each list offers only the frames of its own hand.
+        // Hand frames and tilted signs each belong to just one hand.
         foreach (var (choice, right) in new[] { (leftSign, false), (rightSign, true), (newLeftSign, false), (newRightSign, true) })
             choice.Items.AddRange(GestureStateMachine.ConditionsFor(right).Cast<object>().ToArray());
         states.DrawItem += (_, e) =>
@@ -156,7 +155,7 @@ internal sealed class MoveWindowForm : Form
             e.Graphics.FillRectangle(background, e.Bounds);
             int line = Math.Max(1, e.Bounds.Height / 3);
             var bounds = new Rectangle(e.Bounds.X + 5, e.Bounds.Y, e.Bounds.Width - 10, line);
-            TextRenderer.DrawText(e.Graphics, $"Stage {e.Index + 1:00}", Studio.Caption, bounds, Studio.Text);
+            TextRenderer.DrawText(e.Graphics, StageTitle(e.Index, state), Studio.Caption, bounds, Studio.Text);
             bounds.Y += line;
             Hand("L · ", state.LeftSign, state.LeftLock, Studio.AccentHover);
             bounds.Y += line;
@@ -200,10 +199,6 @@ internal sealed class MoveWindowForm : Form
         rightLock.CheckedChanged += (_, _) => SetHandLock(true);
         leftMotion.Click += (_, _) => EditMotion(false);
         rightMotion.Click += (_, _) => EditMotion(true);
-        foreach (var box in new[] { leftLock, rightLock })
-            lockTips.SetToolTip(box, "Lock: when the gesture finishes on this stage, this hand's sign holds the window it grabbed.\n" +
-                "The window follows your hand until you let the sign go (open the claw). Finish stages only, with Move window or Resize window.\n" +
-                "Resize window: lock two Hand Frames on opposite corners, Front Left with Back Right, or Back Left with Front Right.");
         finish.CheckedChanged += (_, _) =>
         {
             if (updating || canvas.SelectedState is not { } selected) return;
@@ -244,6 +239,9 @@ internal sealed class MoveWindowForm : Form
             DrawMode = DrawMode.OwnerDrawVariable, IntegralHeight = false,
             AccessibleName = name, Margin = new Padding(0, 0, 8, 0),
             AccessibleDescription = "Choose a sign, Present to require this hand in view with any sign, Not present to require this hand out of view, or Indifferent to ignore this hand whether visible or absent. Each choice shows a picture of the sign." };
+        string? help = choice.AccessibleDescription;
+        choice.SelectedIndexChanged += (_, _) => choice.AccessibleDescription = choice.SelectedItem is string sign
+            ? $"{sign}. {SignIcons.Describe(sign)}. {help}" : help;
         choice.MeasureItem += (_, e) => e.ItemHeight = choice.LogicalToDeviceUnits(SignListItemHeight);
         choice.DrawItem += (_, e) => DrawSignItem(choice, e, rightHand);
         return choice;
@@ -281,21 +279,69 @@ internal sealed class MoveWindowForm : Form
         e.DrawFocusRectangle();
     }
 
-    private static CheckBox LockChoice(string name) => new()
+    private static CheckBox LockChoice() => new()
     {
         Text = "Lock", AutoSize = false, Dock = DockStyle.Fill, Font = Studio.Regular, ForeColor = Studio.Text,
         Margin = new Padding(0), TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleLeft,
-        ImageAlign = ContentAlignment.MiddleLeft, AccessibleName = name,
-        AccessibleDescription = "Lock holds: when the gesture finishes on this stage, the window it grabbed stays held while this hand keeps its sign, and is placed when the hand lets the sign go. Available for a hand sign on a finish stage; the gesture's action must be Move window or Resize window."
+        ImageAlign = ContentAlignment.MiddleLeft,
     };
+
+    private GestureModifier ActionModifier => GestureLibrary.ModifierFor(ChosenAction);
+
+    // The two locks share a column, never a saved value. After an action change
+    // keep an incompatible lock visible so the user can remove it or change back.
+    private GestureModifier LockKey(GestureState? stage, bool right)
+    {
+        if (stage is null) return ActionModifier;
+        if (right ? stage.RightLock : stage.LeftLock) return GestureModifier.None;
+        var key = right ? stage.RightModifier : stage.LeftModifier;
+        return key == GestureModifier.None ? ActionModifier : key;
+    }
+
+    private void UpdateLock(GestureState? stage, bool right)
+    {
+        var input = right ? rightLock : leftLock;
+        string side = right ? "right" : "left";
+        var sign = right ? stage?.RightSign : stage?.LeftSign;
+        var key = LockKey(stage, right);
+        if (key != GestureModifier.None)
+        {
+            input.Text = key.ToString();
+            input.AccessibleName = $"Hold {key} with the {side} hand";
+            string hold = sign == GestureHandCondition.Present
+                ? $"Keep this hand in view to hold {key}. Move it out of view to release the key."
+                : $"Keep this sign to hold {key}. Stop showing it to release the key.";
+            input.AccessibleDescription = $"{hold} Choose one hand in a finish stage or leave both clear to press {key}+Tab once.";
+            input.Checked = stage is not null && (right ? stage.RightModifier : stage.LeftModifier) != GestureModifier.None;
+            input.Enabled = input.Checked || stage is { IsFinish: true, HasLock: false } && GestureHandCondition.NeedsHand(sign);
+        }
+        else
+        {
+            input.Text = "Lock";
+            input.AccessibleName = $"Lock the {side} hand sign";
+            input.AccessibleDescription = "On a finish stage, keep this sign to hold the window. Let go to place it. " +
+                "Move window follows the locked hand. Resize window needs both hands locked on opposite corners.";
+            input.Checked = stage is not null && (right ? stage.RightLock : stage.LeftLock);
+            input.Enabled = input.Checked || stage is { IsFinish: true, HasModifier: false } && GestureHandCondition.IsSign(sign) &&
+                ChosenAction is GestureDesktopAction.MoveWindow or GestureDesktopAction.ResizeWindow or GestureDesktopAction.None;
+        }
+        lockTips.SetToolTip(input, input.AccessibleDescription);
+    }
 
     private void SetHandLock(bool right)
     {
         var input = right ? rightLock : leftLock;
         if (updating || !input.Enabled || canvas.SelectedState is not { } selected) return;
-        if (input.Checked == (right ? selected.RightLock : selected.LeftLock)) return;
         Remember();
-        if (right) selected.RightLock = input.Checked; else selected.LeftLock = input.Checked;
+        var key = LockKey(selected, right);
+        if (key != GestureModifier.None)
+        {
+            // Moving the key to the other hand is a single undoable edit.
+            selected.LeftModifier = !right && input.Checked ? key : GestureModifier.None;
+            selected.RightModifier = right && input.Checked ? key : GestureModifier.None;
+        }
+        else if (right) selected.RightLock = input.Checked;
+        else selected.LeftLock = input.Checked;
         RefreshEditor();
     }
 
@@ -334,8 +380,13 @@ internal sealed class MoveWindowForm : Form
         Remember();
         if (right) { selected.RightSign = value; selected.RightMotion = GestureMotionSettings.Default; }
         else { selected.LeftSign = value; selected.LeftMotion = GestureMotionSettings.Default; }
-        // Only a hand sign can hold: Present, Not present and Indifferent clear that hand's Lock.
+        // Present may hold a key. Only a named sign can hold a window.
         if (!GestureHandCondition.IsSign(value)) { if (right) selected.RightLock = false; else selected.LeftLock = false; }
+        if (!GestureHandCondition.NeedsHand(value))
+        {
+            if (right) selected.RightModifier = GestureModifier.None;
+            else selected.LeftModifier = GestureModifier.None;
+        }
         RefreshEditor();
     }
 
@@ -510,6 +561,32 @@ internal sealed class MoveWindowForm : Form
 
     private GestureDesktopAction ChosenAction => library is null ? GestureDesktopAction.MoveWindow : GestureLibrary.Actions[Math.Max(0, gestureAction.SelectedIndex)];
 
+    private static string StageTitle(int index, GestureState stage)
+    {
+        string title = $"Stage {index + 1:00}";
+        if (stage.LeftModifier != GestureModifier.None) return $"{title} · Left holds {stage.LeftModifier}";
+        if (stage.RightModifier != GestureModifier.None) return $"{title} · Right holds {stage.RightModifier}";
+        return title;
+    }
+
+    private string StageHint(GestureState stage)
+    {
+        if (!stage.IsFinish || ActionModifier == GestureModifier.None) return "Hold each hand condition continuously";
+        if (stage.HasLock) return $"Clear the window lock to use {ActionModifier}+Tab.";
+        if (!stage.HasModifier) return $"Tick one {ActionModifier} box to hold the key. Leave both clear for one {ActionModifier}+Tab.";
+        bool left = stage.LeftModifier != GestureModifier.None;
+        var key = left ? stage.LeftModifier : stage.RightModifier;
+        if (key != ActionModifier) return $"Clear the {key} lock to use {ActionModifier}+Tab.";
+        string hand = left ? "right" : "left";
+        string instruction = (left ? stage.RightSign : stage.LeftSign) switch
+        {
+            GestureHandCondition.Indifferent or GestureHandCondition.NotPresent => $"Use another {key}+Tab gesture to advance.",
+            GestureHandCondition.Present => $"Move your {hand} hand out of view and back to press Tab again.",
+            _ => $"Release and repeat the {hand} hand sign to press Tab again."
+        };
+        return $"{(left ? "Left" : "Right")} holds {key}. {instruction}";
+    }
+
     private void RefreshEditor()
     {
         updating = true;
@@ -517,7 +594,7 @@ internal sealed class MoveWindowForm : Form
         for (int i = 0; i < document.States.Count; i++)
         {
             var state = document.States[i];
-            states.Items.Add(new StateItem(state.Id, $"Stage {i + 1:00} · Left: {state.LeftSign ?? "Choose condition"}; Right: {state.RightSign ?? "Choose condition"}"));
+            states.Items.Add(new StateItem(state.Id, $"{StageTitle(i, state)} · Left: {state.LeftSign ?? "Choose condition"} · Right: {state.RightSign ?? "Choose condition"}"));
         }
         states.EndUpdate();
         seconds.Value = (decimal)document.TimeWindowSeconds;
@@ -551,12 +628,8 @@ internal sealed class MoveWindowForm : Form
         rightHold.Enabled = selected is not null && GestureHandCondition.IsCondition(selected.RightSign) && selected.RightSign != GestureHandCondition.Indifferent;
         leftHold.Value = selected?.LeftHoldMilliseconds ?? 200;
         rightHold.Value = selected?.RightHoldMilliseconds ?? 200;
-        // Lock is offered for a hand sign on a finish stage. A Lock that no longer fits stays
-        // untickable, and the editor says why, so nothing is silently dropped.
-        leftLock.Checked = selected?.LeftLock == true;
-        rightLock.Checked = selected?.RightLock == true;
-        leftLock.Enabled = selected is not null && (selected.LeftLock || selected.IsFinish && GestureHandCondition.IsSign(selected.LeftSign));
-        rightLock.Enabled = selected is not null && (selected.RightLock || selected.IsFinish && GestureHandCondition.IsSign(selected.RightSign));
+        UpdateLock(selected, false);
+        UpdateLock(selected, true);
         UpdateMotionButton(leftMotion, "Left", selected?.LeftSign, selected?.LeftMotion);
         UpdateMotionButton(rightMotion, "Right", selected?.RightSign, selected?.RightMotion);
         RefreshLockPictures();
@@ -565,7 +638,7 @@ internal sealed class MoveWindowForm : Form
         start.Enabled = selected is not null && selected.Id != document.StartStateId;
         selection.Text = canvas.Connecting ? $"Connect stage {document.States.IndexOf(selected!) + 1} → select the next paired stage"
             : selected is null ? (canvas.SelectedTransition is null ? "Select a paired stage to edit" : "Shared transition selected · Delete link disconnects both hands")
-            : $"Stage {document.States.IndexOf(selected) + 1} · Hold each hand condition continuously" + (selected.Id == document.StartStateId ? " · Start" : "");
+            : $"Stage {document.States.IndexOf(selected) + 1} · {StageHint(selected)}" + (selected.Id == document.StartStateId ? " · Start" : "");
         connect.Text = canvas.Connecting ? "Cancel link" : "Connect";
         states.SelectedIndex = selected is null ? -1 : states.Items.Cast<StateItem>().ToList().FindIndex(item => item.Id == selected.Id);
         updating = false;

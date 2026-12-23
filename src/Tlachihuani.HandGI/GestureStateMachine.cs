@@ -27,7 +27,9 @@ internal sealed class GestureStateMachine
         "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand", GestureHandCondition.BackOfHand,
         GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
         GestureHandCondition.FrontLeftFrame, GestureHandCondition.BackLeftFrame,
-        GestureHandCondition.FrontRightFrame, GestureHandCondition.BackRightFrame
+        GestureHandCondition.FrontRightFrame, GestureHandCondition.BackRightFrame,
+        GestureHandCondition.LeftTiltedPalm, GestureHandCondition.RightTiltedPalm,
+        GestureHandCondition.LeftTiltedBack, GestureHandCondition.RightTiltedBack
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
         Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
@@ -110,7 +112,7 @@ internal sealed class GestureStateMachine
         if (!States.Any(state => state.IsFinish)) return "Choose at least one finish state.";
         if (States.Any(state => state.IsFinish && Transitions.Any(edge => edge.From == state.Id)))
             return "A finish state ends the gesture. Remove its outgoing transitions or turn off Finish state.";
-        if (States.Any(state => state.HasLock && !state.IsFinish))
+        if (States.Any(state => (state.HasLock || state.HasModifier) && !state.IsFinish))
             return "Lock holds what the gesture grabbed after it finishes. Tick Lock only in a finish stage.";
         if (States.Select(GestureHandCondition.LockProblem).FirstOrDefault(problem => problem is not null) is string locks) return locks;
 
@@ -162,6 +164,15 @@ internal sealed class GestureStateMachine
                 return $"Left hand: {left}";
             if (state.RightMotion != GestureMotionSettings.Default && state.RightMotion.Validate() is string right)
                 return $"Right hand: {right}";
+            if (!Enum.IsDefined(state.LeftModifier) || !Enum.IsDefined(state.RightModifier))
+                return "Choose Alt, Ctrl or no key lock.";
+            if (state.HasModifier)
+            {
+                if (state.HasLock || state.LeftModifier != GestureModifier.None && state.RightModifier != GestureModifier.None)
+                    return "Hold one key with one hand. Clear other locks in this stage.";
+                if (!GestureHandCondition.NeedsHand(state.LeftModifier != GestureModifier.None ? state.LeftSign : state.RightSign))
+                    return "A key lock needs a sign or Present. Indifferent and Not present cannot hold a key.";
+            }
             if (state.LeftLock && !GestureHandCondition.IsSign(state.LeftSign) || state.RightLock && !GestureHandCondition.IsSign(state.RightSign))
                 return "Lock needs a hand sign to hold. Present, Not present and Indifferent cannot lock.";
             if (!ValidCoordinate(state.X) || !ValidCoordinate(state.Y)) return "A state has an invalid position.";
@@ -245,6 +256,13 @@ internal sealed class GestureState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RightLock { get; set; }
 
+    // Omit empty key bindings so older gesture snapshots and their checksums remain valid.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public GestureModifier LeftModifier { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public GestureModifier RightModifier { get; set; }
+    internal bool HasModifier => LeftModifier != GestureModifier.None || RightModifier != GestureModifier.None;
+
     [JsonIgnore]
     public bool HasSigns => LeftSign is not null && RightSign is not null;
     [JsonIgnore]
@@ -259,7 +277,8 @@ internal sealed class GestureState
         Id = Id, LeftSign = LeftSign, RightSign = RightSign,
         LeftMotion = LeftMotion, RightMotion = RightMotion,
         LeftHoldMilliseconds = LeftHoldMilliseconds, RightHoldMilliseconds = RightHoldMilliseconds,
-        X = X, Y = Y, IsFinish = IsFinish, LeftLock = LeftLock, RightLock = RightLock
+        X = X, Y = Y, IsFinish = IsFinish, LeftLock = LeftLock, RightLock = RightLock,
+        LeftModifier = LeftModifier, RightModifier = RightModifier
     };
 }
 

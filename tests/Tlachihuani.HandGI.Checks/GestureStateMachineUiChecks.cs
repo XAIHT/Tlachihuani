@@ -53,8 +53,8 @@ internal static class GestureStateMachineUiChecks
                         Require(!Button(form, "Accept").Enabled, "Empty diagram cannot be accepted");
                         foreach (var field in new[] { "New stage left hand sign", "New stage right hand sign", "Left hand sign", "Right hand sign" })
                             Require(Choice(form, field).Items.Cast<string>().SequenceEqual(GestureStateMachine.ConditionsFor(field.Contains("right", StringComparison.OrdinalIgnoreCase))) &&
-                                Choice(form, field).Items.Count == 13,
-                                field + " offers ten signs (its own hand's two frames among them) plus Present, Not present and Indifferent");
+                                Choice(form, field).Items.Count == 15,
+                                field + " offers twelve signs including its own two frames and two tilts, plus Present, Not present and Indifferent");
                         Require(All(form).OfType<Label>().Any(label => label.Text.Equals("Left hand", StringComparison.OrdinalIgnoreCase)) &&
                             All(form).OfType<Label>().Any(label => label.Text.Equals("Right hand", StringComparison.OrdinalIgnoreCase)), "Both hand columns are labeled");
                         Capture(form, "blank-editor.png");

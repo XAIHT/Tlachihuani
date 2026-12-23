@@ -17,6 +17,8 @@ internal static class GestureMotion
     /// Another sign clearly shown, another hand, or a hand on a side that must be empty still refuses it.
     /// </summary>
     internal static bool StillFinishes(GestureCompletion completion, GestureFrame frame) =>
+        (completion.LeftModifier == GestureModifier.None || frame.Left.TrackId == completion.LeftTrackId) &&
+        (completion.RightModifier == GestureModifier.None || frame.Right.TrackId == completion.RightTrackId) &&
         (!frame.HandPresenceUncertain ||
             (completion.LeftSign != GestureHandCondition.NotPresent && completion.RightSign != GestureHandCondition.NotPresent)) &&
         Stands(frame.Left, completion.LeftSign, completion.LeftTrackId, completion.MinimumConfidence, completion.LeftMotion) &&

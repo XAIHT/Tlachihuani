@@ -10,7 +10,7 @@ using HandGI.Core.Vision;
 namespace HandGI.App.Stages;
 
 /// <summary>
-/// Stage 2: the two ready-made thumb gestures (choose what each does, switch it off, or replace it
+/// Stage 2: the built-in signs (choose what each does, switch it off, or replace it
 /// with your own) and your own gestures (record examples from the live camera, learn them on the GPU).
 /// </summary>
 internal sealed class TrainerStage : StageBase
@@ -30,7 +30,7 @@ internal sealed class TrainerStage : StageBase
     private readonly WrapLabel _hint = new("");
     private readonly NumericUpDown _seconds = Ui.Number(2, 20, 4, 1);
     private readonly ProgressBar _recordProgress = Ui.Progress();
-    private readonly WrapLabel _recordNote = new("Only YOUR gestures (★) are recorded: select one, press Record, then hold it in front of the camera. Move a little while recording: nearer, farther, slightly turned. Three or four recordings per gesture work best. Google's gestures need no recording.");
+    private readonly WrapLabel _recordNote = new("Only YOUR gestures (★) are recorded: select one, press Record, then hold it in front of the camera. Move a little while recording: nearer, farther, slightly turned. Three or four recordings per gesture work best. Built-in signs need no recording.");
     private readonly NumericUpDown _steps = Ui.Number(100, 5000, 600, 100, width: 96);
     private readonly ProgressBar _trainProgress = Ui.Progress();
     private readonly WrapLabel _trainNote = new("");
@@ -59,6 +59,8 @@ internal sealed class TrainerStage : StageBase
         _action.Items.Add(new Choice<GestureAction>(GestureAction.MuteToggle, "Mute / unmute"));
         _action.Items.Add(new Choice<GestureAction>(GestureAction.VolumeLever, "Lever: raise or lower the hand to set the volume"));
         _action.Items.Add(new Choice<GestureAction>(GestureAction.PageUp, "Page Up (Re Pág): once, repeats while held"));
+        _action.Items.Add(new Choice<GestureAction>(GestureAction.AltTab, "Alt+Tab (switch app once)"));
+        _action.Items.Add(new Choice<GestureAction>(GestureAction.CtrlTab, "Ctrl+Tab (next tab once)"));
         _action.Items.Add(new Choice<GestureAction>(GestureAction.PageDown, "Page Down (Av Pág): once, repeats while held"));
 
         _classes = new ListView
@@ -237,8 +239,8 @@ internal sealed class TrainerStage : StageBase
             _confusion.SetData(Array.Empty<string>(), Array.Empty<int[]>());
             _trainNote.ForeColor = p.NeedsTraining ? Theme.Warn : Theme.Muted;
             _trainNote.Text = p.MineCount == 0
-                ? "You are using Google's gestures only: there is nothing to learn. Add a gesture of your own (★) to teach HandGI something new."
-                : "Your gestures are not learned yet: record each one, then press Learn. Google's gestures keep working meanwhile.";
+                ? "You are using only built-in signs. Add a gesture of your own (★) to teach HandGI something new."
+                : "Your gestures are not learned yet: record each one, then press Learn. Built-in signs keep working meanwhile.";
         }
         if (p.MigrationNote is not null) _trainNote.Text = p.MigrationNote + " " + _trainNote.Text;
     }
@@ -252,7 +254,7 @@ internal sealed class TrainerStage : StageBase
         var c = p.Classes[i];
         var item = _classes.Items[i];
         item.SubItems[1].Text = c.DisplayName;
-        item.SubItems[2].Text = c.IsReadyMade ? "Google" : "You";
+        item.SubItems[2].Text = !c.IsReadyMade ? "You" : c.Ready?.Source == ReadySignSource.Classifier ? "Google" : "HandGI";
         item.SubItems[3].Text = GestureProfile.ActionText(c.Action);
         item.SubItems[4].Text = StatusOf(p, i);
     }
@@ -311,13 +313,13 @@ internal sealed class TrainerStage : StageBase
             if (c.IsReadyMade)
             {
                 var by = p.Classes.FirstOrDefault(m => !m.IsReadyMade && m.ReadyMadeId == c.ReadyMadeId);
-                _hint.Text = $"{c.Hint} Google's ready-made gesture: nothing to record or learn." +
+                _hint.Text = $"{c.Ready?.Hint ?? c.Hint} This sign needs no training." +
                              (c.Enabled ? "" : by is null ? " It is switched off." : $" It is switched off: your gesture \"{by.Name}\" does its job.");
             }
             else
             {
                 var replaced = ReadyGestures.Find(c.ReadyMadeId);
-                _hint.Text = $"{c.Hint}" + (replaced is null ? "" : $" It replaces Google's \"{replaced.Name}\".") +
+                _hint.Text = $"{c.Hint}" + (replaced is null ? "" : $" It replaces the built-in sign \"{replaced.Name}\".") +
                              (p.Samples.CountOf(p.MineOrdinal(i)) < MinSamplesPerGesture ? $" Record at least {MinSamplesPerGesture} examples, then press Learn." : "") +
                              HandsHint(p, i);
             }
@@ -463,7 +465,7 @@ internal sealed class TrainerStage : StageBase
         AutoSave();
         Select(index);
         _recordNote.ForeColor = Theme.Muted;
-        _recordNote.Text = $"Google's \"{c.Name}\" is switched off. Now record YOUR way of doing it: press Record and show your gesture, then press Learn.";
+        _recordNote.Text = $"The built-in sign \"{c.Name}\" is switched off. Now record YOUR way of doing it: press Record and show your gesture, then press Learn.";
     }
 
     private void ToggleSelected()
@@ -493,7 +495,7 @@ internal sealed class TrainerStage : StageBase
         _recordNote.ForeColor = Theme.Muted;
         _recordNote.Text = replaced is null
             ? $"'{c.Name}' removed." + (p.MineCount > 0 ? " Press Learn again for the gestures you kept." : "")
-            : $"'{c.Name}' removed: Google's \"{replaced.Name}\" is back on." + (p.MineCount > 0 ? " Press Learn again for the gestures you kept." : "");
+            : $"'{c.Name}' removed: the built-in sign \"{replaced.Name}\" is back on." + (p.MineCount > 0 ? " Press Learn again for the gestures you kept." : "");
     }
 
     private void ClearSamples()
@@ -538,7 +540,7 @@ internal sealed class TrainerStage : StageBase
         int label = profile.MineOrdinal(index);
         if (label < 0)
         {
-            Fail("Google's gestures need no recording. Select one of your own gestures (★), or press \"Replace with my own\".");
+            Fail("Built-in signs need no recording. Select one of your own gestures (★), or press \"Replace with my own\".");
             return;
         }
         if (engine is null || engine.State != EngineState.Running)
@@ -628,7 +630,7 @@ internal sealed class TrainerStage : StageBase
         var mine = p.MineIndices;
         if (mine.Length == 0)
         {
-            Fail("There is nothing to learn: Google's gestures work without learning. Add a gesture of your own (★) first.");
+            Fail("Built-in signs work without training. Add a gesture of your own (★) first.");
             return;
         }
         var missing = mine.Select((ci, ordinal) => (p.Classes[ci].Name, Count: p.Samples.CountOf(ordinal))).Where(x => x.Count < MinSamplesPerGesture).ToList();

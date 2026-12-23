@@ -124,6 +124,7 @@ internal sealed partial class AppController
 
     private void ResetGestureDelivery()
     {
+        WindowActions.ReleaseModifier();
         gestureDeliveryEpoch++;
         Engine?.ResetGestureDelivery();
     }
@@ -212,6 +213,8 @@ internal sealed partial class AppController
         // The final on-time frame may still be in inference. Normal deadlines are decided
         // by captured observations; the wall clock only declares a genuine stream stall.
         if (LatestGestureFrame is not { } latest || now100ns - latest.Timestamp100ns <= GestureRuntime.MaximumFrameGapMilliseconds * 10_000L) return;
+        WindowActions.ReleaseModifier();
+        gestureRuntime.FollowModifier(null);
         GestureFeedback = gestureRuntime.Expire100ns(now100ns);
         practiceRuntime.Expire100ns(now100ns);
     }
@@ -241,6 +244,7 @@ internal sealed partial class AppController
         nint pendingWindow = 0;
         List<GestureFrame>? lockFrames = null;
         long pendingCapture = 0;
+        Guid? pendingOwner = null;
         long epoch = gestureDeliveryEpoch;
         void WithholdPending(string reason)
         {
@@ -282,7 +286,9 @@ internal sealed partial class AppController
             }
             lockFrames?.Add(frame);
             var guard = new GestureDispatchGuard(source, generation, pending is null ? report.Timestamp100ns : pendingCapture);
-            ProcessGestureFrame(frame, received / 10_000, armed, received, newest, newest ? pending : null, report.Foreground, guard, lockFrames);
+            ProcessGestureFrame(frame, received / 10_000, armed, received, newest, newest ? pending : null, report.Foreground, guard, lockFrames, pendingOwner);
+            if (pendingOwner.HasValue && WindowActions.ModifierOwner?.Token != pendingOwner)
+                WithholdPending("The key was released before the next Tab.");
             if (pending is not null && (GestureFeedback.Status != GestureRuntimeStatus.Correct || GestureFeedback.GestureId != pending.GestureId))
                 WithholdPending("Tracking changed before the action.");
             if (armed && !newest && GestureFeedback.Completion is { } match)
@@ -291,6 +297,7 @@ internal sealed partial class AppController
                 pending = match;
                 pendingWindow = report.Foreground;
                 pendingCapture = frame.Timestamp100ns;
+                pendingOwner = WindowActions.ModifierOwner?.Token;
                 lockFrames = match.Holds ? [frame] : null;
             }
         }
@@ -321,7 +328,7 @@ internal sealed partial class AppController
 
     internal void ProcessGestureFrame(GestureFrame frame, long now, bool armed, long? preciseNow100ns = null,
         bool newest = true, GestureCompletion? pending = null, nint? expectedForeground = null, GestureDispatchGuard guard = default,
-        IReadOnlyList<GestureFrame>? lockFrames = null)
+        IReadOnlyList<GestureFrame>? lockFrames = null, Guid? pendingOwner = null)
     {
         LatestGestureFrame = frame;
         long received100ns = preciseNow100ns ?? (now is >= 0 and <= long.MaxValue / 10_000 ? now * 10_000 : -1);
@@ -341,10 +348,16 @@ internal sealed partial class AppController
             PublishLiveFeedback(true, armed, received100ns);
             return;
         }
+        if (armed) WindowActions.ObserveModifier(frame, guard);
+        else WindowActions.ReleaseModifier();
+        gestureRuntime.FollowModifier(WindowActions.ModifierOwner);
         var practiceResult = practiceId.HasValue ? practiceRuntime.Process(frame) : null;
         GestureFeedback = gestureRuntime.Process(frame);
         var placementFrame = frame;
-        if (armed && newest && pending is not null && GestureFeedback.Status == GestureRuntimeStatus.Correct &&
+        // A queued repeat belongs to one continuous hold. If it expired while this batch was
+        // in flight, never reinterpret that Tab as a new standalone Alt+Tab or Ctrl+Tab.
+        if (armed && newest && pending is not null && (!pendingOwner.HasValue || pendingOwner == WindowActions.ModifierOwner?.Token) &&
+            GestureFeedback.Status == GestureRuntimeStatus.Correct &&
             GestureFeedback.GestureId == pending.GestureId && GestureFeedback.Completion is null && GestureMotion.StillFinishes(pending, frame))
         {
             // Recheck the sign on the newest frame, but anchor a lock at the instant it completed.
@@ -373,6 +386,7 @@ internal sealed partial class AppController
             else if (GestureFeedback.Completion is { } completion)
             {
                 var action = WindowActions.Execute(completion, placementFrame, true, expectedForeground, guard);
+                if (action.Success && completion.HasModifier) gestureRuntime.FollowModifier(WindowActions.ModifierOwner);
                 if (action.Success && completion.Holds && lockFrames is not null && !ReferenceEquals(placementFrame, frame))
                 {
                     // The initial request is already sent (or saved for restore). The next display
@@ -458,6 +472,8 @@ internal sealed partial class AppController
         }
         else if (!practicing && enabledGestureCount == 0)
             progress = "No window gestures are on. Static sound signs remain available.";
+        if (armed && WindowActions.HeldModifier is GestureModifier.Alt or GestureModifier.Ctrl)
+            progress = $"{WindowActions.HeldModifier} held · Show the other sign again to advance. Relax the holding hand to release.";
         var value = new GestureLiveFeedback(running, armed, practicing, fresh, state, hands, progress,
             feedback.Status, enabledGestureCount, running ? gestureFps : 0, frame, age);
         if (value == CurrentLiveFeedback) return;
@@ -524,7 +540,8 @@ internal sealed partial class AppController
     }
 
     /// <summary>Page Up and Page Down press a key instead of changing the sound.</summary>
-    internal static bool PressesKey(GestureAction action) => action is GestureAction.PageUp or GestureAction.PageDown;
+    internal static bool PressesKey(GestureAction action) => action is GestureAction.PageUp or GestureAction.PageDown
+        or GestureAction.AltTab or GestureAction.CtrlTab;
 
     private static string PausedText(GestureAction action) => PressesKey(action)
         ? "Hand control is paused. No key was pressed."
@@ -540,7 +557,7 @@ internal sealed partial class AppController
         hand.Sign, hand.Confidence, hand.CenterX, hand.CenterY)
     {
         LandmarkCorroborated = hand.LandmarkCorroborated, OpenShape = hand.OpenShape, FistShape = hand.FistShape,
-        BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
+        Upright = hand.Upright, BackFacing = hand.BackFacing, PalmFacing = hand.PalmFacing,
         NamedSign = hand.NamedSign, NamedScore = hand.NamedScore,
         PinchRatio = hand.Visible ? hand.PinchRatio : float.NaN, ClawClosed = hand.ClawClosed, ClawOpen = hand.ClawOpen,
         ClawClosedHeld = hand.ClawClosedHeld, ClawOpenHeld = hand.ClawOpenHeld,
@@ -590,6 +607,7 @@ internal sealed partial class AppController
         gesturePractice?.Close();
         WindowActions.GrabTick -= OnGrabTick;
         WindowActions.Cancel("HandGI is closing.");
+        WindowActions.CloseKeyboard();
         WindowActions.CloseIndicator();
     }
 

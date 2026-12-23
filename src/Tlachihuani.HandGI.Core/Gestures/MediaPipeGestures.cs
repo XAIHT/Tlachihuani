@@ -1,6 +1,7 @@
 // HandGI engine (Angela López Mendoza · XAIHT), part of Tlachihuani. tlachihuani:trace-off (runs on every camera frame and in tight GPU and training loops; its own messages reach Tlachihuani.log through the HandGI log bridge)
 using System.IO.Compression;
 using System.Text;
+using HandGI.Core.Engine;
 using HandGI.Core.Onnx;
 using HandGI.Core.Vision;
 
@@ -19,6 +20,8 @@ public enum ReadySignSource
     ClawClosed,
     /// <summary>The finger joints and the hand's side: index straight and thumb apart, the other fingers folded (<see cref="ReadyGesture.Corner"/>).</summary>
     HandFrame,
+    /// <summary>Four straight fingers tilted away from vertical, identified by anatomical hand and visible face.</summary>
+    Tilt,
 }
 
 /// <summary>
@@ -45,9 +48,9 @@ public static class ReadyGestures
         new ReadyGesture(1, "Thumb_Down", "Thumb down", "\U0001F44E", GestureAction.VolumeDown, "Make a fist and point your thumb down."),
         new ReadyGesture(5, "Peace_Sign", "Peace and love", "\U0000270C\U0000FE0F", GestureAction.MuteToggle, "Index and middle fingers up in a V."),
         new ReadyGesture(OpenPalmLabel, "Open_Hand", "Open hand", "\U0000270B", GestureAction.None,
-            "Every finger straight, palm to the camera.", DefaultEnabled: false),
+            "Face your palm toward the camera and point your fingers straight up.", DefaultEnabled: false),
         new ReadyGesture(OpenPalmLabel, "Back_Of_Hand", "Back of the hand", "\U0001F91A", GestureAction.None,
-            "Every finger straight, the back of the hand to the camera.", DefaultEnabled: false, Source: ReadySignSource.BackOfHand),
+            "Show the back of your hand with your fingers pointing straight up.", DefaultEnabled: false, Source: ReadySignSource.BackOfHand),
         new ReadyGesture(3, "Fist_Sign", "Closed fist", "\U0000270A", GestureAction.None,
             "Every finger folded into the palm.", DefaultEnabled: false),
         new ReadyGesture(-1, "Claw_Open", "Claw open", "\U0001F90F", GestureAction.None,
@@ -63,6 +66,14 @@ public static class ReadyGestures
             "Right hand, palm to the camera: index pointing left, thumb down.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.UpperRight),
         new ReadyGesture(-1, "Back_Right_Hand_Frame", "Back Right Hand Frame", "\U00002198\U0000FE0F", GestureAction.None,
             "Right hand, its back to the camera: index pointing left, thumb up.", DefaultEnabled: false, Source: ReadySignSource.HandFrame, Corner: WindowCorner.LowerRight),
+        new ReadyGesture(-1, "Left_Tilted_Palm", HandFrame.LeftTiltedPalm, "\U0000270B", GestureAction.None,
+            "Show your left palm. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
+        new ReadyGesture(-1, "Right_Tilted_Palm", HandFrame.RightTiltedPalm, "\U0000270B", GestureAction.None,
+            "Show your right palm. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
+        new ReadyGesture(-1, "Left_Tilted_Back_Of_Hand", HandFrame.LeftTiltedBack, "\U0001F91A", GestureAction.None,
+            "Show the back of your left hand. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
+        new ReadyGesture(-1, "Right_Tilted_Back_Of_Hand", HandFrame.RightTiltedBack, "\U0001F91A", GestureAction.None,
+            "Show the back of your right hand. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);

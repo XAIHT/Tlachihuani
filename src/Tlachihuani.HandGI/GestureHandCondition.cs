@@ -17,6 +17,12 @@ internal static class GestureHandCondition
     internal const string ClawOpen = "Claw open";
     /// <summary>Thumb tip on the index fingertip, other fingers up: the grip. Read from the joints.</summary>
     internal const string ClawClosed = "Claw closed";
+    /// <summary>Inclined fingers with explicit hand and facing direction.</summary>
+    internal const string LeftTiltedPalm = global::HandGI.Core.Engine.HandFrame.LeftTiltedPalm,
+        RightTiltedPalm = global::HandGI.Core.Engine.HandFrame.RightTiltedPalm,
+        LeftTiltedBack = global::HandGI.Core.Engine.HandFrame.LeftTiltedBack,
+        RightTiltedBack = global::HandGI.Core.Engine.HandFrame.RightTiltedBack;
+    internal static bool IsTilted(string? sign) => sign is LeftTiltedPalm or RightTiltedPalm or LeftTiltedBack or RightTiltedBack;
     /// <summary>
     /// Every finger straight with the back of the hand to the camera: the classifier's open hand, turned. Which
     /// face the camera sees comes from the joints and the hand's side, so it never also counts as Open hand.
@@ -43,12 +49,17 @@ internal static class GestureHandCondition
         BackRightFrame => WindowCorner.LowerRight,
         _ => WindowCorner.None,
     };
-    /// <summary>A hand frame belongs to one hand; every other condition suits both.</summary>
+    /// <summary>Frames and tilted signs belong to the anatomical hand named in the sign.</summary>
     internal static bool Suits(string? condition, bool rightHand) => Corner(condition) switch
     {
         WindowCorner.UpperLeft or WindowCorner.LowerLeft => !rightHand,
         WindowCorner.UpperRight or WindowCorner.LowerRight => rightHand,
-        _ => true,
+        _ => condition switch
+        {
+            LeftTiltedPalm or LeftTiltedBack => !rightHand,
+            RightTiltedPalm or RightTiltedBack => rightHand,
+            _ => true
+        },
     };
     internal static string CornerName(WindowCorner corner) => corner switch
     {
@@ -87,7 +98,10 @@ internal static class GestureHandCondition
         Indifferent => "This hand is ignored, whether visible or absent.",
         ClawOpen => "Hold the thumb apart from the index fingertip, other fingers up, ready to grip.",
         ClawClosed => "Touch the thumb tip to the index fingertip, other fingers up: the grip.",
-        BackOfHand => "Show the back of the hand to the camera, every finger straight.",
+        "Open hand" => "Show your palm with your fingers pointing straight up.",
+        BackOfHand => "Show the back of your hand with your fingers straight up.",
+        LeftTiltedPalm or RightTiltedPalm => "Face your palm toward the camera. Point your straight fingers diagonally or sideways.",
+        LeftTiltedBack or RightTiltedBack => "Face the back of your hand toward the camera. Point your straight fingers diagonally or sideways.",
         FrontLeftFrame => "Palm to the camera, index finger pointing right, thumb down, other fingers folded.",
         BackLeftFrame => "Back of the hand to the camera, index finger pointing right, thumb up, other fingers folded.",
         FrontRightFrame => "Palm to the camera, index finger pointing left, thumb down, other fingers folded.",
@@ -125,8 +139,10 @@ internal static class GestureHandCondition
     internal static bool Contradicted(GestureHandSample hand, string? condition) => condition switch
     {
         // A thumb resting on the index fingertip is a grip, not an open hand; nor is the back of the hand.
-        "Open hand" => hand.FistShape || hand.ClawClosed || hand.BackFacing,
-        BackOfHand => hand.FistShape || hand.ClawClosed || hand.PalmFacing,
+        "Open hand" => hand.Upright == false || IsTilted(hand.Sign) || hand.FistShape || hand.ClawClosed || hand.BackFacing,
+        BackOfHand => hand.Upright == false || IsTilted(hand.Sign) || hand.FistShape || hand.ClawClosed || hand.PalmFacing,
+        LeftTiltedPalm or RightTiltedPalm => hand.Upright == true || hand.FistShape || hand.ClawClosed || hand.BackFacing,
+        LeftTiltedBack or RightTiltedBack => hand.Upright == true || hand.FistShape || hand.ClawClosed || hand.PalmFacing,
         // A straight index finger over folded ones is a hand frame, which the classifier often takes for a thumb sign.
         "Closed fist" or "Thumb up" or "Thumb down" => hand.OpenShape || hand.Framing,
         FrontLeftFrame or BackLeftFrame or FrontRightFrame or BackRightFrame => hand.OpenShape || hand.FistShape,

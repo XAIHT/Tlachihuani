@@ -54,7 +54,13 @@ internal sealed class GesturePracticeForm : StudioForm
         expected.AutoEllipsis = false;
         guide.Controls.Add(expected, 0, 2); guide.Controls.Add(progress, 0, 3);
         guide.Controls.Add(demo, 0, 5);
-        var hint = Studio.Label("Practice changes only the sample window above.\nFollow each hand condition and hold briefly.", Studio.Small, Studio.Muted);
+        string guidance = "Practice changes only the sample window above.\nFollow each hand condition and hold briefly.";
+        if (GestureLibrary.ModifierFor(definition.Action) != GestureModifier.None)
+            guidance = $"Practice simulates {GestureLibrary.Describe(definition.Action)}. No keys are sent.\n" +
+                (definition.Sequence.States.Any(stage => stage.HasModifier)
+                    ? "Release the locked hand to let go of the key."
+                    : "Each complete gesture presses the shortcut once.");
+        var hint = Studio.Label(guidance, Studio.Small, Studio.Muted);
         hint.AutoEllipsis = false; guide.Controls.Add(hint, 0, 6);
         var guideScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
         guide.Dock = DockStyle.Top;
@@ -138,7 +144,7 @@ internal sealed class GesturePracticeForm : StudioForm
         else
         {
             RenderProgress(result);
-            expected.Text = $"NEXT STAGE\nLeft: {ExpectedText(nextLeft)}\nRight: {ExpectedText(nextRight)}";
+            expected.Text = NextStage(first, nextLeft, nextRight);
         }
     }
 
@@ -163,10 +169,10 @@ internal sealed class GesturePracticeForm : StudioForm
     internal void RenderRecognition(GestureRuntimeResult result, GestureFrame? frame, bool fresh, string? nextLeft, string? nextRight)
     {
         RenderProgress(result);
-        expected.Text = $"NEXT STAGE\nLeft: {ExpectedText(nextLeft)}\nRight: {ExpectedText(nextRight)}";
         bool waitingForNext = result.Status == GestureRuntimeStatus.Progress && result.MatchCount > 0;
         bool uncertain = fresh && frame?.HandPresenceUncertain == true;
         var stage = definition.Sequence.States.FirstOrDefault(s => s.Id == (result.ExpectedStateId ?? definition.Sequence.StartStateId));
+        expected.Text = NextStage(stage, nextLeft, nextRight);
         float leftThreshold = stage?.LeftMotion.Confidence(definition.MinimumConfidence) ?? definition.MinimumConfidence;
         float rightThreshold = stage?.RightMotion.Confidence(definition.MinimumConfidence) ?? definition.MinimumConfidence;
         RenderHand(left, "LEFT HAND", fresh ? frame?.Left : null, nextLeft, waitingForNext, uncertain, leftThreshold);
@@ -211,6 +217,13 @@ internal sealed class GesturePracticeForm : StudioForm
         progress.Text = $"{result.MatchCount} {(result.MatchCount == 1 ? "stage" : "stages")} locked · {definition.Sequence.States.Count} in this design · {timing}";
     }
 
+    private static string NextStage(GestureState? stage, string? left, string? right)
+    {
+        string key = stage is not { HasModifier: true } ? ""
+            : stage.LeftModifier != GestureModifier.None ? $" · Left holds {stage.LeftModifier}" : $" · Right holds {stage.RightModifier}";
+        return $"NEXT STAGE{key}\nLeft: {ExpectedText(left)}\nRight: {ExpectedText(right)}";
+    }
+
     private static string ExpectedText(string? condition) => condition switch
     {
         GestureHandCondition.Present => "Present · in view, any sign",
@@ -233,6 +246,9 @@ internal sealed class GesturePracticeForm : StudioForm
         _ when GestureRuntime.ValidTrack(hand) && hand.Sign == condition && float.IsFinite(hand.Confidence) &&
             hand.Confidence >= 0 && hand.Confidence < threshold =>
             $"{side} hand: {condition} detected below the {(decimal)threshold:0.#####%} minimum.",
+        _ when GestureHandCondition.IsTilted(condition) => $"{side} hand · {SignIcons.Describe(condition)}.",
+        "Open hand" or GestureHandCondition.BackOfHand when GestureHandCondition.IsTilted(hand.Sign) =>
+            $"{side} hand · {GestureHandCondition.Hint(condition)}",
         _ => $"{side} hand: show {condition}."
     };
 
@@ -253,8 +269,15 @@ internal sealed class GesturePracticeForm : StudioForm
         if (hand is null) return name + "\nNo fresh frame";
         if (condition == GestureHandCondition.Indifferent) return name + (hand.Visible ? "\nIgnored · visible" : "\nIgnored · absent");
         if (condition == GestureHandCondition.NotPresent) return name + (hand.Visible ? "\nPresent\nKeep out of view" : "\nNot present ✓");
+        // The card already names the hand. Leave room for the measured pose at minimum width.
+        string? pose = hand.Sign switch
+        {
+            GestureHandCondition.LeftTiltedPalm or GestureHandCondition.RightTiltedPalm => "Tilted palm",
+            GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack => "Tilted back",
+            _ => hand.Sign
+        };
         if (condition == GestureHandCondition.Present)
-            return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (hand.Sign is null ? "" : " · " + hand.Sign) : "\nNot in view\nShow this hand");
+            return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (pose is null ? "" : " · " + pose) : "\nNot in view\nShow this hand");
         if (!hand.Visible) return name + "\nNot seen";
         // The hand frames are measured from the index finger, the thumb and the side the hand shows.
         if (GestureHandCondition.Corner(condition) != WindowCorner.None)
@@ -266,6 +289,7 @@ internal sealed class GesturePracticeForm : StudioForm
             return $"{name}\n{claw}" + (float.IsFinite(hand.PinchRatio) ? $" · gap {hand.PinchRatio:0.00}" : "");
         }
         if (hand.Sign is null) return name + "\nSign unclear";
+        if (GestureHandCondition.IsTilted(hand.Sign)) return $"{name}\n{pose}\nHand shape";
         string text = $"{name}\n{hand.Sign}";
         if (!float.IsFinite(hand.Confidence) || hand.Confidence is < 0 or > 1) return text;
         // Keep a borderline miss from rounding up to the displayed minimum.
@@ -329,6 +353,12 @@ internal sealed class GestureActionPreview : Control
         GestureDesktopAction.OpenStart => "Start menu opened ✓",
         GestureDesktopAction.PageUp => "Page Up pressed ✓",
         GestureDesktopAction.PageDown => "Page Down pressed ✓",
+        GestureDesktopAction.AltTab or GestureDesktopAction.CtrlTab => heldCompletion switch
+        {
+            { ModifierOnly: true } => $"{GestureLibrary.ModifierFor(action)} held ✓",
+            { HasModifier: true } => $"{GestureLibrary.Describe(action)} ✓ · {GestureLibrary.ModifierFor(action)} held",
+            _ => $"{GestureLibrary.Describe(action)} pressed ✓"
+        },
         GestureDesktopAction.MoveWindow when heldCompletion?.Holds != true =>
             origin is null ? "Moved ✓" : "Moving ✓ · keep the sign and move your hand",
         GestureDesktopAction.ResizeWindow when !Holding => "Resized ✓",

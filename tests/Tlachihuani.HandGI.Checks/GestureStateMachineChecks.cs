@@ -59,8 +59,9 @@ internal static class GestureStateMachineChecks
     {
         Require(GestureStateMachine.Signs.SequenceEqual(new[] { "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
                 GestureHandCondition.BackOfHand, GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
-                "Front Left Hand Frame", "Back Left Hand Frame", "Front Right Hand Frame", "Back Right Hand Frame" }),
-            "The editor's sign list differs from the requested choices (the five model signs, Back of the hand, the two claws, then the four hand frames).");
+                "Front Left Hand Frame", "Back Left Hand Frame", "Front Right Hand Frame", "Back Right Hand Frame",
+                "Left tilted palm", "Right tilted palm", "Left tilted back of hand", "Right tilted back of hand" }),
+            "The editor's sign list differs from the requested choices (the five model signs, Back of the hand, the two claws, the four hand frames and four tilts).");
         Require(!GestureHandCondition.Overlaps("Open hand", GestureHandCondition.BackOfHand) &&
                 GestureHandCondition.Overlaps(GestureHandCondition.ClawOpen, GestureHandCondition.BackOfHand),
             "Open hand and Back of the hand must exclude each other (one face is seen), while an open claw can show with either.");

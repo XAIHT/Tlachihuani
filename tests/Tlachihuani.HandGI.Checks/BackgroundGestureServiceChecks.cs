@@ -7,7 +7,6 @@ using HandGI.Core.Audio;
 using HandGI.Core.Engine;
 using HandGI.Core.Gestures;
 using HandGI.Core.Util;
-using HandGI.Core.Vision;
 using Tlachihuani.Windows;
 
 internal static class BackgroundGestureServiceChecks
@@ -300,9 +299,7 @@ internal static class BackgroundGestureServiceChecks
                 };
                 if (RightSign is string sign)
                 {
-                    var observation = new HandObservation { HasHand = true, TrackId = 2, Presence = .99f, Handedness = .99f };
-                    observation.Ready[sign == "Open hand" ? 4 : 3] = .95f;
-                    report.RightHand.Set(observation, 640, 480);
+                    report.RightHand.Set(TiltEvidenceChecks.RightClosePose(sign, .95f), 640, 480, side: 1);
                     report.HasHand = true;
                 }
                 Volatile.Write(ref published[sequence % published.Length], QpcClock.Now100ns());

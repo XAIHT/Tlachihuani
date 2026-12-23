@@ -63,7 +63,9 @@ public sealed class GestureDecider
     /// <param name="wristY">Wrist y normalised to 0 (top) .. 1 (bottom).</param>
     /// <param name="nowMs">Monotonic time in ms.</param>
     /// <param name="frameToNowMs">Latency from the camera timestamp to now (reported with actions).</param>
-    public DecisionSnapshot Update(bool hasHand, ReadOnlySpan<float> probs, float wristY, double nowMs, double frameToNowMs, List<GestureEvent> events)
+    /// <param name="shape">Current geometry. A turn must immediately end the previous pose, even at very low smoothing or zero exit threshold.</param>
+    public DecisionSnapshot Update(bool hasHand, ReadOnlySpan<float> probs, float wristY, double nowMs, double frameToNowMs, List<GestureEvent> events,
+        HandShapeSignals shape = default)
     {
         int k = _profile.Classes.Count;
         var d = _profile.Decision;
@@ -97,8 +99,7 @@ public sealed class GestureDecider
         for (int i = 0; i < k; i++)
         {
             var gesture = _profile.Classes[i];
-            if (!gesture.Enabled || gesture.Locked || (gesture.IsReadyMade && gesture.Ready is null) ||
-                (gesture.Decision is { } local && !local.IsValid()))
+            if (!shape.Eligible(gesture) || (gesture.Decision is { } local && !local.IsValid()))
             {
                 _smoothed[i] = 0;
                 continue;
@@ -175,10 +176,14 @@ public sealed class GestureDecider
                 _leverStartY = wristY;
                 _leverLastSet = _leverStartVolume;
                 break;
+            case GestureAction.AltTab:
+            case GestureAction.CtrlTab:
+                PressKey(cls, latencyMs, events);
+                break;
             case GestureAction.PageUp:
             case GestureAction.PageDown:
                 // Like a held key: one page now, then a pause before it repeats.
-                PressPage(cls, latencyMs, events);
+                PressKey(cls, latencyMs, events);
                 _nextRepeatMs = nowMs + Math.Max(d.AccelerateAfterMs, d.RepeatMs);
                 break;
         }
@@ -216,7 +221,7 @@ public sealed class GestureDecider
             case GestureAction.PageDown:
                 if (nowMs >= _nextRepeatMs)
                 {
-                    PressPage(_active, latencyMs, events);
+                    PressKey(_active, latencyMs, events);
                     _nextRepeatMs += d.RepeatMs;
                     if (_nextRepeatMs < nowMs) _nextRepeatMs = nowMs + d.RepeatMs;
                 }
@@ -224,11 +229,16 @@ public sealed class GestureDecider
         }
     }
 
-    private void PressPage(int cls, double latencyMs, List<GestureEvent> events)
+    private void PressKey(int cls, double latencyMs, List<GestureEvent> events)
     {
         var c = _profile.Classes[cls];
         bool dry = !_armed();
-        string key = c.Action == GestureAction.PageUp ? "Page Up" : "Page Down";
+        string key = c.Action switch
+        {
+            GestureAction.PageUp => "Page Up",
+            GestureAction.PageDown => "Page Down",
+            _ => GestureProfile.ActionText(c.Action)
+        };
         string? problem = dry ? null : _keys is null ? "no keyboard is attached" : _keys.Press(c.Action);
         string description = problem is null ? $"Pressed {key}" : $"{key} not pressed: {problem}";
         events.Add(new GestureEvent(GestureEventKind.Action, cls, c.Name, c.Action, description, _volume.Level, dry, latencyMs, DateTime.Now));

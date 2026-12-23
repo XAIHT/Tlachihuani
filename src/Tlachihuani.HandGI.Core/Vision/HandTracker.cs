@@ -436,6 +436,7 @@ public sealed class HandTracker : IDisposable
         bool valid = RunHandCrop(frame, roi, observation);
         float best = observation.Ready.Max();
         if (!valid) return false;
+        TiltEvidence.RefineSide(observation, _layout!.Width, _layout.Height);
         double elapsed = observation.HandMs;
         int runs = observation.GpuRuns;
         int originalSide = TwoHandIdentityTracker.AnatomicalSide(observation.Handedness);

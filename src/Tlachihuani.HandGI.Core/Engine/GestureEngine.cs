@@ -29,8 +29,10 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly MediaPipeGestureModel _gestures;
     private readonly IVolumeSink _volume;
     private readonly ILog _log;
-    /// <summary>Page Up and Page Down for the signs that press them (sent off the processing thread).</summary>
+    /// <summary>Static key presses are sent off the processing thread.</summary>
     private readonly IKeySink _keys;
+    private long _decisionGeneration;
+    private volatile bool _staticHand;
     private readonly object _stateGate = new();
     private readonly object _reportGate = new();
     private readonly GestureObservationBuffer _gestureObservations = new();
@@ -103,14 +105,15 @@ public sealed class GestureEngine : IAsyncDisposable
     private EngineState _state = EngineState.Stopped;
     private string _stateMessage = "Stopped.";
 
-    public GestureEngine(byte[] palmModel, byte[] handModel, MediaPipeGestureModel gestures, IVolumeSink volume, ILog log, GestureProfile? profile = null)
+    public GestureEngine(byte[] palmModel, byte[] handModel, MediaPipeGestureModel gestures, IVolumeSink volume, ILog log, GestureProfile? profile = null,
+        Func<GestureAction, nint, Func<bool>, bool>? shortcut = null)
     {
         _palmModel = palmModel;
         _handModel = handModel;
         _gestures = gestures;
         _volume = volume;
         _log = log;
-        _keys = new PageKeys(log);
+        _keys = new PageKeys(log, shortcut, () => (_decisionGeneration, _processed100ns), AllowsStaticKey);
         profile ??= GestureProfile.CreateDefault();
         _active = profile.RuntimeCopy();
         _publishedProfile = new ProfileSnapshot(profile, _active);
@@ -440,7 +443,14 @@ public sealed class GestureEngine : IAsyncDisposable
     public void SetProfile(GestureProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        Volatile.Write(ref _publishedProfile, new ProfileSnapshot(profile, profile.RuntimeCopy()));
+        var snapshot = new ProfileSnapshot(profile, profile.RuntimeCopy());
+        lock (_reportGate)
+        {
+            Volatile.Write(ref _publishedProfile, snapshot);
+            // Discard queued input and in-flight frames using the previous action map.
+            // Keep any completed pose latched until the user releases it.
+            ResetGestureDeliveryLocked(newControlSession: false);
+        }
     }
 
     public void SetMirror(bool mirror)
@@ -509,6 +519,15 @@ public sealed class GestureEngine : IAsyncDisposable
     public bool AllowsGestureDispatch(long generation)
     {
         lock (_reportGate) return _gestureGeneration == generation && ActionsEnabled;
+    }
+
+    // The keyboard worker only reads published eligibility, never the tracker's
+    // mutable classifier buffers while the next frame is being processed.
+    private bool AllowsStaticKey(long generation, long captured100ns)
+    {
+        lock (_reportGate)
+            return _gestureGeneration == generation && captured100ns >= _gestureCutoff100ns &&
+                ActionsEnabled && _staticHand && !IsRecording;
     }
 
     internal void PublishReport(FrameReport report)
@@ -636,6 +655,9 @@ public sealed class GestureEngine : IAsyncDisposable
             _mirrorChanged = false;
             _preview?.SetMirror(_mirror);
         }
+        // Pin the generation before reading the profile and running inference.
+        // A pause/resume or profile edit during inference invalidates this frame.
+        _decisionGeneration = Interlocked.Read(ref _gestureGeneration);
         ApplyPendingProfile();
 
         long start = QpcClock.Now100ns();
@@ -670,14 +692,16 @@ public sealed class GestureEngine : IAsyncDisposable
         // Your gestures first, then Google's ready-made ones with whatever share yours leave.
         var active = _active;
         bool staticHand = _obs.HasHand && !(_leftHand.HasHand && _rightHand.HasHand) && !SequenceOwnsStaticSign();
-        if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused, StaticShape(layout));
+        _staticHand = staticHand;
+        var shape = staticHand ? StaticShape(layout) : default;
+        if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused, shape);
         else Array.Clear(_fused);
 
         double cameraMs = CameraLatency(frame.CameraTime100ns, afterGpu);
         double sinceFrame = double.IsNaN(cameraMs) ? QpcClock.ToMs(afterGpu - frame.ArrivedTime100ns) : cameraMs;
         float wristY = _obs.HasHand ? Math.Clamp(_obs.Landmarks[1] / Math.Max(1, layout.Height), 0f, 1f) : 0.5f;
         _events.Clear();
-        var snapshot = _decider!.Update(staticHand, _fused, wristY, QpcClock.ToMs(afterGpu), sinceFrame, _events);
+        var snapshot = _decider!.Update(staticHand, _fused, wristY, QpcClock.ToMs(afterGpu), sinceFrame, _events, shape);
         long decided = QpcClock.Now100ns();
 
         foreach (var e in _events) Publish(e);

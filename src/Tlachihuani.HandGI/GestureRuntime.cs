@@ -10,6 +10,8 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     internal bool OpenShape { get; init; }
     /// <summary>The landmarks alone show the four fingers folded (a fist, or a thumb sign).</summary>
     internal bool FistShape { get; init; }
+    /// <summary>Whether the fingers point up in camera pixels. Null if no angle was measured.</summary>
+    internal bool? Upright { get; init; }
     /// <summary>The joints and the hand's side show its back to the camera; neither this nor PalmFacing: edge-on or unknown.</summary>
     internal bool BackFacing { get; init; }
     /// <summary>The joints and the hand's side show its palm to the camera.</summary>
@@ -57,6 +59,11 @@ internal sealed record GestureCompletion(Guid Token, Guid GestureId, string Name
 {
     /// <summary>A locked finish sign holds what the gesture grabbed until that sign is released.</summary>
     internal bool Holds => LeftLock || RightLock;
+    internal GestureModifier LeftModifier { get; init; }
+    internal GestureModifier RightModifier { get; init; }
+    internal bool HasModifier => LeftModifier != GestureModifier.None || RightModifier != GestureModifier.None;
+    internal bool ModifierOnly => HasModifier &&
+        !GestureHandCondition.NeedsHand(LeftModifier != GestureModifier.None ? RightSign : LeftSign);
     internal GestureMotionSettings LeftMotion { get; init; } = GestureMotionSettings.Default;
     internal GestureMotionSettings RightMotion { get; init; } = GestureMotionSettings.Default;
 }
@@ -105,6 +112,40 @@ internal sealed class GestureRuntime
     internal bool CountsSlowPictures { get; set; }
     private long _lastGap100ns, _pictureCredit100ns;
     private Candidate[] _candidates = [];
+    private Candidate[]? _beforeModifier;
+    private GestureCompletion? _heldKey;
+
+    // A modifier-only finish normally latches its entire pair, including
+    // Indifferent. While the key is down, listen only for matching Tab
+    // gestures requiring the free hand. Never run unrelated desktop actions.
+    internal void FollowModifier(GestureCompletion? active)
+    {
+        if (active?.Token == _heldKey?.Token) return;
+        ClearCandidates();
+        _releaseSince100ns = null;
+        if (_beforeModifier is not null)
+        {
+            _candidates = _beforeModifier;
+            _beforeModifier = null;
+            // Keep the free hand's last Tab latched across key-up. In particular,
+            // releasing Alt while the other hand stays posed cannot issue a
+            // fresh standalone shortcut or reopen the application switcher.
+            // A dropped key or an interrupted hold must not immediately
+            // reacquire from the same static pose.
+            if (_heldKey is { } old)
+                _releasePairs.Add(new(old.LeftSign, old.RightSign, old.LeftMotion.Confidence(old.MinimumConfidence),
+                    old.RightMotion.Confidence(old.MinimumConfidence), old.LeftMotion, old.RightMotion));
+        }
+        _heldKey = active;
+        if (active is null) return;
+        bool left = active.LeftModifier != GestureModifier.None;
+        _beforeModifier = _candidates;
+        _candidates = _candidates.Where(c => c.Definition.Action == active.Action &&
+            c.States.Values.Any(state => state.IsFinish &&
+                GestureHandCondition.NeedsHand(left ? state.RightSign : state.LeftSign) &&
+                (left ? state.RightModifier : state.LeftModifier) == GestureModifier.None)).ToArray();
+        if (active.ModifierOnly) _releasePairs.Clear();
+    }
     // A passive start can accumulate hand-absence evidence before the attempt clock begins.
     // Such libraries use the full matcher even while idle. So do starts that ask for Present:
     // a hand in view with any sign cannot be looked up by its sign.
@@ -140,6 +181,8 @@ internal sealed class GestureRuntime
                 throw new ArgumentException("Set sign confidence between 25% and 99%.", nameof(definitions));
             prepared.Add(new Candidate(definition.Clone()));
         }
+        _beforeModifier = null;
+        _heldKey = null;
         _candidates = prepared.ToArray();
         // Claws and hand frames come from the joints, not the classifier's named sign, so a lookup by that sign cannot find them.
         _idleStartPairs = _candidates.All(candidate => HasSign(candidate.StartState) && !AsksPresence(candidate.StartState) &&
@@ -151,12 +194,14 @@ internal sealed class GestureRuntime
 
     internal void Reset(string? reason = null)
     {
+        FollowModifier(null);
         _releasePairs.Clear();
         InterruptObservations(reason);
     }
 
     internal void InterruptObservations(string? reason)
     {
+        FollowModifier(null);
         ClearCandidates();
         _lastSequence = _lastTimestamp100ns = -1;
         _lastFrame = null;
@@ -213,7 +258,7 @@ internal sealed class GestureRuntime
             bool uncertainAbsence = frame.HandPresenceUncertain && _releasePairs.Any(pair =>
                 pair.Left is GestureHandCondition.NotPresent or GestureHandCondition.Present ||
                 pair.Right is GestureHandCondition.NotPresent or GestureHandCondition.Present);
-            if (!uncertainAbsence && !_releasePairs.Any(pair => GestureHandCondition.Matches(frame, pair.Left, pair.Right, pair.Confidence, pair.RightConfidence)))
+            if (!uncertainAbsence && !_releasePairs.Any(pair => pair.StillHeld(frame)))
             {
                 _releaseSince100ns ??= timestamp;
                 // A deliberately held, different first stage is itself a release.
@@ -343,12 +388,13 @@ internal sealed class GestureRuntime
             }
             var completion = new GestureCompletion(Guid.NewGuid(), winner.Definition.Id, winner.Definition.Name,
                 winner.Definition.Action, finish.Id, finish.LeftSign!, finish.RightSign!,
-                GestureHandCondition.IsSign(finish.LeftSign) ? frame.Left.TrackId : 0,
-                GestureHandCondition.IsSign(finish.RightSign) ? frame.Right.TrackId : 0,
+                GestureHandCondition.NeedsHand(finish.LeftSign) ? frame.Left.TrackId : 0,
+                GestureHandCondition.NeedsHand(finish.RightSign) ? frame.Right.TrackId : 0,
                 winner.Definition.MinimumConfidence,
                 finish.LeftLock && GestureHandCondition.IsSign(finish.LeftSign),
                 finish.RightLock && GestureHandCondition.IsSign(finish.RightSign))
-                { LeftMotion = finish.LeftMotion, RightMotion = finish.RightMotion };
+                { LeftMotion = finish.LeftMotion, RightMotion = finish.RightMotion,
+                    LeftModifier = finish.LeftModifier, RightModifier = finish.RightModifier };
             Latch(winner, finish);
             var result = Describe(winner, GestureRuntimeStatus.Correct, "READY — your gesture is correct!", started, timestamp) with { Completion = completion };
             ClearCandidates();
@@ -533,9 +579,26 @@ internal sealed class GestureRuntime
         _frontierDepth = 0;
     }
     private void Latch(Candidate candidate, GestureState state)
-        => _releasePairs.Add(new(state.LeftSign!, state.RightSign!,
-            state.LeftMotion.Confidence(candidate.Definition.MinimumConfidence), state.RightMotion.Confidence(candidate.Definition.MinimumConfidence)));
-    private sealed record ReleaseCondition(string Left, string Right, float Confidence, float RightConfidence);
+    {
+        bool tab = GestureLibrary.ModifierFor(candidate.Definition.Action) != GestureModifier.None;
+        _releasePairs.Add(new(state.LeftSign!, state.RightSign!,
+            state.LeftMotion.Confidence(candidate.Definition.MinimumConfidence), state.RightMotion.Confidence(candidate.Definition.MinimumConfidence),
+            tab ? state.LeftMotion : null, tab ? state.RightMotion : null));
+    }
+
+    private sealed record ReleaseCondition(string Left, string Right, float Confidence, float RightConfidence,
+        GestureMotionSettings? LeftMotion, GestureMotionSettings? RightMotion)
+    {
+        internal bool StillHeld(GestureFrame frame)
+        {
+            if (LeftMotion is null || RightMotion is null)
+                return GestureHandCondition.Matches(frame, Left, Right, Confidence, RightConfidence);
+            // A weak reading that sustains a key cannot rearm the same Tab.
+            return frame.HandPresenceUncertain ||
+                GrabTracker.Keeps(frame.Left, Left, Confidence, (float)(LeftMotion.KeepConfidencePercent / 100)) &&
+                GrabTracker.Keeps(frame.Right, Right, RightConfidence, (float)(RightMotion.KeepConfidencePercent / 100));
+        }
+    }
     private static long Duration100ns(Candidate candidate) => (long)Math.Ceiling(candidate.Definition.Sequence.TimeWindowSeconds * 10_000_000d);
     private static bool HasSign(GestureState state) => GestureHandCondition.IsSign(state.LeftSign) || GestureHandCondition.IsSign(state.RightSign);
     private static bool AsksPresence(GestureState state) =>

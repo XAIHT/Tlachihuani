@@ -77,9 +77,10 @@ internal sealed class MotionResponsePlot : Control
 
     private Plot Recognition()
     {
-        // A classifier example starts weak. Claw and frame signs instead use binary joint evidence.
+        // A classifier example starts weak. Claws, frames and tilted hands use binary joint evidence.
         string sign = GestureHandCondition.IsSign(Sign) && GestureHandCondition.Suits(Sign, right) ? Sign : "Open hand";
-        bool joint = GestureHandCondition.IsJointSign(sign);
+        bool tilted = GestureHandCondition.IsTilted(sign);
+        bool joint = GestureHandCondition.IsJointSign(sign) || tilted;
         var gesture = new GestureDefinition { Action = GestureDesktopAction.MoveWindow, Enabled = true,
             MinimumConfidence = (float)InheritedConfidence };
         gesture.Sequence.LockMilliseconds = InheritedLockMilliseconds;
@@ -99,7 +100,10 @@ internal sealed class MotionResponsePlot : Control
             double score = i is 14 or 15 ? .24 : Math.Min(1, .25 + .065 * i);
             bool visible = i >= 6 && i is not (14 or 15);
             var corner = visible ? GestureHandCondition.Corner(sign) : WindowCorner.None;
-            var hand = new GestureHandSample(true, 1, joint ? null : sign, (float)score, .5f, .5f)
+            // The engine reports a measured tilt in Sign. Claws and frames use their own fields.
+            string? shown = !joint || tilted && visible ? sign : null;
+            float confidence = tilted ? (visible ? 1 : 0) : (float)score;
+            var hand = new GestureHandSample(true, 1, shown, confidence, .5f, .5f)
             {
                 NamedSign = joint ? null : sign, NamedScore = (float)score,
                 Corner = corner, CornerHeld = corner,

@@ -16,7 +16,7 @@ internal sealed class SettingsForm : StudioForm
 {
     internal static readonly GestureAction[] Choices =
         [GestureAction.None, GestureAction.VolumeUp, GestureAction.VolumeDown, GestureAction.MuteToggle, GestureAction.VolumeLever,
-         GestureAction.PageUp, GestureAction.PageDown];
+         GestureAction.PageUp, GestureAction.PageDown, GestureAction.AltTab, GestureAction.CtrlTab];
 
     internal static string Describe(GestureAction action) => action switch
     {
@@ -25,6 +25,8 @@ internal sealed class SettingsForm : StudioForm
         GestureAction.MuteToggle => "Mutes or unmutes",
         GestureAction.VolumeLever => "Volume lever",
         GestureAction.PageUp => "Page Up (Re Pág)",
+        GestureAction.AltTab => "Alt+Tab",
+        GestureAction.CtrlTab => "Ctrl+Tab",
         GestureAction.PageDown => "Page Down (Av Pág)",
         _ => "Does nothing",
     };
@@ -295,7 +297,7 @@ internal sealed class SettingsForm : StudioForm
         var names = Studio.Grid([-1], [-1, 22, 19, -1]);
         var name = Studio.Label(sign.Name, Studio.Strong, Studio.Text);
         string about = sign.Locked ? LockText(sign)
-            : mine ? (profile.IsTrained ? "Taught by you" : "Taught by you · not learned yet") : sign.Hint;
+            : mine ? (profile.IsTrained ? "Taught by you" : "Taught by you · not learned yet") : sign.Ready?.Hint ?? sign.Hint;
         var hint = Studio.Label(about, Studio.Small, Studio.Muted);
         // Never cut short: FitSigns gives them the lines they need.
         name.AutoEllipsis = hint.AutoEllipsis = false;

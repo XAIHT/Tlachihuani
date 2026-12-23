@@ -35,6 +35,16 @@ internal static class SignIcons
         new([P(38, 77), P(28, 67), P(22, 59), P(17, 52)], 11),
     ]);
 
+    // Before rotation: four straight, adjoining fingers with a clearly separate thumb.
+    private static readonly Hand TiltedHand = new(UprightPalm,
+    [
+        new([P(67.5, 58), P(67.5, 30)], 8.6f),
+        new([P(58.5, 53), P(58.5, 19)], 9.6f),
+        new([P(49, 51), P(49, 14)], 10),
+        new([P(39.5, 54), P(39.5, 19)], 9.6f),
+        new([P(39, 76), P(25, 66), P(11, 58)], 11),
+    ]);
+
     private static readonly Hand PeaceHand = new(UprightPalm,
     [
         new([P(67.5, 58), P(68, 64.5)], 8.6f, false),
@@ -120,8 +130,12 @@ internal static class SignIcons
         "Thumb up" => "Fist with the thumb pointing up",
         "Thumb down" => "Fist with the thumb pointing down",
         "Closed fist" => "Every finger folded into the palm",
-        "Open hand" => "Every finger straight, palm to the camera",
-        GestureHandCondition.BackOfHand => "Every finger straight, the back of the hand to the camera",
+        "Open hand" => "Palm to the camera, fingers straight up",
+        GestureHandCondition.BackOfHand => "Back to the camera, fingers straight up",
+        GestureHandCondition.LeftTiltedPalm or GestureHandCondition.RightTiltedPalm =>
+            "Palm to camera, fingers together at an angle, thumb out",
+        GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack =>
+            "Back to camera, fingers together at an angle, thumb out",
         GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
         GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
         GestureHandCondition.FrontLeftFrame => "Palm, index pointing right, thumb down: upper left corner",
@@ -181,6 +195,20 @@ internal static class SignIcons
                 // The open hand turned round: its thumb on the other side, its nails and knuckles to the camera.
                 DrawHand(g, OpenHand, box, !mirror, Skin);
                 BackMarks(g, box, !mirror, accent, OpenHand.Limbs, [P(41, 54), P(51, 51), P(60, 53), P(67.5, 58)]);
+                break;
+            case GestureHandCondition.LeftTiltedPalm or GestureHandCondition.RightTiltedPalm:
+            case GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack:
+                // The sign names the anatomical hand. Turning it over swaps the thumb side,
+                // while the example still leans inward. Either tilt direction works.
+                bool left = condition is GestureHandCondition.LeftTiltedPalm or GestureHandCondition.LeftTiltedBack;
+                bool back = condition is GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack;
+                mirror = left != back;
+                float x = box.Left + box.Width / 2, y = box.Top + box.Height / 2;
+                g.TranslateTransform(x, y);
+                g.RotateTransform(left ? 40 : -40);
+                g.TranslateTransform(-x, -y);
+                DrawHand(g, TiltedHand, box, mirror, Skin);
+                if (back) BackMarks(g, box, mirror, accent, TiltedHand.Limbs, [P(39.5, 54), P(49, 51), P(58.5, 53), P(67.5, 58)]);
                 break;
             // A hand frame belongs to one hand, so its picture is always that hand, whatever list shows it.
             case GestureHandCondition.FrontLeftFrame or GestureHandCondition.FrontRightFrame:

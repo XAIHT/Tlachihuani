@@ -241,6 +241,11 @@ internal static class GestureDeliveryChecks
             engine.DrainGestureObservations(batch, out _, out _, out long newGeneration);
             Check(!new GestureDispatchGuard(engine, newGeneration, QpcClock.Now100ns() - 4_000_000).AllowsInput,
                 "An aged dispatch bypassed freshness at the native input boundary.");
+            engine.SetProfile(app.Profile);
+            Check(!engine.AllowsGestureDispatch(newGeneration), "A queued key survived replacement of its sign profile.");
+            engine.DrainGestureObservations(batch, out bool changed, out bool newSession, out long afterEdit);
+            Check(changed && !newSession && engine.AllowsGestureDispatch(afterEdit),
+                "A profile edit must invalidate old input and retain the completed pose latch.");
             Console.WriteLine("PASS dispatch rechecks the producing control generation and finish age immediately before input");
         }
         finally { engine.DisposeAsync().AsTask().GetAwaiter().GetResult(); }

@@ -62,12 +62,13 @@ internal static class OptionalHandChecks
         => GestureRuntimeChecks.Definition(stages);
     private static void Choices()
     {
-        // Eight signs: the five model signs, the back of the hand and the two claws measured from the joints.
-        Require(GestureStateMachine.Signs.Count == 12 && !GestureStateMachine.Signs.Contains(Absent) && !GestureStateMachine.Signs.Contains(Any),
-            "Presence conditions became classifier sign labels.");
-        Require(GestureStateMachine.HandConditions.Count == 15 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any) &&
+        // Eight shared signs, four hand frames and four hand-specific tilted signs.
+        Require(GestureStateMachine.Signs.Count == 16 && GestureStateMachine.Signs.Count(GestureHandCondition.IsTilted) == 4 &&
+             !GestureStateMachine.Signs.Contains(Absent) && !GestureStateMachine.Signs.Contains(Any),
+            "The sign catalog must contain all sixteen signs and exclude presence conditions.");
+        Require(GestureStateMachine.HandConditions.Count == 19 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any) &&
             GestureStateMachine.HandConditions.Contains(GestureHandCondition.Present) && !GestureStateMachine.Signs.Contains(GestureHandCondition.Present),
-            "The fifteen editor choices are incomplete.");
+            "The nineteen editor choices are incomplete.");
         var incomplete = new GestureStateMachine(); incomplete.AddState(null, "Thumb up", 0, 0);
         Require(incomplete.Validate() is not null, "An unselected hand silently became absent or indifferent.");
     }

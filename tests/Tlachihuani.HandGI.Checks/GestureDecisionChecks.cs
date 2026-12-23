@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using HandGI.Core.Audio;
 using HandGI.Core.Gestures;
 using HandGI.Core.Engine;
+using HandGI.Core.Input;
 using HandGI.Core.Training;
 using HandGI.Core.Vision;
 
@@ -22,6 +23,7 @@ internal static class GestureDecisionChecks
             ("legacy built-ins migrate without changing taught gestures", () => LegacyBuiltIns(outputDirectory)),
             ("removed built-ins stay inert in stale profiles", RemovedBuiltInsStayInert),
             ("valid repeat and hand-loss release", ValidRepeat),
+            ("Alt+Tab and Ctrl+Tab fire once per sign entry", SwitchOnce),
             ("dry run never writes system volume", DryRun),
             ("NaN probability releases active repeat", () => InvalidFrame(float.NaN, false)),
             ("infinite probability releases active repeat", () => InvalidFrame(float.PositiveInfinity, false)),
@@ -65,7 +67,8 @@ internal static class GestureDecisionChecks
     {
         var profile = GestureProfile.CreateDefault();
         string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed",
-            "Front_Left_Hand_Frame", "Back_Left_Hand_Frame", "Front_Right_Hand_Frame", "Back_Right_Hand_Frame"];
+            "Front_Left_Hand_Frame", "Back_Left_Hand_Frame", "Front_Right_Hand_Frame", "Back_Right_Hand_Frame",
+            "Left_Tilted_Palm", "Right_Tilted_Palm", "Left_Tilted_Back_Of_Hand", "Right_Tilted_Back_Of_Hand"];
         Require(profile.Classes.Count == ids.Length && profile.MineCount == 0 && profile.IsUsable,
             "A new profile must contain exactly the ready-made signs.");
         Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(ids),
@@ -240,6 +243,46 @@ internal static class GestureDecisionChecks
         Require(t.Volume.Writes == 2, "A held gesture should repeat.");
         t.Decider.Update(false, t.Probabilities, .5f, 800, 0, t.Events);
         Require(t.Decider.ActiveClass == -1 && t.Volume.Writes == 2, "Lost hand must stop the action.");
+    }
+
+    private sealed class Keys : IKeySink
+    {
+        internal List<GestureAction> Presses { get; } = [];
+        public string? Press(GestureAction action) { Presses.Add(action); return null; }
+    }
+
+    private static void SwitchOnce()
+    {
+        foreach (var action in new[] { GestureAction.AltTab, GestureAction.CtrlTab })
+        foreach (bool armed in new[] { false, true })
+        {
+            var profile = GestureProfile.CreateDefault();
+            var sign = profile.Classes.Single(c => c.ReadyMadeId == "Left_Tilted_Palm");
+            sign.Enabled = true;
+            sign.Action = action;
+            var loaded = GestureProfile.FromJson(profile.ToJson());
+            int index = loaded.Classes.FindIndex(c => c.ReadyMadeId == sign.ReadyMadeId);
+            Require(loaded.Classes[index].Action == action, $"{action} was lost on profile reload.");
+            var keys = new Keys();
+            var volume = new Volume();
+            var decider = new GestureDecider(loaded, volume, () => armed, keys);
+            var signals = new HandShapeSignals(false, false, false, TiltedSign: HandFrame.LeftTiltedPalm);
+            var probs = new float[HandGraphs.MaxGestures];
+            new GestureFusion().Fuse(loaded, null!, new float[HandGraphs.ReadyCount], [], [], probs, signals);
+            var events = new List<GestureEvent>();
+            for (int entry = 1; entry <= 2; entry++)
+            {
+                int start = entry * 5000;
+                for (int ms = 0; ms <= 4000; ms += 40)
+                    decider.Update(true, probs, .5f, start + ms, 0, events, signals);
+                var actions = events.Where(e => e.Kind == GestureEventKind.Action).ToArray();
+                Require(decider.ActiveClass == index && actions.Length == entry &&
+                    actions.All(e => e.Action == action && e.DryRun == !armed) && volume.Writes == 0 &&
+                    keys.Presses.Count == (armed ? entry : 0) && keys.Presses.All(key => key == action),
+                    $"{action} repeated during a hold or sent an incorrect key (entry {entry}, armed {armed}).");
+                decider.Update(false, probs, .5f, start + 4040, 0, events);
+            }
+        }
     }
 
     private static void DryRun()

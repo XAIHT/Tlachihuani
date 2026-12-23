@@ -1,3 +1,8 @@
+if (args is ["--tab-sessions", var sessionOutput]) return GestureTabSessionChecks.Run(sessionOutput);
+if (args is ["--tilt-checks"]) { TiltEvidenceChecks.Run(); GestureTabKeysChecks.Run(); return 0; }
+if (args is ["--tilt-ui", var tiltOutput, var tiltMode]) return TiltTabUiChecks.Run(tiltOutput, tiltMode);
+if (args is ["--tilt-photos-cpu", var cpuOutput, .. var cpuPhotos]) return TiltPhotoChecks.Run(cpuOutput, cpuPhotos, cpu: true);
+if (args is ["--tilt-photos", var photoOutput, .. var photos]) return TiltPhotoChecks.Run(photoOutput, photos);
 if (args is ["--release-settings", var defaultsOutput]) return HandGIReleaseDefaultsChecks.Run(defaultsOutput);
 if (args is ["--release-settings-package", var releaseFile, var packageSettingsOutput]) return HandGIReleaseDefaultsChecks.Run(packageSettingsOutput, releaseFile);
 if (args is ["--gesture-optional-hands", var optionalOutput]) return OptionalHandChecks.Run(optionalOutput);
@@ -80,6 +85,7 @@ if (args is ["--gesture-graph-layout", var diagramMode, var diagramOutput]) retu
 if (args is ["--gesture-graph-regressions", var graphOutput]) return GestureStateMachineChecks.Run(graphOutput);
 if (args is ["--ui-regressions"]) return GestureUiChecks.Run();
 if (args is ["--engine-regressions"]) { await GestureEngineChecks.Run(); return 0; }
+Console.WriteLine("       --tilt-checks | --tab-sessions OUTPUT | --tilt-ui OUTPUT desktop|96dpi | --tilt-photos OUTPUT BACKS... PALMS...");
 Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT | --hand-frame-regressions OUTPUT [FRAMES.jsonl ...] | --hand-frame-windows OUTPUT | --hand-frame-replay OUTPUT FRAMES.jsonl ... | --absolute-window-lock OUTPUT | --grip-point-regressions");
 Console.WriteLine("       --resize-video-live BGRA TIMESTAMPS SETTINGS OUTPUT | --resize-video-noise BGRA TIMESTAMPS SETTINGS OUTPUT FIRST COUNT | --reach-stress FRAMES SETTINGS OUTPUT");
 Console.WriteLine("       --sign-tuning-checks | --static-settings-ui OUTPUT | --motion-settings-ui OUTPUT desktop|96dpi | --shipped-gestures SETTINGS");

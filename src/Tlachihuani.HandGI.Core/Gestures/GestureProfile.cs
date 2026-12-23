@@ -25,6 +25,9 @@ public enum GestureAction
     PageUp,
     /// <summary>Presses Page Down (Av Pág) once on entry; held, it repeats like the key does.</summary>
     PageDown,
+    /// <summary>Advance once per entry, releasing the modifier after Tab.</summary>
+    AltTab,
+    CtrlTab,
 }
 
 /// <summary>Where a gesture comes from.</summary>
@@ -387,6 +390,8 @@ public sealed class GestureProfile
         GestureAction.MuteToggle => "Mute / unmute",
         GestureAction.VolumeLever => "Volume lever",
         GestureAction.PageUp => "Page Up (Re Pág)",
+        GestureAction.AltTab => "Alt+Tab",
+        GestureAction.CtrlTab => "Ctrl+Tab",
         GestureAction.PageDown => "Page Down (Av Pág)",
         _ => "Nothing",
     };

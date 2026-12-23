@@ -6,10 +6,15 @@ namespace HandGI.Core.Vision;
 
 internal static class OpenPalmEvidence
 {
+    // The extended shape can disprove a fist at any angle. Only an upright
+    // hand may corroborate the classifier's Open hand row.
+    internal readonly record struct Reading(float Alignment, bool Upright, bool Tilted);
+
     // This is a pose agreement score, not a calibrated model probability. Retain the
     // unmodified softmax separately. A second named sign can never be replaced.
-    internal static float Support(HandObservation observation, int width, int height)
+    internal static float Support(HandObservation observation, Reading pose)
     {
+        if (!pose.Upright || pose.Alignment == 0) return 0;
         var scores = observation.Ready;
         const int palm = 4;
         if (observation.Presence is not (>= .90f and <= 1f) || scores[palm] < .40f ||
@@ -22,33 +27,36 @@ internal static class OpenPalmEvidence
             total += score;
         }
         if (MathF.Abs(total - 1) > .001f) return 0;
-        return Shape(observation, width, height);
+        return pose.Alignment;
     }
 
-    /// <summary>
-    /// The landmark half of the evidence alone: every digit straight, the thumb away from the index
-    /// finger, the digits inside the frame. It ignores the classifier, so the gesture runtime can use it
-    /// to keep (never to start) an Open-hand lock, and to reject a fist or thumb that the hand plainly
-    /// contradicts. It never changes the reported sign.
-    /// </summary>
-    internal static float Shape(HandObservation observation, int width, int height)
+    internal static Reading Measure(HandObservation observation, int width, int height)
     {
+        if (width <= 0 || height <= 0 || observation.Presence is not (>= .90f and <= 1f)) return default;
         Span<Vector3> points = stackalloc Vector3[21];
         for (int i = 0; i < points.Length; i++)
         {
             int offset = i * 3;
             var point = new Vector3(observation.Landmarks[offset], observation.Landmarks[offset + 1], observation.Landmarks[offset + 2]);
-            if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z)) return 0;
+            if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z)) return default;
             // Cropped digits cannot corroborate the whole hand. A hand close to the camera can
             // have just its wrist below the frame (8 December video 5); its digits still decide.
-            if (i != 0 && (point.X < 0 || point.X >= width || point.Y < 0 || point.Y >= height)) return 0;
+            if (i != 0 && (point.X < 0 || point.X >= width || point.Y < 0 || point.Y >= height)) return default;
             points[i] = point;
         }
         float palmWidth = Vector3.Distance(points[5], points[17]);
-        if (!float.IsFinite(palmWidth) || palmWidth < 4) return 0;
+        if (!float.IsFinite(palmWidth) || palmWidth < 4) return default;
         // A wrist far outside the frame is an extrapolation, not an observation.
         var wrist = points[0];
-        if (wrist.X < -palmWidth || wrist.X >= width + palmWidth || wrist.Y < -palmWidth || wrist.Y >= height + palmWidth) return 0;
+        if (wrist.X < -palmWidth || wrist.X >= width + palmWidth || wrist.Y < -palmWidth || wrist.Y >= height + palmWidth) return default;
+        var direction = TiltEvidence.Measure(points, palmWidth);
+        return new(Shape(points, palmWidth), direction.Upright, direction.Tilted);
+    }
+
+    // Rotation-independent evidence for lock retention and for rejecting a
+    // contradictory fist or thumb. The thumb must also be straight and apart.
+    private static float Shape(ReadOnlySpan<Vector3> points, float palmWidth)
+    {
         if (Vector3.Distance(points[4], points[5]) < .60f * palmWidth) return 0;
         float weakestAlignment = 1;
         // CMC→MCP→IP→tip on the thumb and MCP→PIP→DIP→tip on the four fingers.
