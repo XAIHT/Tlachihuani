@@ -141,6 +141,8 @@ public sealed class HandFrame
     public float NamedScore;
     public float HandednessConfidence;
     public float Presence;
+    /// <summary>The presence a tracked hand needs before its picture can start a sign.</summary>
+    public const float ClearPresence = .90f;
     public float CenterX;
     public float CenterY;
     public readonly float[] Landmarks = new float[HandGraphs.LandmarkCount * 3];
@@ -238,7 +240,7 @@ public sealed class HandFrame
         }
         // Landmark shapes and the strongest named class, for the gesture runtime's lock only
         // (keeping a lock, vetoing a contradicted sign). They never change SignName or Confidence.
-        bool present = observation.Presence is >= .90f and <= 1f;
+        bool present = observation.Presence is >= ClearPresence and <= 1f;
         OpenShape = pose.Alignment > 0;
         FistShape = present && !OpenShape && FistEvidence.Shape(observation, width, height);
         // The claw gap is measured on every tracked hand: a held claw must survive a frame whose

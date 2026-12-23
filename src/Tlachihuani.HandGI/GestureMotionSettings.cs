@@ -1,4 +1,5 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
+// tlachihuani:trace-off (Confidence and LockTime are read for every stage on every camera frame)
 namespace HandGI.App;
 
 // The editor and the loader share bounds and units. Changes produce a new value so

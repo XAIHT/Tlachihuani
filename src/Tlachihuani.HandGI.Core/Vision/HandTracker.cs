@@ -139,6 +139,12 @@ public sealed class HandTracker : IDisposable
     private OrtIoBinding? _handBinding;
     private FrameLayout? _layout;
     private readonly TwoHandIdentityTracker _identities = new();
+    // A tracked crop that fails is retried from the last good position of the hand for a few pictures,
+    // so a hand lost for a moment (blur, crossing the face) returns with the same identity.
+    private const int CoastPictures = 6;
+    private readonly int[] _missed = new int[2];
+    private readonly bool[] _cropFailed = new bool[2];
+    private static readonly float[] RefineScales = [.85f, 1.15f];
     private readonly HandObservation _previousLeft = new();
     private readonly HandObservation _previousRight = new();
     private readonly HandObservation _compatibilityLeft = new();
@@ -224,6 +230,8 @@ public sealed class HandTracker : IDisposable
     public void ResetTracking()
     {
         _identities.Reset();
+        _missed[0] = _missed[1] = 0;
+        _cropFailed[0] = _cropFailed[1] = false;
         _previousLeft.Clear();
         _previousRight.Clear();
         _primaryTrackId = 0;
@@ -266,8 +274,12 @@ public sealed class HandTracker : IDisposable
 
         // A failed tracked crop is not evidence that the hand changed: its lane keeps a short
         // memory, and a palm detection near the same place reacquires it with its identity.
-        for (int side = 0; side < 2; side++)
+        // A lane that is retrying after a miss goes last, so its crop can be compared with the hands already found.
+        int firstSide = _missed[0] > 0 && _missed[1] == 0 ? 1 : 0;
+        for (int turn = 0; turn < 2; turn++)
         {
+            int side = turn == 0 ? firstSide : 1 - firstSide;
+            _cropFailed[side] = false;
             var previous = side == 0 ? _previousLeft : _previousRight;
             if (!previous.HasHand) continue;
             var roi = HandGeometry.FromLandmarks(previous.Landmarks);
@@ -278,16 +290,27 @@ public sealed class HandTracker : IDisposable
             }
             var candidate = _candidates[count];
             bool valid = RunHand(frame, roi, candidate, previous, side);
-            CandidateProbe?.Invoke(valid ? "tracked-crop-valid" : "tracked-crop-rejected", previous.TrackId, roi, candidate, previous.PalmScore);
+            // After a miss the old position may show the other hand: that crop is not the hand of this lane.
+            bool stray = valid && _missed[side] > 0 && !OwnHand(candidate, side, count);
+            CandidateProbe?.Invoke(valid && !stray ? "tracked-crop-valid" : "tracked-crop-rejected", previous.TrackId, roi, candidate, previous.PalmScore);
             handMs += candidate.HandMs;
             runs += candidate.GpuRuns;
-            if (valid)
+            if (stray)
+            {
+                candidate.Clear();
+                _cropFailed[side] = true;
+            }
+            else if (valid)
             {
                 candidate.TrackId = previous.TrackId;
                 candidate.PalmScore = previous.PalmScore;
                 count++;
             }
-            else FlagUncertainPresence(candidate.Presence);
+            else
+            {
+                FlagUncertainPresence(candidate.Presence);
+                _cropFailed[side] = true;
+            }
         }
 
         // Reacquire a missing hand immediately. Detection continues while there is only one
@@ -365,8 +388,8 @@ public sealed class HandTracker : IDisposable
         // A picture without a search proves nothing about a second hand: the last search's doubt stands.
         if (search || count == 2) _searchUncertain = HasUnassignedHand;
         else HasUnassignedHand |= _searchUncertain;
-        left.CopyTo(_previousLeft);
-        right.CopyTo(_previousRight);
+        Remember(0, left, _previousLeft);
+        Remember(1, right, _previousRight);
         HandObservation? selected = left.HasHand && left.TrackId == _primaryTrackId ? left
             : right.HasHand && right.TrackId == _primaryTrackId ? right
             : right.HasHand ? right : left.HasHand ? left : count == 1 ? _candidates[0] : null;
@@ -420,6 +443,24 @@ public sealed class HandTracker : IDisposable
         return true;
     }
 
+    // After a miss, the last position of a lane may now show the other hand or a hand of the other side.
+    private bool OwnHand(HandObservation candidate, int side, int count)
+    {
+        if (TwoHandIdentityTracker.AnatomicalSide(candidate.Handedness) == 1 - side) return false;
+        for (int i = 0; i < count; i++)
+            if (TwoHandIdentityTracker.SamePhysicalHand(candidate, _candidates[i])) return false;
+        return true;
+    }
+
+    // Keeps the last good observation of a lane while its own crop is failing, for a few pictures only.
+    // The lane reports no hand meanwhile. A hand the identity tracker withheld or dropped is forgotten at once.
+    private void Remember(int side, HandObservation current, HandObservation previous)
+    {
+        if (!current.HasHand && _cropFailed[side] && previous.HasHand && ++_missed[side] <= CoastPictures) return;
+        _missed[side] = 0;
+        current.CopyTo(previous);
+    }
+
     private void SetPalmContext(float factor)
     {
         var layout = _layout!;
@@ -449,7 +490,7 @@ public sealed class HandTracker : IDisposable
         float sideSupport = observation.Handedness;
         bool contradictsTrack = false;
         int originalSign = Array.IndexOf(observation.Ready, best);
-        foreach (float factor in new[] { .85f, 1.15f })
+        foreach (float factor in RefineScales)
         {
             var adjusted = roi with { Width = roi.Width * factor, Height = roi.Height * factor };
             bool refined = RunHandCrop(frame, adjusted, _refinedCrop);

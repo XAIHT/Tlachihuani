@@ -346,6 +346,32 @@ internal static class ClawGrabChecks
         var other = Claw(++sequence, time += 33, closed: true, x: .9f) with { Right = Sample(closed: true, x: .9f, track: 7) };
         Require(stolen.Update(other) == GrabHold.Lost && Math.Abs(stolen.Mapped.X - .5) < .002, "A different tracked hand moved the grab.");
 
+        // A picture too unclear to start a sign pauses the grab; it never counts as an opening claw.
+        var blurGrab = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
+        blurGrab.Update(Claw(++sequence, time += 33, closed: true));
+        for (int i = 0; i < 6; i++)
+        {
+            var blurFrame = Claw(++sequence, time += 33, closed: false, x: .8f);
+            Require(blurGrab.Update(blurFrame with { Right = blurFrame.Right with { Unclear = true } }) == GrabHold.Lost &&
+                Math.Abs(blurGrab.Mapped.X - .5) < .002, "An unclear picture released or moved the grab.");
+        }
+        Require(blurGrab.Update(Claw(++sequence, time += 33, closed: true, x: .6f)) == GrabHold.Held, "The grab did not resume after unclear pictures.");
+        blurGrab.Update(Claw(++sequence, time += 33, closed: false, x: .6f));
+        blurGrab.Update(Claw(++sequence, time += 33, closed: false, x: .6f));
+        Require(blurGrab.Update(Claw(++sequence, time += 33, closed: false, x: .6f)) == GrabHold.Released, "A clear opening no longer released the grab.");
+
+        // A hand that returns under a new identity continues the grab only when it is clear and near where it was lost.
+        var renewGrab = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
+        renewGrab.Update(Claw(++sequence, time += 33, closed: true));
+        renewGrab.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time += 33 });
+        var backFrame = Claw(++sequence, time += 33, closed: true, x: .56f, held: true);
+        Require(renewGrab.Update(backFrame with { Right = backFrame.Right with { TrackId = 9 } }) == GrabHold.Held, "A hand back under a new identity did not continue the grab.");
+        renewGrab.Update(gone with { Sequence = ++sequence, TimestampMilliseconds = time += 33 });
+        var farFrame = Claw(++sequence, time += 33, closed: true, x: .95f, held: true);
+        Require(renewGrab.Update(farFrame with { Right = farFrame.Right with { TrackId = 11 } }) == GrabHold.Lost, "A far hand with a new identity took the grab.");
+        var vagueFrame = Claw(++sequence, time += 33, closed: true, x: .56f, held: true);
+        Require(renewGrab.Update(vagueFrame with { Right = vagueFrame.Right with { TrackId = 11, Unclear = true } }) == GrabHold.Lost, "An unclear hand with a new identity took the grab.");
+
         // A mirrored camera change ends it at once.
         var mirror = new GrabTracker(GrabCompletion(), Claw(++sequence, time += 33, closed: true));
         Require(mirror.Update(Claw(++sequence, time += 33, closed: true) with { Mirror = false }) == GrabHold.Released, "A camera mirror change kept the grab.");

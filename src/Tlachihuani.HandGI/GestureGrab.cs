@@ -72,6 +72,8 @@ internal sealed class GrabTracker
         internal readonly OneEuroFilter Filter = new(motion);
         internal long Track = track;
         internal long SlippingSince = -1, LostSince = -1;
+        // Where this lane last held its sign, in raw camera coordinates.
+        internal (double X, double Y)? Contact;
         internal int SlippingFrames;
         internal CameraEdge Edge;
         internal bool Recovering;
@@ -255,15 +257,24 @@ internal sealed class GrabTracker
         if (hand.TrackId != lane.Track)
         {
             // A new track can restore a lost lane only with fresh and unambiguous evidence.
-            if (lane.LostSince >= 0 && GestureHandCondition.Matches(hand, sign, lane.Confidence))
+            // A clear hand that still holds the sign where the lane lost it is the same hand under a new identity.
+            if (lane.LostSince >= 0 && (GestureHandCondition.Matches(hand, sign, lane.Confidence) || Returned(lane, hand)))
             {
                 lane.Track = hand.TrackId;
+                lane.Contact = Contact(hand, sign);
                 return GrabHold.Held;
             }
             return GrabHold.Lost;
         }
         if (GestureHandCondition.IsClaw(sign) && !float.IsFinite(hand.PinchRatio)) return GrabHold.Lost;
-        if (Keeps(hand, sign, lane.Confidence, (float)(lane.Motion.KeepConfidencePercent / 100))) return GrabHold.Held;
+        if (Keeps(hand, sign, lane.Confidence, (float)(lane.Motion.KeepConfidencePercent / 100)))
+        {
+            lane.Contact = Contact(hand, sign);
+            return GrabHold.Held;
+        }
+        // A picture too unclear to start a sign cannot prove that this one ended: the hold pauses
+        // (the window stays still and the loss wait runs) instead of counting towards a release.
+        if (hand.Unclear) return GrabHold.Lost;
         // A hidden thumb is inconclusive. A clear change of face, an open hand or a fist
         // must still end the hold when the hands are close together.
         if (GestureHandCondition.Corner(sign) is var corner && corner != Corner.None)
@@ -373,6 +384,22 @@ internal sealed class GrabTracker
 
     private static (double X, double Y) Midpoint((double X, double Y) a, (double X, double Y) b) =>
         ((a.X + b.X) * .5, (a.Y + b.Y) * .5);
+
+    // How far, as a share of the camera picture, a returning hand may be from where the lane last held its sign.
+    internal const double ReturnReach = .2;
+
+    // A hand that left the tracker for a moment (blur, a hand crossing the face) can return under a new
+    // identity. It continues the hold only when its picture is clear, it still holds the sign and it is
+    // close to where the lane last held it. Any other hand needs the full evidence that starts a sign.
+    private static bool Returned(Lane lane, GestureHandSample hand)
+    {
+        if (hand.Unclear || lane.Contact is not { } last) return false;
+        if (GestureHandCondition.IsClaw(lane.Sign) && !float.IsFinite(hand.PinchRatio)) return false;
+        if (!Keeps(hand, lane.Sign, lane.Confidence, (float)(lane.Motion.KeepConfidencePercent / 100))) return false;
+        var (x, y) = Contact(hand, lane.Sign);
+        double dx = x - last.X, dy = y - last.Y;
+        return dx * dx + dy * dy <= ReturnReach * ReturnReach;
+    }
 
     // Contacts and the room around them are in raw camera coordinates until the final mirror.
     private bool TryAnchor(GestureFrame frame, out (double X, double Y) point)

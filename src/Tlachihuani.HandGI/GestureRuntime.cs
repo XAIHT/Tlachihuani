@@ -46,6 +46,8 @@ internal sealed record GestureHandSample(bool Visible, long TrackId, string? Sig
     internal global::HandGI.Core.Vision.FrameRoom? ClawRoom { get; init; }
     /// <summary>How far the hand can move before any of its joints leaves the picture; null when unmeasured.</summary>
     internal global::HandGI.Core.Vision.FrameRoom? HandRoom { get; init; }
+    /// <summary>A tracked hand whose picture is too unclear to start a sign: it cannot prove that a held sign ended.</summary>
+    internal bool Unclear { get; init; }
 }
 internal sealed record GestureFrame(long Sequence, long TimestampMilliseconds, GestureHandSample Left, GestureHandSample Right,
     bool Mirror = true, bool HandPresenceUncertain = false, long? PreciseTimestamp100ns = null)
