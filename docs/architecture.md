@@ -1,6 +1,6 @@
 # Architecture
 
-Version **[1.10.0](releases/v1.10.0.md)**, released 22 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
+Version **[1.11.0](releases/v1.11.0.md)**, released 23 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -72,7 +72,7 @@ flowchart LR
 
 **Keyboard.** Only a finish stage can assign a key hold. `GestureRuntime` matches further Tab steps for the same action while `WindowGestureActions` checks that the original hand still holds its sign. `GestureTabKeys` keeps one modifier down until release, guards against conflicting keys and uses a 350 ms watchdog if frames stop. A Ctrl hold is bound to its original foreground window. An Alt hold can follow the application switcher. See [key assignments](handgi.md#cycle-through-applications-or-tabs) and [simulated input checks](verification/2026-12-22-handgi-tilt-tab.md).
 
-## Implemented planes · 1.10.0
+## Implemented planes · 1.11.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and

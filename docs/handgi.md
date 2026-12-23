@@ -2,7 +2,7 @@
 
 HandGI controls sound, presses keys and moves windows using hand signs. You can [cycle through applications or tabs](#cycle-through-applications-or-tabs) by keeping one hand steady and repeating a sign with the other. A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
-[1.10.0 release notes](releases/v1.10.0.md) · [Upright and tilted hands](#upright-and-tilted-hands) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
+[1.11.0 release notes](releases/v1.11.0.md) · [Upright and tilted hands](#upright-and-tilted-hands) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Hold and noise checks](verification/2026-12-23-handgi-hold-noise.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
 
 ## Using it
 
@@ -98,7 +98,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.10.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
+Tlachihuani 1.11.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -125,7 +125,7 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.10.0 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.11.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -577,6 +577,13 @@ and waits 1.2 seconds. When your hand returns, the window catches up over a few 
 you moved a long way while hidden. Switching applications releases the window. A hold
 blocks other gestures and lasts up to two minutes by default.
 
+**If the picture of your hand turns unclear**, for example while the hand crosses your face,
+the window also waits where it is. An unclear picture never counts as letting go. Hold the
+sign clearly again within the same wait and the window continues. A hand that the tracker
+lost and found again continues the hold when it is clear, still makes the sign and returns
+near the place where it was lost. The tracker looks again at the last position of a missed
+hand for up to six pictures, so a short miss keeps the hand's identity.
+
 **Practice** scales the mapping into its sample area. Try closing at different positions
 without moving your hand afterward. Each lock should immediately place the sample window.
 
@@ -734,7 +741,9 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 The camera-off checks include `--tilt-checks` for orientation and key delivery, `--tab-sessions OUTPUT` for the simulated keyboard, and `--tilt-ui OUTPUT desktop` or `96dpi` for the editor. To replay local right-hand examples, use `--tilt-photos OUTPUT BACKS... PALMS...` or `--tilt-photos-cpu` with equal groups of same-size images. The check tests both the original images and their horizontal reflections. It never needs the camera.
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.10.0 application includes the right-hand Close preset directly in the Dynamics menu.
+`--claw-grab-regressions OUTPUT` includes the checks for unclear pictures and returning hands. `--resize-video-noise` and `--resize-video-live` replay a local recording through the real tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
+
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.11.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

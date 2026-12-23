@@ -1,6 +1,6 @@
 # HandGI
 
-[Tlachihuani 1.10.0](../../docs/releases/v1.10.0.md) · Released 22 December 2026
+[Tlachihuani 1.11.0](../../docs/releases/v1.11.0.md) · Released 23 December 2026
 
 `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls, page keys and one-shot Tab shortcuts. **Dynamics** adds timed sequences for windows, Start, page keys and [holding Alt or Ctrl with one sign while another advances the selection](../../docs/handgi.md#cycle-through-applications-or-tabs). **Ctrl+Alt+H** toggles live hand control. Every locked **Move window** gesture places the active window's upper-left corner at the mapped hand position on the first locked frame. **Resize window** places two opposite corners at once. **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
 
@@ -11,6 +11,7 @@
 - [WindowGestureTab.cs](WindowGestureTab.cs) binds the key to the holding hand's track. [GestureRuntime.cs](GestureRuntime.cs) restricts repeats to matching shortcuts that need the opposite hand. The final sign stays latched across key release to prevent accidental re-entry. A Ctrl hold ends on a foreground change. Alt can follow the Windows application switcher.
 - [GestureTabKeys.cs](GestureTabKeys.cs) coordinates one-shot shortcuts, held keys and the 350 ms watchdog with [PageKeys.cs](../Tlachihuani.HandGI.Core/Input/PageKeys.cs). It rejects conflicting keyboard input and retries interrupted key releases without replaying a Tab press. Practice sends no keys.
 - [Camera-off verification](../../docs/verification/2026-12-22-handgi-tilt-tab.md) covers recorded photographs and their reflections, simulated key sequences, and the editor at 96 and 144 DPI. The [checks guide](../../docs/handgi.md#checks) lists the replay arguments.
+- [GestureGrab.cs](GestureGrab.cs) keeps a window hold through unclear pictures. A tracked hand below the clear-presence level pauses the hold without counting towards a release, and a clear hand that returns near its last contact continues the hold under a new track. See the [hold and noise checks](../../docs/verification/2026-12-23-handgi-hold-noise.md).
 
 ## Application components
 

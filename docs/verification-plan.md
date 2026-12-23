@@ -1,6 +1,6 @@
 # Verification plan
 
-Use this matrix with the **[1.10.0 release](releases/v1.10.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.11.0 release](releases/v1.11.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
 - [HandGI tilted signs and Tab actions](verification/2026-12-22-handgi-tilt-tab.md) covers still-image replay, modifier release on a simulated keyboard, editor layout and saved gestures.
