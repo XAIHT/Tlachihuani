@@ -135,7 +135,16 @@ public sealed class CameraCapture : IAsyncDisposable
     /// <summary>Frames Windows announced while the previous one was still being copied (dropped, newest wins).</summary>
     public long FramesSkippedBusy => Interlocked.Read(ref _skippedBusy);
 
-    public static async Task<CameraCapture> OpenAsync(CameraInfo camera, CameraFormat? format, bool shared, ILog log, CancellationToken token = default)
+    /// <summary>
+    /// Opens the camera on a worker thread, whichever thread asks. Windows ties the camera object to
+    /// the kind of thread that made it: a window's thread reaches it only through a stand-in, and
+    /// taking the camera's notices off through that stand-in ended HandGI with an access violation
+    /// every time the camera was changed. Made and closed on worker threads, it is reached directly.
+    /// </summary>
+    public static Task<CameraCapture> OpenAsync(CameraInfo camera, CameraFormat? format, bool shared, ILog log, CancellationToken token = default)
+        => Task.Run(() => OpenCoreAsync(camera, format, shared, log, token), token);
+
+    private static async Task<CameraCapture> OpenCoreAsync(CameraInfo camera, CameraFormat? format, bool shared, ILog log, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var group = await MediaFrameSourceGroup.FromIdAsync(camera.GroupId).AsTask(token).ConfigureAwait(false)
@@ -345,13 +354,27 @@ public sealed class CameraCapture : IAsyncDisposable
         _log.Warn(message);
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>
+    /// Closes the camera on a worker thread, whichever thread asks (see <see cref="OpenAsync"/>).
+    /// A camera change asks from the window's thread; closing in place there ended HandGI.
+    /// </summary>
+    public ValueTask DisposeAsync()
     {
         var reader = Interlocked.Exchange(ref _reader, null);
         var capture = Interlocked.Exchange(ref _capture, null);
+        return new ValueTask(Task.Run(() => CloseAsync(reader, capture)));
+    }
+
+    private async Task CloseAsync(MediaFrameReader? reader, MediaCapture? capture)
+    {
         try
         {
-            if (capture is not null) capture.Failed -= OnFailed;
+            if (capture is not null)
+            {
+                // On its own: a notice that cannot be taken off must not keep the camera in use.
+                try { capture.Failed -= OnFailed; }
+                catch (Exception ex) { _log.Warn($"Camera close (failure notice): {ex.Message}"); }
+            }
             if (reader is not null)
             {
                 try
