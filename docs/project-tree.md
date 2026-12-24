@@ -1,6 +1,6 @@
-# Project files · 1.11.0
+# Project files · 1.11.1
 
-[**Tlachihuani 1.11.0**](releases/v1.11.0.md) was released on 23 December 2026. This inventory covers the source checkout on 23 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.11.1**](releases/v1.11.1.md) was released on 24 December 2026. This inventory covers the source checkout on 24 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -65,6 +65,7 @@ docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
 docs/releases/v1.10.0.md
 docs/releases/v1.11.0.md
+docs/releases/v1.11.1.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -125,6 +126,7 @@ docs/verification/2026-12-16-handgi-windows-snap.md
 docs/verification/2026-12-22-handgi-absolute-lock.md
 docs/verification/2026-12-22-handgi-tilt-tab.md
 docs/verification/2026-12-23-handgi-hold-noise.md
+docs/verification/2026-12-24-handgi-camera-change.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md

@@ -1,6 +1,6 @@
 # Operating Torrenter
 
-Latest version: **[1.11.0](releases/v1.11.0.md)**. See the
+Latest version: **[1.11.1](releases/v1.11.1.md)**. See the
 [dated recovery verification](verification/2026-11-10-torrenter-recovery.md) for
 source results and installed-audit limits.
 
@@ -88,7 +88,7 @@ Trusted application enrollment uses native `{"op":"issue","gateway":true,"profil
 
 ### A busy engine
 
-In [1.11.0](releases/v1.11.0.md), the engine listens for storage, error, status and
+In [1.11.1](releases/v1.11.1.md), the engine listens for storage, error, status and
 tracker notifications. It processes every disk-pause and checkpoint acknowledgement.
 With tracing enabled, each batch logs up to four examples of each alert type per
 account and counts the rest. A background writer formats the trace. When the queue
@@ -190,7 +190,7 @@ both copies. Exact-file erasure previews include both locations and still requir
 the existing native approval. An older isolated development fixture without a
 registered delivery root retains the explicit `service_store` result.
 
-**Current behavior (1.11.0):** the account folder is an identifier (the account
+**Current behavior (1.11.1):** the account folder is an identifier (the account
 GUID, or a SHA-256 of the Windows SID and profile), not the user name. If Windows
 refuses Downloads, Jobs delivers to the Tlamatini edition's
 `content_generated\Torrenter\<account folder>`, reports `delivery_location` and
