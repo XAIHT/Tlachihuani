@@ -35,8 +35,6 @@ internal sealed class SettingsForm : StudioForm
     internal static string LockText(GestureClass sign) =>
         $"\U0001F512 Locked: {(sign.LockedBy.Contains(", ") ? "the gestures" : "the gesture")} {sign.LockedBy} in Dynamics {(sign.LockedBy.Contains(", ") ? "use" : "uses")} this sign, so here it does nothing.";
 
-    private static readonly Font EmojiFont = new("Segoe UI Emoji", 15f);
-
     // One sign per row; the Statics section scrolls when its rows need more room.
     private const int SignRowHeight = 46;
 
@@ -291,17 +289,15 @@ internal sealed class SettingsForm : StudioForm
         var sign = profile.Classes[index];
         bool mine = !sign.IsReadyMade;
         var row = Studio.Grid([42, -1, 196, 56, 92], [-1, 0]);
-        var emoji = Studio.Label(sign.Emoji, EmojiFont, Studio.Text);
-        emoji.TextAlign = ContentAlignment.MiddleCenter;
-        // No standard emoji depicts a hand on edge. Use the same icon as the editor and Last signs.
-        if (sign.Ready?.Name is string pose && GestureHandCondition.IsSideHand(pose))
+        // Keep the artwork centred at 32 design pixels even when a long hint makes the row taller.
+        string pose = sign.Ready?.Name ?? SignIcons.Taught;
+        var icon = new Panel
         {
-            emoji.Text = "";
-            bool left = pose == GestureHandCondition.LeftSideHand;
-            emoji.Paint += (_, e) => SignIcons.Draw(e.Graphics, pose, emoji.ClientRectangle, left,
-                left ? Studio.AccentHover : GestureGraphCanvas.RightColor);
-        }
-        row.Controls.Add(emoji, 0, 0);
+            Dock = DockStyle.Fill, Margin = new Padding(5, 0, 5, 0), TabStop = false,
+            AccessibleName = sign.Name, AccessibleRole = AccessibleRole.Graphic,
+        };
+        icon.Paint += (_, e) => DrawSign(e.Graphics, pose, icon.ClientRectangle);
+        row.Controls.Add(icon, 0, 0);
         var names = Studio.Grid([-1], [-1, 22, 19, -1]);
         var name = Studio.Label(sign.Name, Studio.Strong, Studio.Text);
         string about = sign.Locked ? LockText(sign)
@@ -691,8 +687,8 @@ internal sealed class SettingsForm : StudioForm
             if (lastAction.Sign == gesture.ClassIndex && lastAction.What == what && (gesture.When - lastAction.When).TotalSeconds < 2) return;
             lastAction = (gesture.ClassIndex, what, gesture.When);
         }
-        bool pictured = sign?.IsReadyMade == true && GestureHandCondition.IsSign(gesture.ClassName);
-        AddSeen(new SeenLine(gesture.When, $"{gesture.ClassName}  ·  {what}", pictured ? [gesture.ClassName] : [], sign?.Emoji ?? "✋"));
+        string picture = sign is null ? "Open hand" : sign.Ready?.Name ?? SignIcons.Taught;
+        AddSeen(new SeenLine(gesture.When, $"{gesture.ClassName}  ·  {what}", [picture], sign?.Emoji ?? "✋"));
     }
 
     /// <summary>
@@ -720,6 +716,13 @@ internal sealed class SettingsForm : StudioForm
         while (recent.Items.Count > SeenLines) recent.Items.RemoveAt(recent.Items.Count - 1);
     }
 
+    // Static rows and action lines have no observed hand. Use the sign's own side when it specifies one.
+    private static void DrawSign(Graphics g, string picture, Rectangle bounds, bool leftHand = false)
+    {
+        bool left = leftHand || !GestureHandCondition.Suits(picture, rightHand: true);
+        SignIcons.Draw(g, picture, bounds, left, left ? Studio.AccentHover : GestureGraphCanvas.RightColor);
+    }
+
     // A line: the time, each sign's picture as the gesture editor draws it for that hand, the hand in its lane
     // colour, and what it showed. A sound sign's line has no hand.
     private void DrawSeenLine(DrawItemEventArgs e)
@@ -742,11 +745,10 @@ internal sealed class SettingsForm : StudioForm
         int size = Math.Max(8, row.Height - recent.LogicalToDeviceUnits(4));
         foreach (string picture in line.Pictures)
         {
-            SignIcons.Draw(g, picture, new Rectangle(x, row.Top + (row.Height - size) / 2, size, size), line.LeftHand, accent);
+            DrawSign(g, picture, new Rectangle(x, row.Top + (row.Height - size) / 2, size, size), line.LeftHand);
             x += size + recent.LogicalToDeviceUnits(2);
         }
         if (line.Pictures.Count > 0) x += gap;
-        else if (line.Symbol.Length > 0) x = Write(line.Symbol, Studio.Text, x) + gap;
         if (line.Hand.Length > 0)
         {
             x = Write(line.Hand, accent, x) + gap;

@@ -30,7 +30,7 @@ internal static class HandGILayoutChecks
         Exception? failure = null;
         var thread = new Thread(() =>
         {
-            try { Exercise(mode, problems); }
+            try { Exercise(mode, folder, problems); }
             catch (Exception ex) { failure = ex; }
         });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
@@ -41,7 +41,7 @@ internal static class HandGILayoutChecks
         return 1;
     }
 
-    private static void Exercise(string mode, List<string> problems)
+    private static void Exercise(string mode, string folder, List<string> problems)
     {
         Application.SetHighDpiMode(mode switch
         {
@@ -136,6 +136,7 @@ internal static class HandGILayoutChecks
                 }
             }
             settings.ShowPage("signs"); Pump(200);
+            CheckSignIcons(list, folder);
 
             // Removing a sign of the user's own asks first; the check answers Cancel.
             // Taught signs follow every ready-made sign in the list.
@@ -183,6 +184,32 @@ internal static class HandGILayoutChecks
             settings.Close();
         }
         finally { app.Shutdown(); }
+    }
+
+    // Capture the real Statics rows, including the ones below the fold. A white font symbol or
+    // a missing drawing has no warm fill, even when the corresponding editor icon looks right.
+    private static void CheckSignIcons(TableLayoutPanel list, string folder)
+    {
+        using var rows = new Bitmap(list.Width, list.Height);
+        list.DrawToBitmap(rows, list.ClientRectangle);
+        rows.Save(Path.Combine(folder, "statics.png"), System.Drawing.Imaging.ImageFormat.Png);
+        int size = list.LogicalToDeviceUnits(32);
+        foreach (TableLayoutPanel row in list.Controls)
+        {
+            var icon = row.GetControlFromPosition(0, 0) ?? throw new Exception("Missing Statics icon.");
+            var bounds = icon.Bounds;
+            bounds.Offset(row.Location);
+            int warm = 0;
+            for (int y = bounds.Top; y < bounds.Bottom; y++)
+                for (int x = bounds.Left; x < bounds.Right; x++)
+                {
+                    var pixel = rows.GetPixel(x, y);
+                    if (pixel.R > 200 && pixel.R - pixel.B > 32) warm++;
+                }
+            if (Math.Abs(bounds.Width - size) > 1 || bounds.Height < size || warm < size * size / 10)
+                throw new Exception($"Inconsistent Statics icon for {icon.AccessibleName} at {list.DeviceDpi} DPI: {bounds}, {warm} warm pixels.");
+        }
+        Console.WriteLine($"PASS {list.Controls.Count} built-in and taught sign icons at {list.DeviceDpi} DPI.");
     }
 
     // Every window opens on the main screen, whichever screen the mouse is on; StudioForm centres it there.

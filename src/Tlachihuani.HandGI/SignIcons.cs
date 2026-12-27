@@ -14,6 +14,11 @@ namespace HandGI.App;
 /// </summary>
 internal static class SignIcons
 {
+    // Artwork for a user's own sign. Its name may also be the name of a built-in sign.
+    internal const string Taught = "Taught sign";
+    private static readonly PointF[] Star =
+        [P(50, 9), P(62, 36), P(92, 39), P(70, 59), P(76, 89), P(50, 74), P(24, 89), P(30, 59), P(8, 39), P(38, 36)];
+
     private static readonly Color SkinLight = Color.FromArgb(255, 229, 208), SkinDeep = Color.FromArgb(240, 178, 138),
         SkinEdge = Color.FromArgb(122, 78, 54), GhostFill = Color.FromArgb(150, 156, 166, 178), GhostEdge = Color.FromArgb(190, 71, 85, 105);
 
@@ -191,6 +196,15 @@ internal static class SignIcons
     {
         switch (condition)
         {
+            case Taught:
+                var points = Star.Select(p => Map(p, box, false)).ToArray();
+                using (var fill = new LinearGradientBrush(box, SkinLight, SkinDeep, 60f))
+                using (var edge = new Pen(SkinEdge, Math.Max(1f, .02f * box.Width)) { LineJoin = LineJoin.Round })
+                {
+                    g.FillPolygon(fill, points);
+                    g.DrawPolygon(edge, points);
+                }
+                break;
             case "Open hand": DrawHand(g, OpenHand, box, mirror, Skin); break;
             case "Peace and love": DrawHand(g, PeaceHand, box, mirror, Skin); break;
             case "Closed fist": DrawHand(g, FistHand, box, mirror, Skin); break;

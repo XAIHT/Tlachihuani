@@ -258,6 +258,13 @@ internal static class HandSignListChecks
         Check(list.Items.Count == before + 1 && action.Text == "Thumb up  ·  would do: Turns the volume up (hand control paused)" &&
             action.Pictures.SequenceEqual(new[] { "Thumb up" }), $"What a volume sign would do is listed, with its picture ({action})");
 
+        int taught = app.Profile.MineIndices.First();
+        settings.OnGesture(new GestureEvent(GestureEventKind.Started, taught, classes[taught].Name, classes[taught].Action, "",
+            0, true, 0, DateTime.Now));
+        var learned = (SettingsForm.SeenLine)list.Items[0];
+        Check(learned.Pictures.SequenceEqual(new[] { SignIcons.Taught }) && learned.ToString().Contains(classes[taught].Name),
+            "A taught sign uses the same star drawing as Statics and keeps its readable name");
+
         TakeForeground(settings);
         Pump(300);
         Check(GetForegroundWindow() == settings.Handle && settings.Visible, "The Try it page is in front for its photo");
