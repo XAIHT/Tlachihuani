@@ -163,7 +163,7 @@ internal sealed class GesturePracticeForm : StudioForm
         shownCompletion = completion.Token;
         successUntil = Environment.TickCount64 + 1800;
         demo.Complete(definition.Action, frame, completion);
-        app.Log.Info($"Practice {completion.Name}: recognized; the sample window shows \"{demo.Title}\".");
+        app.Log.Info($"Practice {completion.Name}: recognized; the sample window shows \"{demo.Title}\". Finish L={completion.LeftSign}, R={completion.RightSign}.");
     }
 
     internal void RenderRecognition(GestureRuntimeResult result, GestureFrame? frame, bool fresh, string? nextLeft, string? nextRight)
@@ -246,8 +246,8 @@ internal sealed class GesturePracticeForm : StudioForm
         _ when GestureRuntime.ValidTrack(hand) && hand.Sign == condition && float.IsFinite(hand.Confidence) &&
             hand.Confidence >= 0 && hand.Confidence < threshold =>
             $"{side} hand: {condition} detected below the {(decimal)threshold:0.#####%} minimum.",
-        _ when GestureHandCondition.IsTilted(condition) => $"{side} hand · {SignIcons.Describe(condition)}.",
-        "Open hand" or GestureHandCondition.BackOfHand when GestureHandCondition.IsTilted(hand.Sign) =>
+        _ when GestureHandCondition.IsMeasuredPose(condition) => $"{side} hand · {SignIcons.Describe(condition)}.",
+        "Open hand" or GestureHandCondition.BackOfHand when GestureHandCondition.IsMeasuredPose(hand.Sign) =>
             $"{side} hand · {GestureHandCondition.Hint(condition)}",
         _ => $"{side} hand: show {condition}."
     };
@@ -274,6 +274,7 @@ internal sealed class GesturePracticeForm : StudioForm
         {
             GestureHandCondition.LeftTiltedPalm or GestureHandCondition.RightTiltedPalm => "Tilted palm",
             GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack => "Tilted back",
+            GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand => "Side hand",
             _ => hand.Sign
         };
         if (condition == GestureHandCondition.Present)
@@ -289,7 +290,7 @@ internal sealed class GesturePracticeForm : StudioForm
             return $"{name}\n{claw}" + (float.IsFinite(hand.PinchRatio) ? $" · gap {hand.PinchRatio:0.00}" : "");
         }
         if (hand.Sign is null) return name + "\nSign unclear";
-        if (GestureHandCondition.IsTilted(hand.Sign)) return $"{name}\n{pose}\nHand shape";
+        if (GestureHandCondition.IsMeasuredPose(hand.Sign)) return $"{name}\n{pose}\nHand shape";
         string text = $"{name}\n{hand.Sign}";
         if (!float.IsFinite(hand.Confidence) || hand.Confidence is < 0 or > 1) return text;
         // Keep a borderline miss from rounding up to the displayed minimum.

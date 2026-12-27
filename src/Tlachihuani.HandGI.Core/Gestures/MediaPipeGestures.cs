@@ -22,6 +22,8 @@ public enum ReadySignSource
     HandFrame,
     /// <summary>Four straight fingers tilted away from vertical, identified by anatomical hand and visible face.</summary>
     Tilt,
+    /// <summary>Four straight fingers together and pointing up, with the edge of the hand facing the camera.</summary>
+    SideHand,
 }
 
 /// <summary>
@@ -74,6 +76,10 @@ public static class ReadyGestures
             "Show the back of your left hand. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
         new ReadyGesture(-1, "Right_Tilted_Back_Of_Hand", HandFrame.RightTiltedBack, "\U0001F91A", GestureAction.None,
             "Show the back of your right hand. Extend your thumb and tilt your straight fingers to either side.", DefaultEnabled: false, Source: ReadySignSource.Tilt),
+        new ReadyGesture(-1, "Left_Side_Hand", HandFrame.LeftSideHand, "\U0001FAF2", GestureAction.None,
+            "Turn your left hand edge-on to the camera. Keep your fingers together and pointing up.", DefaultEnabled: false, Source: ReadySignSource.SideHand),
+        new ReadyGesture(-1, "Right_Side_Hand", HandFrame.RightSideHand, "\U0001FAF1", GestureAction.None,
+            "Turn your right hand edge-on to the camera. Keep your fingers together and pointing up.", DefaultEnabled: false, Source: ReadySignSource.SideHand),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);

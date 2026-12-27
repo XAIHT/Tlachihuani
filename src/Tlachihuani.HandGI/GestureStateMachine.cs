@@ -29,11 +29,12 @@ internal sealed class GestureStateMachine
         GestureHandCondition.FrontLeftFrame, GestureHandCondition.BackLeftFrame,
         GestureHandCondition.FrontRightFrame, GestureHandCondition.BackRightFrame,
         GestureHandCondition.LeftTiltedPalm, GestureHandCondition.RightTiltedPalm,
-        GestureHandCondition.LeftTiltedBack, GestureHandCondition.RightTiltedBack
+        GestureHandCondition.LeftTiltedBack, GestureHandCondition.RightTiltedBack,
+        GestureHandCondition.LeftSideHand, GestureHandCondition.RightSideHand
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
         Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());
-    /// <summary>The choices for one hand: every condition except the Hand Frames of the other hand.</summary>
+    /// <summary>The choices for one hand: omit signs specific to the other anatomical hand.</summary>
     internal static IReadOnlyList<string> ConditionsFor(bool rightHand) =>
         HandConditions.Where(condition => GestureHandCondition.Suits(condition, rightHand)).ToArray();
 

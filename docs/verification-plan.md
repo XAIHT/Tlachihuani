@@ -1,8 +1,9 @@
 # Verification plan
 
-Use this matrix with the **[1.11.1 release](releases/v1.11.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.12.0 release](releases/v1.12.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
+- [HandGI side hands and picture noise](verification/2026-12-27-handgi-side-hands.md) covers calibration on stills and selected video frames, CPU and GPU replays, heavy noise, competing gestures and simulated key holds.
 - [HandGI tilted signs and Tab actions](verification/2026-12-22-handgi-tilt-tab.md) covers still-image replay, modifier release on a simulated keyboard, editor layout and saved gestures.
 - [HandGI claw grab](verification/2026-12-11-handgi-claw-grab.md) covers the 1.5.0 claw signs, Lock, grab tracking, the Try it list and release-settings loading, all with the camera off.
 - [HandGI stage locking](verification/2026-12-06-handgi-stage-locking.md) covers sequence timing, hand conditions and confidence. [Recorded Close](verification/2026-12-06-handgi-recorded-close.md) covers 100 camera-off runs of each of five filmed performances and separate disposable Explorer window checks.
@@ -48,6 +49,8 @@ Run every command/test from a verified visible foreground console; use browser a
 | H15 | Assign Alt+Tab and Ctrl+Tab, toggle each hand’s lock, save and reopen | A key lock requires a finish stage, the matching action and one eligible hand. Reject Indifferent, Not present, duplicate key owners and combined key and window locks. Confirm old libraries load with no key holds. |
 | H16 | Simulate a single shortcut, a paired hold and several opposite-hand gestures sharing one hold | Count a single Tab per deliberate entry, one modifier press and one final release. Check pauses, tracking loss, stale frames, stalled input, partial delivery and foreground changes. Practice sends no keys. |
 | H17 | Operator checks an installed build with three disposable windows and three tabs in a compatible application | Keep Alt held through multiple advances, then release to select the highlighted window. Repeat with Ctrl for tabs. After each release verify normal typing. Record real Windows behavior separately from simulated delivery. |
+| H18 | Replay side hands, reflections, palm turns and other signs on CPU and GPU | Require the correct hand on all four readings of each of the 17 originals. Count delayed recognition of reflections separately. Under added noise, report missed signs and wrong signs separately. Reject false side signs on tilted controls and unrelated gestures. |
+| H19 | Turn either upright palm edge-on and back, then repeat across the picture | Check the hand name in **Try it → Last signs** and in Practice. Confirm that turning back to the palm releases a side-hand lock. Test window, Alt and Ctrl holds separately. Record live results separately from calibration. |
 | W01 | Proposed lifecycle menu and modal while chat answers | Panels stays available; chat unaffected; correct shared theme |
 | W02 | Escape/X/outside click/Tab/zoom/reduced motion | Shared dismissal policy, focus trap/return, readable content and reachable footer |
 | W03 | Unauthorized account, CSRF, GET mutation, account switch | Backend refuses mutation/leak; stale account response discarded |
@@ -57,7 +60,7 @@ Run every command/test from a verified visible foreground console; use browser a
 | I02 | Remove and reinstall, abort or fail an MSI operation | Verified resident process shutdown, rollback of transaction-owned changes, preserved downloads and account state |
 | I03 | Tlamatini source versus frozen installed integration | Separate verdicts, correct controller discovery and asset carriage |
 
-Every result records artifact/version/hash, Windows/session, action, expected and observed state, timestamp, status (PASS/FAIL/BLOCKED/NOT_RUN), evidence path, and cleanup. Do not claim installation success from a helper-only or mocked test. Do not test force kill on the user's unrelated processes. Automated HandGI checks run in their own test folder (`TLACHIHUANI_USER_DIR`) with the camera off; a case that needs the camera (H05 or H17) is run by the person at that computer, and a test never turns their camera on. Installation/destructive lifecycle verification uses an explicitly authorized test target.
+Every result records artifact/version/hash, Windows/session, action, expected and observed state, timestamp, status (PASS/FAIL/BLOCKED/NOT_RUN), evidence path, and cleanup. Do not claim installation success from a helper-only or mocked test. Do not test force kill on the user's unrelated processes. Automated HandGI checks run in their own test folder (`TLACHIHUANI_USER_DIR`) with the camera off; a case that needs the camera (H05, H17 or H19) is run by the person at that computer, and a test never turns their camera on. Installation/destructive lifecycle verification uses an explicitly authorized test target.
 
 ## Hosted prompt integration · 23 November review
 

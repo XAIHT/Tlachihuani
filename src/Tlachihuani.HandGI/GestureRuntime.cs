@@ -561,6 +561,7 @@ internal sealed class GestureRuntime
         float.IsFinite(hand.CenterX) && float.IsFinite(hand.CenterY) && hand.CenterX is >= 0 and <= 1 && hand.CenterY is >= 0 and <= 1;
     internal static (string Left, string Right)? RecognizedPair(GestureFrame frame, float minimumConfidence = DefaultMinimumConfidence) =>
         float.IsFinite(minimumConfidence) && minimumConfidence is >= MinimumConfidence and <= .99f &&
+        !frame.Left.Unclear && !frame.Right.Unclear &&
         ValidTrack(frame.Left) && ValidTrack(frame.Right) && frame.Left.TrackId != frame.Right.TrackId &&
         float.IsFinite(frame.Left.Confidence) && float.IsFinite(frame.Right.Confidence) &&
         frame.Left.Confidence >= minimumConfidence && frame.Left.Confidence <= 1 && frame.Right.Confidence >= minimumConfidence && frame.Right.Confidence <= 1 &&

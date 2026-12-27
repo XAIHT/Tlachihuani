@@ -144,7 +144,7 @@ internal sealed class MoveWindowForm : Form
         layout.Controls.Add(body, 0, 2);
         layout.Controls.Add(footer, 0, 3);
         Controls.Add(layout);
-        // Hand frames and tilted signs each belong to just one hand.
+        // Hand frames, tilted signs and side hands each belong to just one hand.
         foreach (var (choice, right) in new[] { (leftSign, false), (rightSign, true), (newLeftSign, false), (newRightSign, true) })
             choice.Items.AddRange(GestureStateMachine.ConditionsFor(right).Cast<object>().ToArray());
         states.DrawItem += (_, e) =>

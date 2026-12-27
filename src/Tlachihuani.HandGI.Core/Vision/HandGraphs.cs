@@ -33,8 +33,8 @@ public static class HandGraphs
     /// <summary>Own-gesture head outputs: "not one of mine" + up to 7 gestures you taught HandGI.</summary>
     public const int MaxClasses = 8;
     public const int MaxOwnGestures = MaxClasses - 1;
-    /// <summary>The static signs in <see cref="Gestures.ReadyGestures.All"/>, including the four tilted hands.</summary>
-    public const int ReadyMadeCount = 16;
+    /// <summary>The static signs in <see cref="Gestures.ReadyGestures.All"/>, including tilted and side-on hands.</summary>
+    public const int ReadyMadeCount = 18;
     /// <summary>All gestures of a profile: the ready-made signs plus yours.</summary>
     public const int MaxGestures = ReadyMadeCount + MaxOwnGestures;
     public const int Hidden1 = 64;
@@ -46,6 +46,7 @@ public static class HandGraphs
     public const string PalmOut = "palm_candidates";
     public const string RoiAffine = "roi_affine";
     public const string RoiScale = "roi_scale";
+    public const string RoiTone = "roi_tone";
     public const string ClfMean = "clf_mean";
     public const string ClfInvStd = "clf_invstd";
     public const string ClfW1 = "clf_w1";
@@ -134,6 +135,10 @@ public static class HandGraphs
         var mask = g.Input(ClfMask, OnnxType.Float, 1, MaxClasses);
 
         var rgb = SamplerGraph.SampleRgb(g, frame, layout, affine, HandSize, HandSize, sampling.Interpolated, range, sampling.Hand);
+        // A normally exposed crop gets the identity transform. The recovery
+        // pass can boost contrast in washed-out, motion-blurred highlights.
+        var tone = g.Input(RoiTone, OnnxType.Float, 2, 3);
+        rgb = g.Min(g.Scalar(1), g.Relu(g.Add(g.Mul(rgb, g.Slice(tone, 0, 1, 0)), g.Slice(tone, 1, 2, 0))));
         EmitModelInput(g, rgb, input, HandSize);
         g.MarkModelPosition();
 

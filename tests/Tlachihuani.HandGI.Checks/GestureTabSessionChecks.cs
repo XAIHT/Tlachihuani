@@ -35,6 +35,7 @@ internal static class GestureTabSessionChecks
                     replay.Advance(separate: false);
                     replay.Advance(separate: true);
                     replay.ReversedCtrl();
+                    replay.SideHandLocks();
                     replay.MultipleTriggers();
                     replay.Interruptions();
                     replay.KeySafety();
@@ -158,7 +159,8 @@ internal static class GestureTabSessionChecks
             {
                 var state = saved.Get(item.Id)?.Sequence.States.Last();
                 var expected = item.Sequence.States.Last();
-                Require(state is not null && state.LeftModifier == expected.LeftModifier && state.RightModifier == expected.RightModifier,
+                Require(state is not null && state.LeftSign == expected.LeftSign && state.RightSign == expected.RightSign &&
+                    state.LeftModifier == expected.LeftModifier && state.RightModifier == expected.RightModifier,
                     $"Key binding did not survive saving {item.Name}.");
             }
             Restart();
@@ -177,7 +179,7 @@ internal static class GestureTabSessionChecks
         private GestureObservation Frame(string? left, string? right)
         {
             static GestureObservedHand Hand(string? sign, long id) => sign is null ? default :
-                new(true, id, sign, .95f, id == 1 ? .25f : .75f, .5f, true)
+                new(true, id, sign, IsSideHand(sign) ? 1f : .95f, id == 1 ? .25f : .75f, .5f, !IsSideHand(sign))
                 { Upright = !IsTilted(sign), OpenShape = sign == Palm || IsTilted(sign), FistShape = sign == Fist };
             now += 500_000;
             return new(++sequence, now, Hand(left, 1), Hand(right, 2), false, false, false, 20, keyboard.Foreground);
@@ -272,6 +274,37 @@ internal static class GestureTabSessionChecks
             Show(LeftTiltedPalm, RightTiltedPalm, 8);
             Expect(Alt, 2, released: true);
             Console.WriteLine("PASS different signs advance the same Alt hold and a queued Tab expires on release");
+        }
+
+        internal void SideHandLocks()
+        {
+            foreach (var key in new[] { GestureModifier.Alt, GestureModifier.Ctrl })
+            foreach (bool right in new[] { false, true })
+            {
+                var owner = Shortcut(LeftSideHand, RightSideHand,
+                    right ? GestureModifier.None : key, right ? key : GestureModifier.None,
+                    key == GestureModifier.Alt ? GestureDesktopAction.AltTab : GestureDesktopAction.CtrlTab);
+                owner.Name = $"Switch with {key} on the {(right ? "right" : "left")}";
+                Configure(owner);
+                var sides = app.Profile.Classes.Where(c => IsSideHand(c.Ready?.Name)).ToArray();
+                Require(sides.Length == 2 && sides.All(c => c.Locked && c.LockedBy.Contains(owner.Name)),
+                    "Both side signs must be reserved in Statics.");
+                ushort code = key == GestureModifier.Alt ? Alt : Ctrl;
+                Show(LeftSideHand, RightSideHand, 10);
+                Expect(code, 1);
+                Require(app.Log.Tail().Any(line => line.Contains(owner.Name) &&
+                    line.Contains($"Finish L={LeftSideHand}, R={RightSideHand}")),
+                    "The HandGI action log must identify both side signs and their hands.");
+                Show(right ? Palm : LeftSideHand, right ? RightSideHand : Palm, 8);
+                Expect(code, 1);
+                Show(LeftSideHand, RightSideHand, 8);
+                Expect(code, 2);
+                Show(right ? LeftSideHand : Palm, right ? Palm : RightSideHand, 8);
+                Expect(code, 2, released: true);
+                app.GestureLibrary.Remove(owner.Id);
+                Require(sides.All(c => !c.Locked), "Removing the gesture left a side sign reserved.");
+            }
+            Console.WriteLine("PASS either side hand holds Alt or Ctrl across two taps, releases on turning palm-forward and logs both signs");
         }
 
         internal void ReversedCtrl()

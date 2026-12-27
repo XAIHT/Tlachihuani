@@ -10,20 +10,28 @@ namespace HandGI.Core.Gestures;
 /// <param name="Framing">The index finger is straight and the others folded: no fist and no thumb sign, whatever the classifier says.</param>
 /// <param name="Upright">All four long fingers point up.</param>
 /// <param name="TiltedSign">A tilted hand identified by anatomical side and visible face.</param>
+/// <param name="SideSign">An upright edge-on hand identified by its anatomical side.</param>
 public readonly record struct HandShapeSignals(bool BackFacing, bool ClawOpen, bool ClawClosed,
-    WindowCorner Corner = WindowCorner.None, bool Framing = false, bool Upright = false, string? TiltedSign = null)
+    WindowCorner Corner = WindowCorner.None, bool Framing = false, bool Upright = false, string? TiltedSign = null,
+    string? SideSign = null)
 {
+    // A side pose without a known hand must not fall through to the classifier's open palm.
+    internal bool UnassignedSideHand { get; init; }
+
     // The same geometry gate is applied before allocating the learned share
     // and before smoothing. A replacement retains its ready-made sign's id.
     internal bool Eligible(GestureClass gesture)
     {
-        if (!gesture.Enabled || gesture.Locked) return false;
+        if (!gesture.Enabled || gesture.Locked || UnassignedSideHand) return false;
         var original = gesture.ReadyMadeId is { } id ? ReadyGestures.Find(id) : null;
         return original is null ? !gesture.IsReadyMade : Allows(original);
     }
 
     internal bool Allows(ReadyGesture sign) => sign switch
     {
+        _ when UnassignedSideHand => false,
+        { Source: ReadySignSource.SideHand } => sign.Name == SideSign,
+        _ when SideSign is not null => false,
         { Source: ReadySignSource.Tilt } => sign.Name == TiltedSign,
         { Label: ReadyGestures.OpenPalmLabel } => Upright && BackFacing == (sign.Source == ReadySignSource.BackOfHand),
         _ => TiltedSign is null,
@@ -53,7 +61,7 @@ public sealed class GestureFusion
     /// <summary>Cosine similarity of this frame to the centre of each of your gestures (by your-gesture position), for the hand it resembles more.</summary>
     public float[] Similarity { get; } = new float[HandGraphs.MaxOwnGestures];
 
-    /// <param name="shape">Without measured geometry the open hands, tilts, claws and frames receive zero.</param>
+    /// <param name="shape">Without measured geometry the open hands, tilts, side hands, claws and frames receive zero.</param>
     public void Fuse(GestureProfile profile, MediaPipeGestureModel model, ReadOnlySpan<float> ready, ReadOnlySpan<float> own, ReadOnlySpan<float> embedding, Span<float> fused,
         HandShapeSignals shape = default)
     {
@@ -105,15 +113,15 @@ public sealed class GestureFusion
     }
 
     /// <summary>
-    /// The classifier's open-hand row is usable only for upright hands. A tilt has
-    /// its own joint evidence even when the classifier returns None.
+    /// The classifier's open-hand row is usable only for upright hands facing the camera.
+    /// Tilts and side hands use joint evidence even when the classifier returns None.
     /// </summary>
     public static float ReadyScore(ReadyGesture sign, ReadOnlySpan<float> ready, HandShapeSignals shape) =>
         !shape.Allows(sign) ? 0f : sign.Source switch
     {
         ReadySignSource.Classifier => ReadyGestures.Folded(sign.Label) && shape.Framing ? 0f : Row(ready, sign.Label),
         ReadySignSource.BackOfHand => Row(ready, sign.Label),
-        ReadySignSource.Tilt => 1f,
+        ReadySignSource.Tilt or ReadySignSource.SideHand => 1f,
         ReadySignSource.ClawOpen => shape.ClawOpen ? 1f : 0f,
         ReadySignSource.ClawClosed => shape.ClawClosed ? 1f : 0f,
         ReadySignSource.HandFrame => sign.Corner != WindowCorner.None && shape.Corner == sign.Corner ? 1f : 0f,

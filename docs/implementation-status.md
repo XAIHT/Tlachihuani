@@ -1,6 +1,12 @@
-# Implementation status · 1.11.1
+# Implementation status · 1.12.0
 
-Latest version: **[1.11.1](releases/v1.11.1.md)**, released 24 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.12.0](releases/v1.12.0.md)**, released 27 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.12.0 · HandGI side hands and camera noise · 27 December 2026
+
+HandGI adds [Left-side Hand and Right-side Hand](handgi.md#side-hands) for a total of 18 signs in Statics and 13 per hand in Dynamics. A hand held edge-on with upright fingers is distinct from a palm facing the camera. Both new signs support window locks, modifier holds, practice, logs and personal replacements.
+
+[Camera-off measurements](verification/2026-12-27-handgi-side-hands.md) cover the picture filter, 17 side-hand photos, a 552-frame video, tilted controls and public gesture photos. After calibration with the stills and selected video frames, both the CPU and DirectML recognized all 17 originals on all four readings, up from 10 of 17. Both also recognized all 17 reflections, some after a delay. Strong noise, blur and hidden fingers still cause misses. The grip-point regression suite passed in this run. Earlier results below retain their original dates.
 
 ## 1.11.1 · HandGI keeps running when the camera is changed · 24 December 2026
 
@@ -268,7 +274,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.11.1](releases/v1.11.1.md)**. The 0.3.3 documentation was
+Latest version: **[1.12.0](releases/v1.12.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -281,7 +287,7 @@ Manual services and Control Panel removal are carried forward. Their earlier
 package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.11.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.12.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -358,7 +364,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.11.1 feature inventory.
+historical list as the current 1.12.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

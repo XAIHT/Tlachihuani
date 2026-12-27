@@ -293,6 +293,14 @@ internal sealed class SettingsForm : StudioForm
         var row = Studio.Grid([42, -1, 196, 56, 92], [-1, 0]);
         var emoji = Studio.Label(sign.Emoji, EmojiFont, Studio.Text);
         emoji.TextAlign = ContentAlignment.MiddleCenter;
+        // No standard emoji depicts a hand on edge. Use the same icon as the editor and Last signs.
+        if (sign.Ready?.Name is string pose && GestureHandCondition.IsSideHand(pose))
+        {
+            emoji.Text = "";
+            bool left = pose == GestureHandCondition.LeftSideHand;
+            emoji.Paint += (_, e) => SignIcons.Draw(e.Graphics, pose, emoji.ClientRectangle, left,
+                left ? Studio.AccentHover : GestureGraphCanvas.RightColor);
+        }
         row.Controls.Add(emoji, 0, 0);
         var names = Studio.Grid([-1], [-1, 22, 19, -1]);
         var name = Studio.Label(sign.Name, Studio.Strong, Studio.Text);
@@ -673,7 +681,7 @@ internal sealed class SettingsForm : StudioForm
         if (IsDisposed || gesture.Kind == GestureEventKind.Ended) return;
         var classes = app.Profile.Classes;
         var sign = gesture.ClassIndex >= 0 && gesture.ClassIndex < classes.Count ? classes[gesture.ClassIndex] : null;
-        // A built-in thumb sign is already listed under the hand that showed it; only what it did is added here.
+        // A built-in sign is already listed under the hand that showed it; only what it did is added here.
         if (gesture.Kind == GestureEventKind.Started && sign?.IsReadyMade == true) return;
         string what = gesture.Kind == GestureEventKind.Started ? "seen"
             : gesture.DryRun ? $"would do: {gesture.Description} (hand control paused)" : gesture.Description;

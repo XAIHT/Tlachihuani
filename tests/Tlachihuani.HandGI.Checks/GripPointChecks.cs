@@ -136,8 +136,8 @@ internal static class GripPointChecks
 
         // Both locks on Move use the contact midpoint. Opposite frames belong to Resize.
         var signs = GestureStateMachine.Signs.Where(s => GestureHandCondition.Corner(s) == WindowCorner.None).ToArray();
-        foreach (string left in signs)
-        foreach (string right in signs)
+        foreach (string left in signs.Where(s => GestureHandCondition.Suits(s, rightHand: false)))
+        foreach (string right in signs.Where(s => GestureHandCondition.Suits(s, rightHand: true)))
             Check(left, right, Pose(left, 1, .68f, .35f), Pose(right, 2, .18f, .4f), .57, .375);
         Console.WriteLine($"PASS {checks} first-frame Move placements across all lock signs and legal hand pairs.");
 
@@ -159,6 +159,24 @@ internal static class GripPointChecks
             var point = preview.SampleCorner;
             Require(preview.Holding && Near(point.X, x) && Near(point.Y, y),
                 $"First lock for {left} / {right} placed the upper-left at {point}, expected ({x}, {y}).");
+            // Turning a side hand palm-forward ends the normal lock after the usual release delay.
+            if ((GestureHandCondition.IsSideHand(left) && right == ignore) ||
+                (GestureHandCondition.IsSideHand(right) && left == ignore))
+            {
+                var held = new GrabTracker(result.Completion!, frame);
+                long start = frame.TimestampMilliseconds;
+                bool isLeft = right == ignore;
+                GestureFrame Turn(long sequence, long ms)
+                {
+                    var palm = new GestureHandSample(true, isLeft ? 1 : 2, "Open hand", .99f, .5f, .5f)
+                        { Upright = true, PalmFacing = true, OpenShape = true };
+                    return new(sequence, start + ms, isLeft ? palm : Gone, isLeft ? Gone : palm);
+                }
+                Require(held.Update(frame with { Sequence = 3, TimestampMilliseconds = start + 30 }) == GrabHold.Held &&
+                    held.Update(Turn(4, 60)) == GrabHold.Slipping &&
+                    held.Update(Turn(5, 60 + GrabTracker.ReleaseMilliseconds)) == GrabHold.Released,
+                    $"Turning palm-forward did not release the side lock for {left} / {right}.");
+            }
             checks++;
         }
 

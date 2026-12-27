@@ -45,6 +45,17 @@ internal static class SignIcons
         new([P(39, 76), P(25, 66), P(11, 58)], 11),
     ]);
 
+    // An edge-on hand. The far fingertips overlap and the near little finger ends lower.
+    private static readonly Hand SideHand = new(
+        [P(41, 95), P(38, 81), P(36, 66), P(41, 55), P(46, 49), P(54, 46), P(61, 49), P(65, 59), P(65, 76), P(61, 95)],
+    [
+        new([P(45, 58), P(45, 34), P(46, 18)], 11.5f),
+        new([P(51, 54), P(51, 29), P(52, 12)], 11),
+        new([P(57, 53), P(57, 29), P(57, 17)], 10.5f),
+        new([P(61, 61), P(61, 43), P(60, 29)], 9.5f),
+        new([P(43, 77), P(33, 66), P(28, 53)], 12),
+    ]);
+
     private static readonly Hand PeaceHand = new(UprightPalm,
     [
         new([P(67.5, 58), P(68, 64.5)], 8.6f, false),
@@ -136,6 +147,8 @@ internal static class SignIcons
             "Palm to camera, fingers together at an angle, thumb out",
         GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack =>
             "Back to camera, fingers together at an angle, thumb out",
+        GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand =>
+            "Edge toward camera, fingers together and pointing up",
         GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
         GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
         GestureHandCondition.FrontLeftFrame => "Palm, index pointing right, thumb down: upper left corner",
@@ -183,6 +196,9 @@ internal static class SignIcons
             case "Closed fist": DrawHand(g, FistHand, box, mirror, Skin); break;
             case "Thumb up": DrawHand(g, ThumbUpHand, box, mirror, Skin); break;
             case "Thumb down": DrawHand(g, ThumbDownHand, box, mirror, Skin); break;
+            case GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand:
+                DrawHand(g, SideHand, box, condition == GestureHandCondition.LeftSideHand, Skin);
+                break;
             case GestureHandCondition.ClawOpen:
                 DrawHand(g, ClawOpenHand, box, mirror, Skin);
                 OpenGap(g, box, mirror, accent);

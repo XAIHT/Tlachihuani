@@ -620,6 +620,24 @@ public static class SelfTests
         if (q.Samples.Count != 12 || q.Samples.CountOf(1) != 7 || MaxDiff(q.Samples.Features[11], p.Samples.Features[11]) != 0)
             errors.Add("the recorded examples came back changed after serialization");
 
+        // An upright edge can look like an open palm to the learned classifier.
+        // A replacement must retain both the original orientation and hand.
+        GestureClass Replace(string id)
+        {
+            int index = q.Classes.FindIndex(c => c.IsReadyMade && c.ReadyMadeId == id);
+            return q.Classes[q.ReplaceWithMine(index)];
+        }
+        var leftEdge = Replace("Left_Side_Hand");
+        var rightEdge = Replace("Right_Side_Hand");
+        var open = Replace("Open_Hand");
+        var uprightPalm = new HandShapeSignals(false, false, false, Upright: true);
+        var left = uprightPalm with { SideSign = HandFrame.LeftSideHand };
+        var right = uprightPalm with { SideSign = HandFrame.RightSideHand };
+        if (!left.Eligible(leftEdge) || left.Eligible(rightEdge) || left.Eligible(open) ||
+            !right.Eligible(rightEdge) || right.Eligible(leftEdge) || right.Eligible(open) ||
+            !uprightPalm.Eligible(open) || uprightPalm.Eligible(leftEdge) || uprightPalm.Eligible(rightEdge))
+            errors.Add("a replacement mixed up a side hand and an upright palm or the opposite hand");
+
         p.RemoveMine(myUp);
         if (!p.Classes[up].Enabled) errors.Add("removing your replacement did not bring Google's thumb up back");
         if (p.Samples.Count != 5 || p.Samples.CountOf(0) != 5) errors.Add("removing one of your gestures lost another one's examples");
@@ -660,9 +678,9 @@ public static class SelfTests
         if (MathF.Abs(old.Decision.EnterThreshold - 0.65f) > 1e-4f) errors.Add("an upgraded profile kept the old start threshold");
 
         return errors.Count == 0
-            ? (SelfTestOutcome.Pass, "A new static list starts with Google's two thumb signs (thumb up = volume up, thumb down = volume down) and works without training. " +
-                                     "Your own gestures are added and numbered; a replacement takes over its gesture's action and switches Google's off; removing it brings Google's back. " +
-                                     "JSON serialization keeps everything; an old profile is upgraded and keeps its examples.")
+            ? (SelfTestOutcome.Pass, $"The {ReadyGestures.All.Count} built-in signs work without training. Thumb up, Thumb down and Peace and love start enabled. " +
+                                     "Replacements keep the action and distinguish each side hand from an upright palm. " +
+                                     "Saving and upgrading a profile preserves its examples.")
             : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }
 
@@ -919,25 +937,71 @@ public static class SelfTests
             }
         }
 
+        double impulseError = ImpulseProbe(adapter, fallback);
+        if (!double.IsFinite(impulseError) || impulseError > 2e-3)
+            failures.Add($"Impulse, flat color, grain or edge sampling failed (max error {impulseError:0.0e0})");
         return failures.Count == 0
-            ? (SelfTestOutcome.Pass, $"{cases.Length} layouts x 2 transforms: {compared:N0} pixels match the CPU reference (max error {worst:0.0e0}); {skipped} pixels on exact rounding boundaries skipped.")
+            ? (SelfTestOutcome.Pass, $"{cases.Length} layouts x 2 transforms: {compared:N0} pixels match the CPU reference (max error {worst:0.0e0}); {skipped} pixels on exact rounding boundaries skipped. Bright and dark impulses reduced, flat colors, grain averages and balanced edges preserved.")
             : (SelfTestOutcome.Fail, string.Join("; ", failures));
     }
 
-    /// <summary>Each output pixel as the plain average of samples x samples points, read from a picture that much finer.</summary>
+    // Each 2×2 block maps exactly to one output pixel. Check the graph against known values
+    // independently of the reference implementation and its handling of rounding boundaries.
+    private static double ImpulseProbe(int adapter, bool fallback)
+    {
+        var layout = FrameLayout.Packed(PixelLayoutKind.Rgba8, 4, 2);
+        byte[] frame =
+        [
+            255,   0, 128, 255,   64, 191, 128, 255,    0, 110, 255, 255,  255, 115, 0, 255,
+             64, 191, 128, 255,   64, 191, 128, 255,    0, 121, 255, 255,  255, 134, 0, 255
+        ];
+        float[] affine = [2, 0, 0, 0, 2, 0];
+        // The first block has one red spike, one green dropout and constant blue.
+        // The second has opposing black/white edges and mild green grain averaging 120.
+        float[] expected = [64 / 255f + .06f / 2, 191 / 255f - .06f / 2, 128 / 255f, .5f, 120 / 255f, .5f];
+        var graph = HandGraphs.BuildSamplerProbe(layout, 2, 1, true, YuvRange.Full, samples: 2);
+        using var session = OrtFactory.CreateSession(graph, adapter, fallback, "selftest-impulse");
+        using var input = OrtValue.CreateTensorValueFromMemory(frame, new long[] { frame.Length });
+        using var transform = OrtValue.CreateTensorValueFromMemory(affine, new long[] { 2, 3 });
+        using var run = new RunOptions();
+        using var result = session.Run(run, new[] { HandGraphs.Frame, HandGraphs.RoiAffine }, new[] { input, transform }, new[] { "rgb" });
+        return MaxDiff(result.First().GetTensorDataAsSpan<float>(), expected);
+    }
+
+    /// <summary>Reference reduction over samples × samples points read from a finer picture.</summary>
     private static float[] ReferenceAverage(byte[] f, FrameLayout l, float[] a, int outW, int outH, bool bilinear, YuvRange range, int samples, bool[] ambiguous)
     {
+        if (samples == 1) return ReferenceRgb(f, l, a, outW, outH, bilinear, range, ambiguous);
         int width = outW * samples;
         var unsure = new bool[width * outH * samples];
         var points = ReferenceRgb(f, l, [a[0] / samples, a[1] / samples, a[2], a[3] / samples, a[4] / samples, a[5]], width, outH * samples, bilinear, range, unsure);
         var sums = new double[outW * outH * 3];
+        var min = new float[sums.Length];
+        var max = new float[sums.Length];
+        Array.Fill(min, 1f);
         for (int i = 0; i < unsure.Length; i++)
         {
             int p = i / width / samples * outW + i % width / samples;
             ambiguous[p] |= unsure[i];
-            for (int ch = 0; ch < 3; ch++) sums[p * 3 + ch] += points[i * 3 + ch];
+            for (int ch = 0; ch < 3; ch++)
+            {
+                int target = p * 3 + ch;
+                float value = points[i * 3 + ch];
+                sums[target] += value;
+                min[target] = Math.Min(min[target], value);
+                max[target] = Math.Max(max[target], value);
+            }
         }
-        return Array.ConvertAll(sums, sum => (float)(sum / (samples * samples)));
+        int count = samples * samples;
+        var rgb = new float[sums.Length];
+        for (int i = 0; i < rgb.Length; i++)
+        {
+            double mean = sums[i] / count;
+            double trimmed = (sums[i] - min[i] - max[i]) / (count - 2);
+            double tolerance = SamplerGraph.ImpulseThreshold / (count - 2);
+            rgb[i] = (float)Math.Clamp(mean, trimmed - tolerance, trimmed + tolerance);
+        }
+        return rgb;
     }
 
     /// <summary>The sampler's math, written plainly on the CPU in double precision.</summary>
@@ -1099,6 +1163,8 @@ public static class SelfTests
             using var binding = session.CreateIoBinding();
             var roiAffine = F(2, 3);
             var roiScale = F(1);
+            var roiTone = F(2, 3);
+            Array.Fill(roiTone.B, 1f, 0, 3); // Normal tracking uses unit gain and zero bias.
             var mean = F(1, HandGraphs.EmbeddingSize);
             var invStd = F(1, HandGraphs.EmbeddingSize);
             Array.Fill(invStd.B, 1f);
@@ -1124,6 +1190,7 @@ public static class SelfTests
             binding.BindInput(HandGraphs.Frame, frameValue);
             binding.BindInput(HandGraphs.RoiAffine, roiAffine.V);
             binding.BindInput(HandGraphs.RoiScale, roiScale.V);
+            binding.BindInput(HandGraphs.RoiTone, roiTone.V);
             binding.BindInput(HandGraphs.ClfMean, mean.V);
             binding.BindInput(HandGraphs.ClfInvStd, invStd.V);
             binding.BindInput(HandGraphs.ClfW1, w1.V);

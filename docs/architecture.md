@@ -1,6 +1,6 @@
 # Architecture
 
-Version **[1.11.1](releases/v1.11.1.md)**, released 24 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
+Version **[1.12.0](releases/v1.12.0.md)**, released 27 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -68,11 +68,15 @@ flowchart LR
     P -->|Recovered| F
 ```
 
-**Orientation.** `TiltEvidence` measures the direction of the four fingers in camera pixels. The direction test reserves up to 12° from vertical for upright signs and 18° through 100° for tilted signs. Neither starts in the intervening gap. The hand and the side facing the camera select one of four tilted signs. This test also applies to taught replacements for **Open hand**.
+**Picture quality.** `SamplerGraph` reduces the effect of isolated bright and dark pixels before detection. When a narrow hand is hard to find, `HandTracker` can try other crops, adjust contrast or check a reflected view on the next frame. It maps the result back to the original camera coordinates. A hand below 90% presence cannot start a named sign or supply a training sample.
+
+**Side hands.** `SideHandEvidence` checks that the four extended fingers are close together and their combined direction is within 25° of vertical. The projected width and relative depth of the finger joints distinguish the little-finger edge from a palm or back facing the camera. The thumb direction must agree with the assigned hand. A clear [side hand](handgi.md#side-hands) excludes competing signs on that hand in both Statics and Dynamics.
+
+**Palm and back orientation.** `TiltEvidence` measures the direction of the four fingers in camera pixels. The direction test reserves up to 12° from vertical for upright palms and backs and 18° through 100° for tilted ones. Neither starts in the intervening gap. The hand and the side facing the camera select one of four tilted signs. This test also applies to taught replacements for **Open hand**.
 
 **Keyboard.** Only a finish stage can assign a key hold. `GestureRuntime` matches further Tab steps for the same action while `WindowGestureActions` checks that the original hand still holds its sign. `GestureTabKeys` keeps one modifier down until release, guards against conflicting keys and uses a 350 ms watchdog if frames stop. A Ctrl hold is bound to its original foreground window. An Alt hold can follow the application switcher. See [key assignments](handgi.md#cycle-through-applications-or-tabs) and [simulated input checks](verification/2026-12-22-handgi-tilt-tab.md).
 
-## Implemented planes · 1.11.1
+## Implemented planes · 1.12.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and

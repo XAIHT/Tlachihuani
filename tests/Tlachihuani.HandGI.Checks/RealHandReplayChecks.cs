@@ -58,11 +58,13 @@ internal static class RealHandReplayChecks
             using var rightHands = Load("right_hands.jpg");
             var openLeft = leftHands.Clone(new Rectangle(0, 0, leftHands.Width / 2, leftHands.Height), PixelFormat.Format32bppArgb);
             var openRight = rightHands.Clone(new Rectangle(rightHands.Width / 2, 0, rightHands.Width - rightHands.Width / 2, rightHands.Height), PixelFormat.Format32bppArgb);
-            cases.Add(new("open-left-hand-crop-of-official-photo", openLeft, "Open hand", null));
-            cases.Add(new("open-right-hand-crop-of-official-photo", openRight, null, "Open hand"));
-            cases.Add(new("open-left-hand-crop-with-context-margin", Margin(openLeft), "Open hand", null));
-            cases.Add(new("open-right-hand-crop-with-context-margin", Margin(openRight), null, "Open hand"));
-            cases.Add(new("two-open-hands-composite-photos", Pair(openLeft, openRight), "Open hand", "Open hand"));
+            // Both crops show the nails and the back of an upright, spread hand.
+            // Keep the capture names stable for comparison with earlier replays.
+            cases.Add(new("open-left-hand-crop-of-official-photo", openLeft, HandFrame.BackOfHand, null));
+            cases.Add(new("open-right-hand-crop-of-official-photo", openRight, null, HandFrame.BackOfHand));
+            cases.Add(new("open-left-hand-crop-with-context-margin", Margin(openLeft), HandFrame.BackOfHand, null));
+            cases.Add(new("open-right-hand-crop-with-context-margin", Margin(openRight), null, HandFrame.BackOfHand));
+            cases.Add(new("two-open-hands-composite-photos", Pair(openLeft, openRight), HandFrame.BackOfHand, HandFrame.BackOfHand));
             using var leftFist = new Bitmap(fist);
             leftFist.RotateFlip(RotateFlipType.RotateNoneFlipX);
             cases.Add(new("right-thumb-left-fist-composite-photos", Pair(thumb, leftFist), "Closed fist", "Thumb up"));
@@ -103,8 +105,12 @@ internal static class RealHandReplayChecks
                         for (int index = 0; index < 30; index++)
                         {
                             tracker.Process(frame, primary, left, right);
-                            var l = Snapshot(left, layout);
-                            var r = Snapshot(right, layout);
+                            var l = Snapshot(left, layout, side: 0);
+                            var r = Snapshot(right, layout, side: 1);
+                            // None of the public photographs shows an edge-on upright hand, even during acquisition.
+                            Check(l.Sign is not (HandFrame.LeftSideHand or HandFrame.RightSideHand) &&
+                                r.Sign is not (HandFrame.LeftSideHand or HandFrame.RightSideHand),
+                                $"{fixture.Name}, adapter {adapter}, frame {index}: false side sign {Describe(l)} / {Describe(r)}", failures);
                             observations.Add(new(fixture.Name, adapter, index, l, r, primary.HasHand,
                                 primary.Handedness, primary.Ready.ToArray(), primary.GpuRuns, primary.PalmScore, primary.Roi));
                             // Bounded acquisition, then a continuous held-pose requirement. At
@@ -147,7 +153,7 @@ internal static class RealHandReplayChecks
                             var probe = new HandObservation(); observed.CopyTo(probe);
                             Array.Clear(probe.Ready); probe.Ready[0] = .55f; probe.Ready[4] = .45f;
                             var report = new HandFrame();
-                            report.Set(probe, layout.Width, layout.Height);
+                            report.Set(probe, layout.Width, layout.Height, side: right.HasHand ? 1 : 0);
                             Check(observed.HasHand && report.OpenPalmGeometrySupport == 0 && report.SignName is null,
                                 $"{fixture.Name}: its landmark shape must reject a simulated borderline Open score", failures);
                         }
@@ -191,10 +197,10 @@ internal static class RealHandReplayChecks
         return failures.Count == 0 ? 0 : 1;
     }
 
-    private static HandResult Snapshot(HandObservation observation, FrameLayout layout)
+    private static HandResult Snapshot(HandObservation observation, FrameLayout layout, int side)
     {
         var report = new HandFrame();
-        report.Set(observation, layout.Width, layout.Height);
+        report.Set(observation, layout.Width, layout.Height, side);
         return new(report.HasHand, report.TrackId, report.SignName, report.Confidence,
             observation.Handedness, observation.Presence, observation.Ready.ToArray());
     }
@@ -229,22 +235,29 @@ internal static class RealHandReplayChecks
     private static Bitmap Margin(Bitmap image)
     {
         var bitmap = new Bitmap(image.Width + 120, image.Height + 120, PixelFormat.Format32bppArgb);
-        using var graphics = Graphics.FromImage(bitmap);
-        graphics.Clear(Color.White);
-        graphics.DrawImageUnscaled(image, 60, 60);
+        using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(Color.White);
+        int row = image.Width * 4;
+        var pixels = new byte[row * image.Height];
+        CopyBgra(image, pixels);
+        var data = bitmap.LockBits(new Rectangle(60, 60, image.Width, image.Height),
+            ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            for (int y = 0; y < data.Height; y++) Marshal.Copy(pixels, y * row, data.Scan0 + y * data.Stride, row);
+        }
+        finally { bitmap.UnlockBits(data); }
         return bitmap;
     }
 
     private static void CopyBgra(Bitmap image, byte[] destination)
     {
-        using var source = new Bitmap(image.Width, image.Height, PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(source)) graphics.DrawImageUnscaled(image, 0, 0);
-        var data = source.LockBits(new Rectangle(0, 0, source.Width, source.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        // Copy the decoded pixels directly. Rendering through Graphics can scale a fixture to its print DPI.
+        var data = image.LockBits(new Rectangle(Point.Empty, image.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            int row = source.Width * 4;
-            for (int y = 0; y < source.Height; y++) Marshal.Copy(data.Scan0 + y * data.Stride, destination, y * row, row);
+            int row = data.Width * 4;
+            for (int y = 0; y < data.Height; y++) Marshal.Copy(data.Scan0 + y * data.Stride, destination, y * row, row);
         }
-        finally { source.UnlockBits(data); }
+        finally { image.UnlockBits(data); }
     }
 }

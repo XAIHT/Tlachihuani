@@ -68,7 +68,8 @@ internal static class GestureDecisionChecks
         var profile = GestureProfile.CreateDefault();
         string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed",
             "Front_Left_Hand_Frame", "Back_Left_Hand_Frame", "Front_Right_Hand_Frame", "Back_Right_Hand_Frame",
-            "Left_Tilted_Palm", "Right_Tilted_Palm", "Left_Tilted_Back_Of_Hand", "Right_Tilted_Back_Of_Hand"];
+            "Left_Tilted_Palm", "Right_Tilted_Palm", "Left_Tilted_Back_Of_Hand", "Right_Tilted_Back_Of_Hand",
+            "Left_Side_Hand", "Right_Side_Hand"];
         Require(profile.Classes.Count == ids.Length && profile.MineCount == 0 && profile.IsUsable,
             "A new profile must contain exactly the ready-made signs.");
         Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(ids),
@@ -154,14 +155,21 @@ internal static class GestureDecisionChecks
         var decisionBefore = JsonSerializer.Serialize(legacy.Decision);
         string path = Path.Combine(directory, "legacy-seven-built-ins.json");
         // Write the old format directly; today's Save may normalize the built-in list.
-        string original = JsonSerializer.Serialize(legacy);
+        var saved = JsonSerializer.SerializeToNode(legacy)!;
+        var classes = saved["Classes"]!.AsArray();
+        foreach (var side in classes.Where(c => c!["ReadyMadeId"]?.GetValue<string>() is "Left_Side_Hand" or "Right_Side_Hand").ToArray())
+            classes.Remove(side);
+        string original = saved.ToJsonString();
         File.WriteAllText(path, original);
         var loaded = GestureProfile.Load(path);
         Require(File.ReadAllText(path) == original, "Loading a legacy profile rewrote the user's file.");
         int ready = ReadyGestures.All.Count;
         Require(loaded.Classes.Count == ready + 2 && loaded.Classes.Take(ready).All(c => c.IsReadyMade) &&
             loaded.Classes.Take(ready).Select(c => c.ReadyMadeId).SequenceEqual(ReadyGestures.All.Select(r => r.Id)),
-            "Migration did not remove exactly the five retired built-ins.");
+            "Migration did not restore the catalog after removing the five retired built-ins.");
+        var added = loaded.Classes.Where(c => c.Ready?.Source == ReadySignSource.SideHand).ToArray();
+        Require(added.Length == 2 && added.All(c => !c.Enabled && c.Action == GestureAction.None && c.Decision is null),
+            "New side signs must be inserted disabled with no assigned action or custom thresholds.");
         Require(loaded.Classes[0].Name == "My up label" && loaded.Classes[0].Hint == "Saved up hint" &&
             loaded.Classes[0].Action == GestureAction.MuteToggle && !loaded.Classes[0].Enabled &&
             loaded.Classes[1].Action == GestureAction.VolumeLever && loaded.Classes[1].Enabled,
@@ -253,11 +261,12 @@ internal static class GestureDecisionChecks
 
     private static void SwitchOnce()
     {
+        foreach (string id in new[] { "Left_Tilted_Palm", "Left_Side_Hand", "Right_Side_Hand" })
         foreach (var action in new[] { GestureAction.AltTab, GestureAction.CtrlTab })
         foreach (bool armed in new[] { false, true })
         {
             var profile = GestureProfile.CreateDefault();
-            var sign = profile.Classes.Single(c => c.ReadyMadeId == "Left_Tilted_Palm");
+            var sign = profile.Classes.Single(c => c.ReadyMadeId == id);
             sign.Enabled = true;
             sign.Action = action;
             var loaded = GestureProfile.FromJson(profile.ToJson());
@@ -266,7 +275,9 @@ internal static class GestureDecisionChecks
             var keys = new Keys();
             var volume = new Volume();
             var decider = new GestureDecider(loaded, volume, () => armed, keys);
-            var signals = new HandShapeSignals(false, false, false, TiltedSign: HandFrame.LeftTiltedPalm);
+            var signals = id == "Left_Tilted_Palm"
+                ? new HandShapeSignals(false, false, false, TiltedSign: HandFrame.LeftTiltedPalm)
+                : new HandShapeSignals(false, false, false, SideSign: sign.Name);
             var probs = new float[HandGraphs.MaxGestures];
             new GestureFusion().Fuse(loaded, null!, new float[HandGraphs.ReadyCount], [], [], probs, signals);
             var events = new List<GestureEvent>();
@@ -277,9 +288,9 @@ internal static class GestureDecisionChecks
                     decider.Update(true, probs, .5f, start + ms, 0, events, signals);
                 var actions = events.Where(e => e.Kind == GestureEventKind.Action).ToArray();
                 Require(decider.ActiveClass == index && actions.Length == entry &&
-                    actions.All(e => e.Action == action && e.DryRun == !armed) && volume.Writes == 0 &&
+                    actions.All(e => e.ClassName == sign.Name && e.Action == action && e.DryRun == !armed) && volume.Writes == 0 &&
                     keys.Presses.Count == (armed ? entry : 0) && keys.Presses.All(key => key == action),
-                    $"{action} repeated during a hold or sent an incorrect key (entry {entry}, armed {armed}).");
+                    $"{sign.Name} / {action} repeated during a hold, reported the wrong sign or sent an incorrect key (entry {entry}, armed {armed}).");
                 decider.Update(false, probs, .5f, start + 4040, 0, events);
             }
         }

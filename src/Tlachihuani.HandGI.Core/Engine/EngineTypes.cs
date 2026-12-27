@@ -218,9 +218,25 @@ public sealed class HandFrame
         CenterY = Math.Clamp(center.Y / Math.Max(1, height), 0, 1);
         observation.Landmarks.CopyTo(Landmarks, 0);
         observation.Ready.CopyTo(Ready, 0);
+        bool present = observation.Presence is >= ClearPresence and <= 1f;
+        HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
+        int profileSide = SideHandEvidence.Side(observation, width, height);
+        if (profileSide >= 0)
+        {
+            // An edge-on hand can score highly as Open hand and also have the gap of an
+            // open claw. Keep the raw rows for inspection, but give neither sign a start
+            // or a hold. A measured gap lets an existing claw recognize its release.
+            PinchRatio = ClawEvidence.Measure(observation, width, height).Gap;
+            Upright = true;
+            SignName = profileSide == side ? SideHandSign(side) : null;
+            Confidence = SignName is null ? 0 : 1;
+            return;
+        }
         // Sequence recognition applies the confidence saved with each gesture downstream.
         // Preserve the classifier's winner here instead of imposing the static-volume gate.
-        SignName = SequenceSign(Ready, out Confidence);
+        // A weak crop can still classify a fist or thumb with high confidence.
+        // Keep tracking and hold geometry, but never publish it as a fresh sign.
+        if (present) SignName = SequenceSign(Ready, out Confidence);
         var pose = OpenPalmEvidence.Measure(observation, width, height);
         Upright = pose.Upright;
         if (SignName is null or "Open hand")
@@ -240,7 +256,6 @@ public sealed class HandFrame
         }
         // Landmark shapes and the strongest named class, for the gesture runtime's lock only
         // (keeping a lock, vetoing a contradicted sign). They never change SignName or Confidence.
-        bool present = observation.Presence is >= ClearPresence and <= 1f;
         OpenShape = pose.Alignment > 0;
         FistShape = present && !OpenShape && FistEvidence.Shape(observation, width, height);
         // The claw gap is measured on every tracked hand: a held claw must survive a frame whose
@@ -260,8 +275,7 @@ public sealed class HandFrame
         // room onto the screen, so the hand never runs out of camera before the window reaches an edge.
         ClawRoom = FrameRoom.ForClaw(observation.Landmarks, width, height);
         CornerRoom = FrameRoom.ForCorner(observation.Landmarks, width, height);
-        HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
-        NamedSign = NamedWinner(Ready, out NamedScore);
+        if (present) NamedSign = NamedWinner(Ready, out NamedScore);
         // The classifier's open hand does not say which face the camera sees; the joints and the hand's side do.
         int facing = present ? BackOfHandEvidence.Facing(observation, side) : 0;
         BackFacing = facing > 0;
@@ -308,6 +322,14 @@ public sealed class HandFrame
     public const string BackOfHand = "Back of the hand";
     public const string LeftTiltedPalm = "Left tilted palm", RightTiltedPalm = "Right tilted palm",
         LeftTiltedBack = "Left tilted back of hand", RightTiltedBack = "Right tilted back of hand";
+    public const string LeftSideHand = "Left-side Hand", RightSideHand = "Right-side Hand";
+
+    private static string? SideHandSign(int side) => side switch
+    {
+        0 => LeftSideHand,
+        1 => RightSideHand,
+        _ => null,
+    };
 
     private static string? TiltedSign(OpenPalmEvidence.Reading pose, int side, int facing) =>
         !pose.Tilted ? null : (side, facing) switch
@@ -324,7 +346,14 @@ public sealed class HandFrame
     /// </summary>
     internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
     {
-        if (!observation.HasHand || observation.Presence is not (>= .90f and <= 1f)) return default;
+        if (!observation.HasHand || observation.Presence is not (>= ClearPresence and <= 1f)) return default;
+        int profileSide = SideHandEvidence.Side(observation, width, height);
+        if (profileSide >= 0)
+        {
+            string? sign = profileSide == side ? SideHandSign(side) : null;
+            return new HandShapeSignals(false, false, false, Upright: true, SideSign: sign)
+                { UnassignedSideHand = sign is null };
+        }
         var pose = OpenPalmEvidence.Measure(observation, width, height);
         bool open = pose.Alignment > 0;
         bool fist = !open && FistEvidence.Shape(observation, width, height);

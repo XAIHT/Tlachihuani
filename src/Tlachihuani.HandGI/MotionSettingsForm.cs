@@ -102,7 +102,7 @@ internal sealed class MotionSettingsForm : StudioForm
             }
             else if (field.Group == "Resize" || field.Label is "Two-hand release samples" or "Two-hand release time" or
                 "Overlapping hands" or "Resize tracking gap" or "Redraw wait") continue;
-            if ((GestureHandCondition.IsJointSign(sign) || GestureHandCondition.IsTilted(sign)) &&
+            if ((GestureHandCondition.IsJointSign(sign) || GestureHandCondition.IsMeasuredPose(sign)) &&
                 field.Label is "Classifier confidence" or "Keep confidence") continue;
             if (!groups.Items.Contains(field.Group)) groups.Items.Add(field.Group);
             AddField(field);

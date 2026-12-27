@@ -33,6 +33,7 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly IKeySink _keys;
     private long _decisionGeneration;
     private volatile bool _staticHand;
+    private string? _staticSideSign;
     private readonly object _stateGate = new();
     private readonly object _reportGate = new();
     private readonly GestureObservationBuffer _gestureObservations = new();
@@ -123,8 +124,8 @@ public sealed class GestureEngine : IAsyncDisposable
     private static int HeadClasses(GestureProfile profile) => profile.IsTrained ? profile.MineCount + 1 : 1;
 
     /// <summary>
-    /// The static hand's joints, for the ready-made signs that are not classifier rows (the back of the hand
-    /// and the claws). Its side is its lane's when the tracker placed it, else the hand model's own reading.
+    /// The static hand's joints for geometry-based signs. Its side is its lane's when the
+    /// tracker placed it, else the hand model's own reading.
     /// </summary>
     private HandShapeSignals StaticShape(FrameLayout layout)
     {
@@ -214,6 +215,13 @@ public sealed class GestureEngine : IAsyncDisposable
     private bool SequenceOwnsStaticSign()
     {
         var reserved = Volatile.Read(ref _sequenceSigns);
+        // A measured edge-on sign is exclusive. Reserve it by its own name, even if
+        // the original model called it Open hand, a thumb or None. Do not act on a
+        // guessed side while the tracker has no matching anatomical lane.
+        if (_staticSideSign is { } sign)
+            return sign == HandFrame.LeftSideHand
+                ? !_leftHand.HasHand || reserved.Left.Contains(sign)
+                : !_rightHand.HasHand || reserved.Right.Contains(sign);
         // Static recognition can retain an unassigned primary crop while anatomical
         // tracking is uncertain. Do not let that fallback bypass a sequence reservation.
         if (_obs.HasHand && ((!_leftHand.HasHand && !_rightHand.HasHand) || _tracker?.HasUnassignedHand == true) &&
@@ -680,20 +688,25 @@ public sealed class GestureEngine : IAsyncDisposable
             _searchMs = _searchMs <= 0 ? searched : _searchMs * 0.8 + searched * 0.2;
         }
 
+        // Hand presence and the classifier's preference for a shape are independent.
+        // Do not teach a blurred crop or let it contribute to static smoothing.
+        bool clearHand = _obs.HasHand && _obs.Presence is >= HandFrame.ClearPresence and <= 1f;
         bool recording;
         int recorded;
         lock (_recordGate)
         {
             recording = _recordLabel >= 0;
-            if (recording && _obs.HasHand) _recorded.Add((float[])_obs.GestureInput.Clone());
+            if (recording && clearHand) _recorded.Add((float[])_obs.GestureInput.Clone());
             recorded = _recorded.Count;
         }
 
         // Your gestures first, then Google's ready-made ones with whatever share yours leave.
         var active = _active;
-        bool staticHand = _obs.HasHand && !(_leftHand.HasHand && _rightHand.HasHand) && !SequenceOwnsStaticSign();
+        bool singleHand = clearHand && !(_leftHand.HasHand && _rightHand.HasHand);
+        var shape = singleHand ? StaticShape(layout) : default;
+        _staticSideSign = shape.SideSign;
+        bool staticHand = singleHand && !shape.UnassignedSideHand && !SequenceOwnsStaticSign();
         _staticHand = staticHand;
-        var shape = staticHand ? StaticShape(layout) : default;
         if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused, shape);
         else Array.Clear(_fused);
 

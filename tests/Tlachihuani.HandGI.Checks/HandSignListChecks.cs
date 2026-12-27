@@ -34,6 +34,8 @@ internal static class HandSignListChecks
         GestureHandCondition.FrontLeftFrame or GestureHandCondition.BackLeftFrame or GestureHandCondition.FrontRightFrame or GestureHandCondition.BackRightFrame =>
             new(true, track, null, 0, .5f, .5f) { Corner = GestureHandCondition.Corner(shows), CornerHeld = GestureHandCondition.Corner(shows), Framing = true },
         GestureHandCondition.ClawClosed => new(true, track, null, 0, .5f, .5f) { ClawClosed = true, ClawClosedHeld = true, PinchRatio = .1f },
+        GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand =>
+            new(true, track, shows, 1f, .5f, .5f) { Upright = true },
         OpenClaw => new(true, track, "Open hand", .9f, .5f, .5f)
         {
             OpenShape = true, NamedSign = "Open hand", NamedScore = .9f, ClawOpen = true, ClawOpenHeld = true, PinchRatio = .6f,
@@ -106,7 +108,7 @@ internal static class HandSignListChecks
             if (condition == GestureHandCondition.Indifferent) continue;
             foreach (bool leftHand in new[] { true, false })
             {
-                // A hand frame belongs to one hand.
+                // Frames, tilts and side hands belong to their named hand.
                 if (!GestureHandCondition.Suits(condition, !leftHand)) continue;
                 string hand = leftHand ? "Left hand" : "Right hand";
                 var script = new Script();
@@ -216,6 +218,7 @@ internal static class HandSignListChecks
             ["Peace and love", OpenClaw],
             ["Thumb down", GestureHandCondition.ClawClosed],
             ["Closed fist", "Thumb up"],
+            [GestureHandCondition.LeftSideHand, GestureHandCondition.RightSideHand],
             [null, GestureHandCondition.ClawOpen],
         ];
         long sequence = 0, now = QpcClock.Now100ns() / 10_000;
@@ -231,6 +234,7 @@ internal static class HandSignListChecks
         [
             "Left hand  ·  Present", "Right hand  ·  Present", "Left hand  ·  Peace and love", "Right hand  ·  Open hand  +  Claw open",
             "Left hand  ·  Thumb down", "Right hand  ·  Claw closed", "Left hand  ·  Closed fist", "Right hand  ·  Thumb up",
+            "Left hand  ·  Left-side Hand", "Right hand  ·  Right-side Hand",
             "Left hand  ·  Not present", "Right hand  ·  Claw open",
         ];
         Check(lines.Count == expected.Length && lines.Select(line => line.ToString()[12..]).ToHashSet().SetEquals(expected),

@@ -4,7 +4,7 @@ namespace HandGI.App;
 
 /// <summary>
 /// What each hand shows, for the Last signs list on the Try it page: every condition a gesture stage can
-/// ask of a hand (Present, Not present, the five classifier signs, Claw open and Claw closed), and never
+/// ask of a hand (Present, Not present, all named signs in GestureStateMachine.Signs), and never
 /// Indifferent, which every hand always satisfies. Signs are read exactly as a gesture reads them
 /// (<see cref="GestureHandCondition"/>, at the default confidence), so one hand can show two at once: an
 /// open hand is also an open claw.

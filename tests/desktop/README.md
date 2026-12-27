@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.11.1](../../docs/releases/v1.11.1.md)** workspace, use
+For the **[1.12.0](../../docs/releases/v1.12.0.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -47,8 +47,10 @@ Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
 | Check | What it measures |
 |---|---|
-| `--tilt-checks` | Checks upright and tilted sign boundaries and shortcut delivery with simulated keys. |
-| `--tab-sessions <output>` | Holds Alt or Ctrl while the other hand repeats or changes signs. Checks release after pause, stalled frames and identity loss. |
+| `--tilt-checks` | Checks upright and tilted poses, transitions from each side hand to the other 16 signs, duplicate fingertip detections and shortcut delivery with simulated keys. |
+| `--side-replay <output> <device> <input> <left...> <right...> <tilted...>` | Use `cpu` or `gpu` with the packed BGRA recording or `--noise` in place of the recording. Pass nine left, eight right and twelve tilted photos in [fixture order](../../docs/verification/2026-12-27-handgi-side-hands.md#repeating-the-checks). Keep private media outside Git. |
+| `--real-hand-replay <output> <fixtures>` | Checks other gestures and empty pictures for false side-hand detections using [public hand photographs](../../docs/verification/2026-12-27-handgi-side-hands.md#compatibility-and-controls). |
+| `--tab-sessions <output>` | Holds Alt or Ctrl while the other hand repeats or changes signs. Checks both side-hand names in the log and release after a palm turn, pause, stalled frames or identity loss. |
 | `--tilt-ui <output> desktop` or `96dpi` | Checks sign icons, hand-specific key boxes, undo, redo, save and reopen. |
 | `--tilt-photos <output> <backs...> <palms...>` or `--tilt-photos-cpu` | Optional local replay. Supply equal numbers of same-size right-hand images, backs first. The tracker also reads horizontal reflections. Keep the originals outside Git. [Scope and results](../../docs/verification/2026-12-22-handgi-tilt-tab.md) |
 | `--gesture-runtime-regressions` | Stage locks, shared starts, branches, deadlines, ambiguous completions and repeat suppression. |

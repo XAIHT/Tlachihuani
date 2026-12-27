@@ -17,11 +17,13 @@ namespace HandGI.Core.Vision;
 /// </summary>
 internal static class SamplerGraph
 {
+    // Allow a small imbalance between the two extremes (normalized RGB).
+    internal const float ImpulseThreshold = .06f;
+
     /// <summary>
     /// Returns the name of a float [P,3] tensor of RGB values in [0,1], P = outW × outH (row-major).
-    /// With <paramref name="samples"/> above 1, each output pixel is the average of samples × samples points
-    /// spread evenly over the part of the picture that it covers, instead of one point in its middle:
-    /// the grain of a dim or noisy camera averages out before the model sees it.
+    /// With <paramref name="samples"/> above 1, average the samples × samples points in each pixel
+    /// and limit the influence of isolated bright or dark points before the model sees them.
     /// </summary>
     public static string SampleRgb(OnnxGraph g, string frame, FrameLayout layout, string affine, int outW, int outH, bool bilinear, YuvRange range, int samples = 1)
     {
@@ -29,7 +31,22 @@ internal static class SamplerGraph
         var s = new Sampler(g, frame, layout, pixels * points, range);
         var (sx, sy) = s.SourceCoords(affine, outW, outH, samples);
         var (r, gr, b) = s.Rgb01(sx, sy, bilinear);
-        string Average(string channel) => points == 1 ? channel : g.ReduceMean(g.Reshape(channel, pixels, points), 1, keepDims: false);
+        string Average(string channel)
+        {
+            if (points == 1) return channel;
+            var values = g.Reshape(channel, pixels, points);
+            var mean = g.ReduceMean(values, 1, keepDims: false);
+            var min = g.ReduceMin(values, 1, keepDims: false);
+            var max = g.ReduceMax(values, 1, keepDims: false);
+            // The trimmed mean differs from the ordinary mean by
+            // ((mean - min) - (max - mean)) / (points - 2). Only apply the
+            // excess imbalance so small grain and balanced edges stay intact.
+            var skew = g.Sub(g.Add(mean, mean), g.Add(min, max));
+            var threshold = g.Scalar(ImpulseThreshold);
+            var correction = g.Sub(g.Relu(g.Sub(skew, threshold)),
+                g.Relu(g.Sub(g.Scalar(-ImpulseThreshold), skew)));
+            return g.Add(mean, g.Mul(correction, g.Scalar(1f / (points - 2))));
+        }
         return Interleave(g, pixels, Average(r), Average(gr), Average(b));
     }
 

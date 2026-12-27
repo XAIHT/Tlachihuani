@@ -2,7 +2,7 @@
 
 HandGI controls sound, presses keys and moves windows using hand signs. You can [cycle through applications or tabs](#cycle-through-applications-or-tabs) by keeping one hand steady and repeating a sign with the other. A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
-[1.11.1 release notes](releases/v1.11.1.md) · [Upright and tilted hands](#upright-and-tilted-hands) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Hold and noise checks](verification/2026-12-23-handgi-hold-noise.md) · [Camera change checks](verification/2026-12-24-handgi-camera-change.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
+[1.12.0 release notes](releases/v1.12.0.md) · [Upright and tilted hands](#upright-and-tilted-hands) · [Side hands](#side-hands) · [Side-hand replay](verification/2026-12-27-handgi-side-hands.md) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Hold and noise checks](verification/2026-12-23-handgi-hold-noise.md) · [Camera change checks](verification/2026-12-24-handgi-camera-change.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
 
 ## Using it
 
@@ -20,9 +20,9 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 
 Static actions appear separately as `<sign> · <action>` or, while paused, `<sign> · would do: <action> (hand control paused)`. A taught sign appears as `<sign> · seen`. The list shows the same action at most once every 2 seconds, even for repeating volume steps and page keys. **Alt+Tab** and **Ctrl+Tab** fire once per sign entry.
 
-**Statics** starts with sixteen ready-made signs. Three are switched on: **Thumb up** turns the
+**Statics** starts with 18 ready-made signs. Three are on by default. **Thumb up** turns the
 volume up, **Thumb down** turns it down and **Peace and love** (the V sign) mutes or unmutes.
-The other thirteen start switched off. To use one, switch it on and choose its action.
+The other 15 start switched off. To use one, switch it on and choose its action.
 HandGI works only on this computer; it never saves or sends pictures of you. The expert view
 (from HandGI settings) opens the full engine tools and turns the camera on.
 
@@ -37,6 +37,8 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 | **Right tilted palm** | Off | None |
 | **Left tilted back of hand** | Off | None |
 | **Right tilted back of hand** | Off | None |
+| **Left-side Hand** | Off | None |
+| **Right-side Hand** | Off | None |
 | **Closed fist** | Off | None |
 | **Claw open** | Off | None |
 | **Claw closed** | Off | None |
@@ -59,18 +61,31 @@ See [Tune one sign](#tune-one-sign) to change recognition or repeat timing for a
 
 ### Upright and tilted hands
 
-Dynamics offers twelve signs for each hand. Both hands can show **Thumb up**, **Thumb down**, **Closed fist**, **Open hand**, **Back of the hand**, **Peace and love**, **Claw open** and **Claw closed**. Each hand also has its own two tilted signs and two [hand frames](#move-and-resize-a-window-with-both-hands). **Present**, **Not present** and **Indifferent** are additional conditions.
+**Dynamics** offers 13 signs for each hand. Both hands can show **Thumb up**, **Thumb down**, **Closed fist**, **Open hand**, **Back of the hand**, **Peace and love**, **Claw open** and **Claw closed**. Each hand also has two tilted signs, two [hand frames](#move-and-resize-a-window-with-both-hands) and one [side hand](#side-hands). **Present**, **Not present** and **Indifferent** are additional conditions.
 
 | What faces the camera | Fingers straight up | Straight fingers leaning to either side |
 |---|---|---|
 | Palm | **Open hand** | **Left tilted palm** or **Right tilted palm** |
 | Back of hand | **Back of the hand** | **Left tilted back of hand** or **Right tilted back of hand** |
 
-For a tilt, keep your thumb apart and the other four fingers straight. Left and right identify your hands regardless of where they appear in the picture. For **Open hand**, all four fingers must point up. HandGI measures their average direction in camera pixels. It accepts up to 12° from vertical as upright and 18° through 100° as tilted. In the gap, neither sign activates. Tilting also ends an existing Open hand hold, including a taught replacement. Keep the entire hand in view and avoid turning it edge-on.
+For a tilt, keep your thumb apart and the other four fingers straight. Left and right identify your hands regardless of where they appear in the picture. For **Open hand**, all four fingers must point up. HandGI measures their average direction in camera pixels. It accepts up to 12° from vertical as upright and 18° through 100° as tilted. In the gap, neither sign activates. Tilting also ends an existing Open hand hold, including a taught replacement. Keep the entire hand in view. For these poses, the camera needs to see the palm or the back of your hand.
 
 **Check your pose before assigning an action.** Pause hand control and open **Try it → Last signs**. Hold each pose for about a second. Show an upright right palm, tilt the straight fingers diagonally, then turn the back of the same hand toward the camera while keeping the tilt. Look for **Open hand**, **Right tilted palm**, then **Right tilted back of hand**. Repeat with the left hand. If the sign disappears between upright and tilted, lean a little farther and keep the thumb away from the index finger.
 
 The original classifier still supplies its six scores. HandGI checks the joints before accepting a score and uses two depth measurements to help distinguish the palm from the back when the hand model is uncertain. [Claw signs](#grab-a-window-with-the-claw) use the finger joints too. An identified tilt cannot start an open claw.
+
+### Side hands
+
+Hold your four fingers straight, together and pointing up. Turn your wrist so the edge of your hand along the little finger faces the camera. Use **Left-side Hand** for your left hand and **Right-side Hand** for your right. The name follows the hand even if you move it across the picture or mirror the preview.
+
+Pause hand control and open **Try it → Last signs**. Hold your right palm facing the camera for a second, then turn it edge-on with your fingers still pointing up. Look for **Open hand**, then **Right-side Hand**. Repeat with your left hand. If the image is blurred or HandGI cannot tell which hand it sees, you may get no sign. Keep your fingertips and wrist in view and hold still for a moment.
+
+HandGI measures the side pose from the finger joints. Both signs work without a teaching session. A clear side hand counts only as that sign, even if the model also detects an open palm. Each side hand has its own **Settings…** in **Statics** and its own controls in each **Dynamics** stage.
+
+- To move a window, choose **Move window** in **Dynamics**. In the **Finish stage**, choose **Right-side Hand** on the right, **Indifferent** on the left and tick the right **Lock**. The window follows the center of your right hand. Relax it to let go.
+- To [cycle through applications](#cycle-through-applications-or-tabs), choose **Alt+Tab**. Select **Left-side Hand** and **Right-side Hand** in one finish stage and tick **Alt** only on the left. Keep your left hand steady. Relax the right hand for at least 250 ms and show the right sign again for each additional step. Relax the left hand to select. For tabs, use **Ctrl+Tab** and tick **Ctrl** instead. Leave both boxes clear for one shortcut per gesture.
+
+**Optional training for Statics.** To teach a personal version, open **Expert view… → Trainer**. Select the built-in side hand and choose **Replace with my own**. This switches off the original. Use **Record my gesture** to capture several examples with that hand, varying the distance while keeping the pose, then choose **Learn my gestures**. The replacement still requires the same hand and edge-on pose. **Dynamics** continues to use the built-in pose.
 
 ### Live feedback and camera controls
 
@@ -98,7 +113,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.11.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
+Tlachihuani 1.12.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -125,7 +140,7 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.11.1 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.12.0 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -242,8 +257,8 @@ their process-identity, session and window eligibility checks.
 | Does nothing | Available while designing or practicing. |
 
 HandGI checks both hands in the same fresh camera frame. Each classified sign must
-reach its entry confidence to start its hold. Claws, tilted signs and hand frames use measured
-joints. A held sign can continue on weaker evidence, as described below.
+reach its entry confidence to start its hold. HandGI measures claws, tilted signs, side hands and hand frames
+from the joints. A held sign can continue on weaker evidence, as described below.
 Two required hands need distinct tracks.
 Each hand keeps its own hold time. Each hand also keeps its left or right identity
 through a few unclear or mislabelled frames, for example a hand very close to the
@@ -281,18 +296,23 @@ processor or a small graphics chip reads the hands, HandGI therefore counts the 
 gap beyond 1/30 of a second as time the sign was held. The required number of readings still applies.
 At 30 pictures a second, and with an NVIDIA card, the timing is unchanged.
 
-**The picture is cleaned first.** A hand model sees a much smaller picture than the camera
-delivers. HandGI used to take one point of the camera picture for each point of the small one,
-so the grain of a dim or noisy camera went straight into the recognition. It now averages the
-points each one stands for: 9 to find a hand and 4 to read it on an NVIDIA card, and 16 and 4
-single pixels, which cost less, on another chip or the processor. We replayed six recordings of
-quick gestures as recorded and with grain, blotches and poor light added, 42 actions in all.
-HandGI recognized 41 with an NVIDIA card, 40 with an Intel chip and 39 with the processor;
-without the averaging, 21. It never acted on a gesture nobody made.
-[Measurements](verification/2026-12-15-handgi-response-noise-devices.md).
+**The picture is cleaned first.** HandGI combines several camera samples for each
+pixel the detector sees. It reduces the effect of isolated bright and dark specks
+while preserving edges. The fine setting takes 16 interpolated samples to find a
+palm and 9 to read the fingers. The lighter setting for the processor and smaller
+graphics chips uses 16 and 4 individual pixels. The preview stays unchanged.
 
-Two more rules keep camera noise from deciding a gesture. Neither changes the sign the
-model reports; they only decide whether a stage is held.
+If an upright hand is hard to see edge-on, HandGI can adjust the crop and
+contrast, then try a reflected view on the next picture. Keep the hand steady
+for a moment. HandGI can recheck the last clear position using fresh pixels.
+Hand presence below 90% cannot start a named
+sign or contribute a training sample. An unclear picture can still result in a
+miss, particularly if the hand is moving quickly or partly out of view.
+
+See the [side-hand and noise checks](verification/2026-12-27-handgi-side-hands.md)
+and the [earlier six-recording comparison](verification/2026-12-15-handgi-response-noise-devices.md).
+
+Two more rules help decide whether a stage is held.
 
 - **Weaker evidence keeps a lock, but never starts one.** A locked sign still counts as
   seen while the hand's own finger joints show it (fingers straight up for
@@ -455,7 +475,7 @@ recover the previous sign and settings. Gesture exports include the custom value
 | **Classifier confidence** | 0 inherits the gesture | Choose 25–99% for this sign. |
 | **Confirmation gap** | 0 ms | Choose 0–200 ms. Shorter gaps in clear readings of the same tracked hand preserve the run without adding matches. A clear conflicting sign breaks it. |
 | **Missing samples** | −1 ms follows this sign's lock time | Set 0–5,000 ms to adjust tolerance after confirmation independently of lock time. |
-| **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws, hand frames and tilted signs omit both classifier controls. |
+| **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws, hand frames, tilted signs and side hands omit both classifier controls. |
 | **Evidence threshold** | 0% uses timing alone | Require a fraction of supporting readings since this sign started. At 100% a single unsupported reading resets the run. A missing hand cannot finish a required sign. |
 
 ### Motion while a window is held
@@ -546,7 +566,7 @@ corner. Only the locked hands steer the window.
 |---|---|
 | Claw open or Claw closed | Midpoint of the thumb and index fingertips |
 | One hand frame, in any orientation | Knuckle at the base of the index finger |
-| Any other sign | Tracked center of the hand |
+| Any other sign, including **Left-side Hand** and **Right-side Hand** | Tracked center of the hand |
 | Two signs that are not hand frames | Midpoint of the two tracked points |
 
 For two Move locks, HandGI maps the midpoint with each sign's settings, then averages
@@ -741,11 +761,13 @@ when loaded. The engine's command-line `run` tool reports failure even after cle
 
 ## Checks
 
+`--side-replay OUTPUT DEVICE INPUT` checks the two side signs, their reflections and the tilted controls. Choose `cpu` or `gpu`. Use the decoded recording for `INPUT` or pass `--noise` to test grain and isolated dark or bright pixels. Supply the 17 side-hand paths and 12 tilted paths in the [documented order](verification/2026-12-27-handgi-side-hands.md#repeating-the-checks). `--real-hand-replay` checks other signs and empty pictures for false side-hand detections.
+
 The camera-off checks include `--tilt-checks` for orientation and key delivery, `--tab-sessions OUTPUT` for the simulated keyboard, and `--tilt-ui OUTPUT desktop` or `96dpi` for the editor. To replay local right-hand examples, use `--tilt-photos OUTPUT BACKS... PALMS...` or `--tilt-photos-cpu` with equal groups of same-size images. The check tests both the original images and their horizontal reflections. It never needs the camera.
 
 `--claw-grab-regressions OUTPUT` includes the checks for unclear pictures and returning hands. `--resize-video-noise` and `--resize-video-live` replay a local recording through the real tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.11.1 application includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. The 1.12.0 application includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

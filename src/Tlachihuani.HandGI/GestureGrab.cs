@@ -279,7 +279,8 @@ internal sealed class GrabTracker
         // must still end the hold when the hands are close together.
         if (GestureHandCondition.Corner(sign) is var corner && corner != Corner.None)
         {
-            if (hand.OpenShape || hand.FistShape || hand.Corner != Corner.None && hand.Corner != corner)
+            if (hand.OpenShape || hand.FistShape || GestureHandCondition.IsSideHand(hand.Sign) ||
+                hand.Corner != Corner.None && hand.Corner != corner)
                 return GrabHold.Slipping;
             if (hand.CornerUnsure || covered) return GrabHold.Lost;
         }

@@ -19,7 +19,7 @@ internal static class GestureStateMachineChecks
         Directory.CreateDirectory(evidence);
         var tests = new (string Name, Action Run)[]
         {
-            ("exactly the requested design signs: the five model signs, the back of the hand and the two claws", Choices),
+            ("all eighteen signs appear once and hand-specific choices stay on their side", Choices),
             ("one paired stage is a valid complete gesture", SingleState),
             ("either hand can change while the other holds its sign", OneHandChanges),
             ("unselected hands stay editable but cannot be accepted", IncompleteHands),
@@ -60,14 +60,24 @@ internal static class GestureStateMachineChecks
         Require(GestureStateMachine.Signs.SequenceEqual(new[] { "Peace and love", "Thumb up", "Thumb down", "Closed fist", "Open hand",
                 GestureHandCondition.BackOfHand, GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
                 "Front Left Hand Frame", "Back Left Hand Frame", "Front Right Hand Frame", "Back Right Hand Frame",
-                "Left tilted palm", "Right tilted palm", "Left tilted back of hand", "Right tilted back of hand" }),
-            "The editor's sign list differs from the requested choices (the five model signs, Back of the hand, the two claws, the four hand frames and four tilts).");
+                "Left tilted palm", "Right tilted palm", "Left tilted back of hand", "Right tilted back of hand",
+                "Left-side Hand", "Right-side Hand" }),
+            "The editor's sign list differs from the eighteen built-in signs.");
+        foreach (bool right in new[] { false, true })
+        {
+            var choices = GestureStateMachine.ConditionsFor(right);
+            Require(choices.Count(GestureHandCondition.IsSign) == 13 &&
+                choices.Where(GestureHandCondition.IsSideHand).SequenceEqual([right ? "Right-side Hand" : "Left-side Hand"]),
+                $"Unexpected sign choices for the {(right ? "right" : "left")} hand.");
+        }
         Require(!GestureHandCondition.Overlaps("Open hand", GestureHandCondition.BackOfHand) &&
                 GestureHandCondition.Overlaps(GestureHandCondition.ClawOpen, GestureHandCondition.BackOfHand),
             "Open hand and Back of the hand must exclude each other (one face is seen), while an open claw can show with either.");
         var graph = new GestureStateMachine();
         Throws<ArgumentException>(() => graph.AddState("I love you", "Thumb up", 0, 0));
         Throws<ArgumentException>(() => graph.AddState("Thumb up", "I love you", 0, 0));
+        Throws<ArgumentException>(() => graph.AddState("Right-side Hand", "Thumb up", 0, 0));
+        Throws<ArgumentException>(() => graph.AddState("Thumb up", "Left-side Hand", 0, 0));
         Require(graph.States.Count == 0, "An unsupported sign modified the document.");
     }
 

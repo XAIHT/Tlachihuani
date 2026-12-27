@@ -273,6 +273,7 @@ internal sealed class TrainerStage : StageBase
         if (!c.Enabled) return $"Off · {count}";
         if (examples == 0) return "Record it";
         if (!p.IsTrained) return $"{count} · learn";
+        if (SideName(c) is { } side) return $"Learned · {count} · {side} hand";
         var w = p.Weights!;
         return w.BothHands(p.MineOrdinal(i)) ? $"Learned · {count} · both hands"
              : w.HandsChecked ? $"Learned · {count} · one hand"
@@ -722,9 +723,19 @@ internal sealed class TrainerStage : StageBase
         return notes.Count == 0 ? "" : " " + string.Join("; ", notes) + ".";
     }
 
+    // Mirrored training examples never remove the anatomical restriction on a replacement.
+    private static string? SideName(GestureClass sign) => ReadyGestures.Find(sign.ReadyMadeId)?.Name switch
+    {
+        HandFrame.LeftSideHand => "left",
+        HandFrame.RightSideHand => "right",
+        _ => null,
+    };
+
     /// <summary>Which hands one of your learned gestures works with.</summary>
     private static string HandsHint(GestureProfile p, int classIndex)
     {
+        if (SideName(p.Classes[classIndex]) is { } side)
+            return $" Use your {side} hand with the little-finger edge facing the camera and your fingers together and pointing up.";
         if (!p.IsTrained || p.Weights is not { } w) return "";
         if (w.BothHands(p.MineOrdinal(classIndex))) return " It works with both hands: you can record it with either one.";
         return w.HandsChecked
@@ -738,9 +749,11 @@ internal sealed class TrainerStage : StageBase
         var mine = p.MineIndices;
         string Name(int ordinal) => ordinal < mine.Length ? $"\"{p.Classes[mine[ordinal]].Name}\"" : $"#{ordinal + 1}";
         var notes = new List<string>();
-        if (result.BothHands.Length > 0 && result.BothHands.All(b => b)) notes.Add("All your gestures work with both hands");
-        else if (result.BothHands.Any(b => b))
-            notes.Add("Both hands: " + string.Join(", ", result.BothHands.Select((b, j) => (b, j)).Where(x => x.b).Select(x => Name(x.j))));
+        var both = mine.Select((index, ordinal) => (index, ordinal))
+            .Where(x => x.ordinal < result.BothHands.Length && result.BothHands[x.ordinal] && SideName(p.Classes[x.index]) is null)
+            .Select(x => Name(x.ordinal)).ToArray();
+        if (both.Length > 0 && both.Length == mine.Length) notes.Add("All your gestures work with both hands");
+        else if (both.Length > 0) notes.Add("Both hands: " + string.Join(", ", both));
         foreach (var (first, second) in result.MirrorTwins)
             notes.Add($"{Name(first)} and {Name(second)} are mirror images of each other, so each works only with the hand you recorded it with");
         if (!float.IsNaN(result.OtherHandAccuracy)) notes.Add($"the other hand: {result.OtherHandAccuracy:P1} right");
