@@ -1,6 +1,6 @@
 # xaiht.org link, remote prompts and Tlachihuani.log
 
-Latest version: **[1.13.0](releases/v1.13.0.md)**. Requested by Angela López Mendoza
+Latest version: **[1.14.0](releases/v1.14.0.md)**. Requested by Angela López Mendoza
 on 19 November 2026.
 
 A signed-in user of **xaiht.org** opens **Tlamatini-RC**, selects her computer
@@ -67,6 +67,11 @@ page shows **Offline** within about 40 to 65 seconds. XT's first request after i
 starts or reconnects answers at once, so XT and the page show Online together.
 
 ## Connect a computer
+
+Signed-in people can choose **Guide me** on xaiht.org, or open
+[xaiht.org/guide](https://xaiht.org/guide). It shows the steps below one picture at a time,
+in English or Spanish, and moves on by itself when the computer connects. The administrator
+still approves each Google account first.
 
 1. Sign in at xaiht.org with the Google account approved by the website
    administrator. Approval is specific to that verified Google identity; knowing
@@ -149,6 +154,30 @@ A generic proxy/firewall **403** remains a network error and does not erase
 local grants. The error body is bounded, and only the two defined JSON error
 codes trigger account-policy rejection. The website administrator cannot grant
 themselves access to a computer's local Tlamatini accounts through this UI.
+
+## Old connections and accounts
+
+Since 1.14.0 Remote-Controller erases what no longer works, so it does not stay on the lists:
+
+- A new computer key erases the permissions of this PC's earlier connection for the
+  same website user as soon as **Save account access** is pressed.
+- Once an hour it erases revoked permissions, accounts that were disabled and not
+  opened for seven days, and accounts not opened for seven days while another
+  account with the same name, edition and Windows user is in use. A reinstalled
+  Tlamatini leaves such an account behind. An account with unfinished work waits.
+- **Accounts…** lists the ready account first. **Erase old accounts…** appears while
+  Tlamatini is open and erases the closed, unchecked accounts after one confirmation.
+
+Erasing removes the account's remote permissions, prompts, answers and schedules from
+Remote-Controller and cannot be undone. Tlamatini's own chats are not touched. To use an
+erased account again, enable it in Tlamatini. The days are counted from the first time this
+version sees each account; `state/last-open.json` keeps them and `state.json` keeps its format.
+The code is in [OldData.cs](../src/Tlachihuani.RC/OldData.cs).
+
+xaiht.org does the same with computers. When a PC connects with a new key, the website
+erases that user's earlier entry with the same Windows computer name, with its messages.
+An entry that is connected at that moment stays. The guide lists other old computers and
+erases them after one confirmation: revoked, never connected, or not seen for seven days.
 
 ## Reliable command and answer delivery
 
@@ -282,14 +311,16 @@ boundary before expecting these controls in an older installed binary.
 - **Typed command relay and local approval:**
   [XaihtCommands.cs](../src/Tlachihuani.Tray/XaihtCommands.cs),
   [XaihtAccountsForm.cs](../src/Tlachihuani.Tray/XaihtAccountsForm.cs),
-  [XaihtNative.cs](../src/Tlachihuani.RC.Server/XaihtNative.cs) and
-  [XaihtAccess.cs](../src/Tlachihuani.RC/XaihtAccess.cs).
+  [XaihtNative.cs](../src/Tlachihuani.RC.Server/XaihtNative.cs),
+  [XaihtAccess.cs](../src/Tlachihuani.RC/XaihtAccess.cs) and
+  [OldData.cs](../src/Tlachihuani.RC/OldData.cs) (cleanup).
 - **xaiht.org** (the XAIHT `web-app` repository): `api/rc/` (poll, receipt and
   command routes, keys, storage, access policy), `api/rc-router.ts` (the page's
   operations), `api/rc-command-router.ts` (typed commands),
   `api/rc-access-router.ts` (administrator approval), `contracts/rc.ts` and
   `contracts/rc-command.ts`, `src/pages/TlamatiniRC.tsx`,
-  `src/components/RemoteChat.tsx`, and the `rc_computers`, `rc_messages`,
+  `src/components/RemoteChat.tsx`, `src/pages/Guide.tsx` and `src/lib/tutor.ts` (the
+  step-by-step guide), and the `rc_computers`, `rc_messages`,
   `rc_commands`, `rc_access_members`, `rc_computer_access` and
   `rc_access_policy` tables in `db/schema.ts`. The website creates all six
   tables on first use, with the same columns `drizzle-kit push` would, so a
@@ -311,6 +342,8 @@ boundary before expecting these controls in an older installed binary.
 
 ## Limits
 
+- The [28 December checks](verification/2026-12-28-rc-old-data.md) used isolated data and a
+  simulated computer. The cleanup has not run in an installed 1.14.0.
 - XT must be running in the user's Windows session. A sleeping or switched-off
   computer is offline; nothing here wakes it.
 - Diagnostic messages are logged only. Real prompts use the separate approved

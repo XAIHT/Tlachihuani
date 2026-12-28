@@ -55,6 +55,7 @@ internal sealed class RcService(RcRuntime runtime, ILogger<RcService> log) : Bac
     private async Task Scheduler(CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var sweep = DateTimeOffset.MinValue;
         while (await timer.WaitForNextTickAsync(token))
         {
             // Once a second: written only when the scheduler finds something to do or something changes.
@@ -66,7 +67,17 @@ internal sealed class RcService(RcRuntime runtime, ILogger<RcService> log) : Bac
                 if (runtime.Store.Read(s => s.Schedules.Values.Any(x => x.Enabled && x.NextRun <= runtime.Clock.GetUtcNow()))) runtime.Operations.Tick();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RcFault)
-            { runtime.StartupError = "scheduler_storage_unavailable"; runtime.Operations.BeginStop(); log.LogError("RC scheduling stopped because durable storage is unavailable."); }
+            { runtime.StartupError = "scheduler_storage_unavailable"; runtime.Operations.BeginStop(); log.LogError("RC scheduling stopped because durable storage is unavailable."); continue; }
+            // Cleaning up is optional work: a failure waits for the next hour and never stops the service.
+            if (runtime.Clock.GetUtcNow() < sweep) continue;
+            sweep = runtime.Clock.GetUtcNow() + OldData.Every;
+            try
+            {
+                var (accounts, devices) = runtime.SweepOldData();
+                if (accounts + devices > 0) log.LogInformation("Erased old data: {Accounts} replaced or disabled accounts and {Devices} revoked permissions.", accounts, devices);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RcFault)
+            { log.LogWarning("Old data could not be erased this time: {Type}", ex.GetType().Name); }
         }
     }
     private async Task Listen(NamedPipeServerStream pipe, CancellationToken token)

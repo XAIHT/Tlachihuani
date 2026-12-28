@@ -15,7 +15,8 @@ internal sealed class XaihtAccountsForm : StudioForm
         BorderStyle = BorderStyle.None, BackColor = Studio.Surface, ForeColor = Studio.Body,
         Font = Studio.Regular, AccessibleName = "Accounts allowed through xaiht.org", IntegralHeight = false };
     private readonly Label message = Studio.Label("Loading local accounts…", Studio.Small, Studio.Muted);
-    private readonly StudioButton save;
+    private readonly StudioButton save, erase;
+    private Choice[] closed = [];
     private sealed record Choice(string Id, string Label) { public override string ToString() => Label; }
 
     internal XaihtAccountsForm(Form owner, XaihtIdentity identity,
@@ -33,7 +34,8 @@ internal sealed class XaihtAccountsForm : StudioForm
         message.AutoEllipsis = false; message.TextAlign = ContentAlignment.TopLeft; layout.Controls.Add(message, 0, 4);
         BodyArea.Controls.Add(layout);
         save = Command("Save account access", () => _ = Save(), ButtonTone.Primary); save.Enabled = false;
-        Commands.Controls.Add(save); var cancel = Command("Close", Close); Commands.Controls.Add(cancel); CancelButton = cancel;
+        erase = Command("Erase old accounts…", () => _ = EraseClosed()); erase.Visible = false;
+        Commands.Controls.Add(save); Commands.Controls.Add(erase); var cancel = Command("Close", Close); Commands.Controls.Add(cancel); CancelButton = cancel;
         Shown += async (_, _) => await LoadAccounts();
         FormClosed += (_, _) => closing.Cancel();
     }
@@ -52,17 +54,38 @@ internal sealed class XaihtAccountsForm : StudioForm
             if (closing.IsCancellationRequested) return;
             var approved = result["approved"]?.Deserialize<string[]>(RcProtocol.Json) ?? [];
             accounts.Items.Clear();
-            foreach (var item in result["accounts"]?.AsArray() ?? [])
-            {
-                var id = (string?)item?["id"] ?? "";
-                accounts.Items.Add(new Choice(id, $"{item?["display_name"]} · {item?["edition"]} · {item?["application_state"]}"), approved.Contains(id, StringComparer.Ordinal));
-            }
+            // The account that can answer comes first; the ones nobody has open come last.
+            var found = (result["accounts"]?.AsArray() ?? []).Select(item => (State: (string?)item?["application_state"],
+                Choice: new Choice((string?)item?["id"] ?? "", $"{item?["display_name"]} · {item?["edition"]} · {item?["application_state"]}")))
+                .OrderBy(x => x.State switch { "ready" => 0, "loading" => 1, _ => 2 }).ToArray();
+            foreach (var (_, choice) in found) accounts.Items.Add(choice, approved.Contains(choice.Id, StringComparer.Ordinal));
+            // Offered only while Tlamatini is open, so the account in use is known.
+            closed = found.Any(x => x.State == "ready") ? [.. found.Where(x => x.State == "offline" && !approved.Contains(x.Choice.Id, StringComparer.Ordinal)).Select(x => x.Choice)] : [];
+            erase.Visible = closed.Length > 0;
             message.Text = accounts.Items.Count == 0 ? "Start Tlamatini, sign in to the intended account and enable Remote-Controller there, then reopen this dialog."
                 : "Only the checked accounts are available remotely. Tlamatini and Remote-Controller must remain running.";
             save.Enabled = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (!closing.IsCancellationRequested) message.Text = "Unable to load accounts. Start Remote-Controller in XT first. " + ex.Message; }
+    }
+    private async Task EraseClosed()
+    {
+        var names = string.Join(Environment.NewLine, closed.GroupBy(x => x.Label, StringComparer.Ordinal).Select(g => g.Count() == 1 ? g.Key : $"{g.Key}   × {g.Count()}"));
+        if (!ServiceDialogs.Confirm(this, closed.Length == 1 ? "Erase 1 old account?" : $"Erase {closed.Length} old accounts?",
+            "This cannot be undone:" + Environment.NewLine + names + Environment.NewLine + Environment.NewLine
+            + "Nobody has them open now. Their remote permissions, prompts, answers and schedules on this PC are erased too. "
+            + "Your Tlamatini chats are not touched. If you still use one of them, press Cancel, open that Tlamatini and come back.", "Erase")) return;
+        save.Enabled = erase.Enabled = false;
+        try
+        {
+            var erased = await Call(new() { ["op"] = "erase-accounts", ["binding_ids"] = JsonSerializer.SerializeToNode(closed.Select(x => x.Id).ToArray(), RcProtocol.Json) });
+            await LoadAccounts();
+            if (!closing.IsCancellationRequested) { message.Text = $"Old accounts erased: {erased["erased"]}."; message.ForeColor = Studio.AccentHover; }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { if (!closing.IsCancellationRequested) { message.Text = "The old accounts were not erased: " + ex.Message; message.ForeColor = Studio.Danger; } }
+        finally { if (!closing.IsCancellationRequested) save.Enabled = erase.Enabled = true; }
     }
     private async Task Save()
     {

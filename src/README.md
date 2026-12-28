@@ -1,12 +1,12 @@
 # Source components
 
-The [1.13.0](../docs/releases/v1.13.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
+The [1.14.0](../docs/releases/v1.14.0.md) [solution](../Tlachihuani.slnx) includes 14 source projects, three check executables and the build-time TraceWeaver. The Windows release publishes six executables.
 
 | Release component | Role |
 |---|---|
 | Service | Primary SCM service with local status, events and heartbeat. |
 | Jobs | SCM service that runs Torrenter, its queue and local REST workspace. |
-| RC.Server | Remote-Controller SCM service for local pairing and approved Tlamatini account access. |
+| RC.Server | Remote-Controller SCM service for local pairing and approved Tlamatini account access. It also [erases old accounts and permissions](../docs/xaiht-link.md#old-connections-and-accounts). |
 | Tray (XT) | Signed-in-user service overview, aggregate Start/Stop, website link and launch broker. XT also hosts Flow Pills in its own process. |
 | HandGI | Camera capture in the signed-in session, 22 built-in signs including [four palm directions](../docs/handgi.md#palm-up-and-palm-down) and [both side hands](../docs/handgi.md#side-hands), sound and page controls, one-shot Tab shortcuts and [gesture sequences with per-hand key and window locks](../docs/handgi.md). |
 | Control | Fixed-service JSON command line for status, events, start, stop and restart. |

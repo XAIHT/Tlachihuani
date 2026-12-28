@@ -1,6 +1,12 @@
-# Implementation status · 1.13.0
+# Implementation status · 1.14.0
 
-Latest version: **[1.13.0](releases/v1.13.0.md)**, released 27 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.14.0](releases/v1.14.0.md)**, released 28 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.14.0 · Old connections and accounts · 28 December 2026
+
+Remote-Controller [erases old data](xaiht-link.md#old-connections-and-accounts) once an hour: revoked permissions, disabled accounts unopened for seven days, and accounts that another account with the same name, edition and Windows user replaced. **Accounts…** lists the ready account first and offers **Erase old accounts…** for the closed ones. Saving accounts for a new computer key erases the permissions of the same PC's earlier connection.
+
+The [checks](verification/2026-12-28-rc-old-data.md) passed on isolated data, and the accounts window was exercised on a visible desktop. The seven-day wait was tested with a simulated clock. An installed 1.14.0, a real upgrade of existing data and a physical phone need separate checks.
 
 ## 1.13.0 · HandGI palm up and palm down · 27 December 2026
 
@@ -280,7 +286,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.13.0](releases/v1.13.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.14.0](releases/v1.14.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -293,7 +299,7 @@ Manual services and Control Panel removal are carried forward. Their earlier
 package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.13.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.14.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -370,7 +376,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.13.0 feature inventory.
+historical list as the current 1.14.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

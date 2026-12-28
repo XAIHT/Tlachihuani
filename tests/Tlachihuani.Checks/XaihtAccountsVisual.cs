@@ -19,14 +19,18 @@ internal static class XaihtAccountsVisual
                 using var icon=new Icon(resource);
                 using var owner=new Form{Icon=icon,Text="XT website account access — visible QA",Size=new(650,200),StartPosition=FormStartPosition.CenterScreen};
                 owner.Show();owner.Activate();
-                var en=RcProtocol.Id();var es=RcProtocol.Id();string[] saved=[];
+                var en=RcProtocol.Id();var es=RcProtocol.Id();string[] saved=[];string[] erased=[];
                 Task<JsonObject> Native(JsonObject request,CancellationToken _)
                 {
                     if((string?)request["op"]=="xaiht-set-accounts")
                     {saved=request["binding_ids"]!.Deserialize<string[]>()!;return Task.FromResult(new JsonObject{["saved"]=true});}
+                    if((string?)request["op"]=="erase-accounts")
+                    {erased=request["binding_ids"]!.Deserialize<string[]>()!;return Task.FromResult(new JsonObject{["erased"]=erased.Length});}
+                    if(erased.Length!=0)return Task.FromResult(new JsonObject{["approved"]=new JsonArray(),["accounts"]=new JsonArray(
+                        new JsonObject{["id"]=en,["display_name"]="angela QA",["edition"]="english",["application_state"]="ready"})});
                     return Task.FromResult(new JsonObject{["approved"]=new JsonArray(),["accounts"]=new JsonArray(
-                        new JsonObject{["id"]=en,["display_name"]="angela QA",["edition"]="english",["application_state"]="ready"},
-                        new JsonObject{["id"]=es,["display_name"]="angela QA",["edition"]="spanish",["application_state"]="offline"})});
+                        new JsonObject{["id"]=es,["display_name"]="angela QA",["edition"]="spanish",["application_state"]="offline"},
+                        new JsonObject{["id"]=en,["display_name"]="angela QA",["edition"]="english",["application_state"]="ready"})});
                 }
                 using var dialog=new XaihtAccountsForm(owner,new XaihtIdentity(new string('a',64),"https://xaiht.org",42,7),Native,
                     new XaihtLinkOwner("alice@xaiht.org","Alice"));
@@ -36,6 +40,13 @@ internal static class XaihtAccountsVisual
                 {
                     try
                     {
+                        if(phase==3 && Application.OpenForms.OfType<Form>().FirstOrDefault(form=>form.Text=="Tlachihuani · Confirm") is {} confirm)
+                        {
+                            Require(All(confirm).Any(control=>control.Text.Contains("angela QA · spanish · offline") && control.Text.Contains("cannot be undone")),"The question names the closed account and says it cannot be undone");
+                            Require(erased.Length==0,"Nothing is erased before the answer");
+                            Capture(confirm,Path.Combine(output,"accounts-erase-question.png"));
+                            phase++;All(confirm).OfType<Button>().Single(b=>b.Text=="Erase").PerformClick();return;
+                        }
                         if(!dialog.Visible || GetForegroundWindow()!=dialog.Handle)
                         {
                             if(focusWait.Elapsed<TimeSpan.FromSeconds(15))
@@ -62,8 +73,19 @@ internal static class XaihtAccountsVisual
                             dialog.Size=dialog.MinimumSize;Capture(dialog,Path.Combine(output,"accounts-minimum.png"));
                             list.SetItemChecked(0,false);save.PerformClick();phase++;
                         }
-                        else
-                        {Require(saved.Length==0,"Clearing selection saves complete website revocation");timer.Stop();dialog.Close();}
+                        else if(phase==2)
+                        {
+                            Require(saved.Length==0,"Clearing selection saves complete website revocation");
+                            Require(list.Items[0]!.ToString()!.EndsWith("ready"),"The account that can answer is first");
+                            var erase=controls.OfType<Button>().Single(b=>b.Text=="Erase old accounts…");Require(erase.Visible && erase.Enabled,"Closed accounts can be erased");
+                            phase++;dialog.BeginInvoke(erase.PerformClick);
+                        }
+                        else if(phase==4)
+                        {
+                            Require(erased.SequenceEqual(new[]{es}),"Only the closed account is erased");
+                            Require(list.Items.Count==1 && !controls.OfType<Button>().Any(b=>b.Text=="Erase old accounts…" && b.Visible),"The erased account and the button are gone");
+                            Capture(dialog,Path.Combine(output,"accounts-erased.png"));timer.Stop();dialog.Close();
+                        }
                     }
                     catch(Exception ex){failure=ex;timer.Stop();dialog.Close();}
                 };

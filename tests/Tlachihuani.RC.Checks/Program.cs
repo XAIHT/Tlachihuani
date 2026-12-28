@@ -395,6 +395,74 @@ Test("317 website: revoking one owner preserves the other owner's connection", f
     Eq(queued.Id, f.Ops.TakeNext(f.Adapter, f.Sid, "application")!.Id);
 });
 
+static OldData Old(Fixture f) => new(f.Store, f.Access, f.Clock, f.Directory);
+static AccountBinding Another(Fixture f, string name = "Test account", string edition = "english", string? sid = null) =>
+    f.Access.RegisterBinding(edition, RcProtocol.Id(), name, sid ?? f.Sid, RcProtocol.Id());
+// Two accounts with the same name; only the second is opened during ten days.
+static OldData OpenOnly(Fixture f, AccountBinding open)
+{
+    var old = Old(f); old.Sweep();
+    for (var day = 0; day < 10; day++) { f.Clock.Advance(TimeSpan.FromDays(1)); old.Opened(open.Id); }
+    return old;
+}
+Test("318 old data: a replaced account is erased with everything it owned", f =>
+{
+    var (_, website) = ApproveWebsite(f); var p = f.Principal();
+    var op = f.Ops.Submit(p, "k", "conversation.submit", J("{\"text\":\"Old private prompt\"}"), 300);
+    f.Ops.Cancel(p, op.Id); f.Ops.SaveSchedule(p, f.Schedule(p), null); f.Invite();
+    var fresh = Another(f, "TEST ACCOUNT"); var old = OpenOnly(f, fresh);
+    Eq(1, old.Sweep().Accounts);
+    f.Store.Read(s =>
+    {
+        Eq(fresh.Id, s.Bindings.Values.Single().Id);
+        Eq(0, s.Devices.Count + s.XaihtGrants.Count + s.Invitations.Count + s.Enrollments.Count + s.Operations.Count + s.Schedules.Count);
+        return true;
+    });
+    var saved = File.ReadAllText(Path.Combine(f.Directory, "state.json"));
+    True(!saved.Contains("Old private prompt") && !saved.Contains(f.Binding.Id));
+    True(p.Revoked.IsCancellationRequested);
+    Fault("device_unavailable", () => f.Ops.Get(website, op.Id));
+});
+Test("319 old data: nothing is erased the first time it is seen", f =>
+{ Another(f); f.Clock.Advance(TimeSpan.FromDays(400)); var old = Old(f); Eq((0, 0), old.Sweep()); Eq(2, f.Store.Read(s => s.Bindings.Count)); });
+Test("320 old data: an account with another name, edition or Windows user is kept", f =>
+{
+    var open = Another(f); Another(f, "Somebody else"); Another(f, edition: "spanish"); Another(f, sid: "S-1-5-21-99");
+    Eq(1, OpenOnly(f, open).Sweep().Accounts);
+    Eq(4, f.Store.Read(s => s.Bindings.Count)); True(f.Store.Read(s => !s.Bindings.ContainsKey(f.Binding.Id)));
+});
+Test("321 old data: nothing is erased while no account is in use", f =>
+{ Another(f); var old = Old(f); old.Sweep(); f.Clock.Advance(TimeSpan.FromDays(30)); Eq((0, 0), old.Sweep()); Eq(2, f.Store.Read(s => s.Bindings.Count)); });
+Test("322 old data: short uses count and survive a restart", f =>
+{
+    var other = Another(f); OpenOnly(f, other).Opened(f.Binding.Id); f.Clock.Advance(TimeSpan.FromDays(6));
+    var restarted = Old(f); restarted.Opened(other.Id); Eq(0, restarted.Sweep().Accounts);
+    f.Clock.Advance(TimeSpan.FromDays(1)); Eq(1, restarted.Sweep().Accounts);
+});
+Test("323 old data: an account with unfinished work waits", f =>
+{ f.SubmitRunning(); var old = OpenOnly(f, Another(f)); Eq(0, old.Sweep().Accounts); f.Ops.Recover(); Eq(1, old.Sweep().Accounts); });
+Test("324 old data: a disabled account is erased after a week", f =>
+{ f.DisableBinding(); var old = Old(f); old.Sweep(); f.Clock.Advance(TimeSpan.FromDays(6)); Eq(0, old.Sweep().Accounts); f.Clock.Advance(TimeSpan.FromDays(1)); Eq(1, old.Sweep().Accounts); });
+Test("325 old data: revoked permissions are erased and stay refused", f =>
+{
+    f.Access.Revoke(f.Device.Id, f.Sid); Eq((0, 1), Old(f).Sweep());
+    Fault("device_unavailable", () => f.Access.CreateChallenge(f.Device.Id)); Eq(0, f.Store.Read(s => s.Devices.Count));
+});
+Test("326 old data: an unreadable file only starts the days again", f =>
+{ File.WriteAllText(Path.Combine(f.Directory, "last-open.json"), "{broken"); f.Clock.Advance(TimeSpan.FromDays(30)); Another(f); Eq((0, 0), Old(f).Sweep()); });
+Test("327 old data: only the owner erases an account by hand", f =>
+{ Fault("forbidden", () => Old(f).EraseAccount(f.Binding.Id, "S-1-5-21-99")); Fault("not_found", () => Old(f).EraseAccount(RcProtocol.Id(), f.Sid)); Eq(1, f.Store.Read(s => s.Bindings.Count)); });
+Test("328 website: a new key erases this PC's earlier connection only", f =>
+{
+    var (access, first) = ApproveWebsite(f);
+    var somebody = Website() with { ConnectionId = new string('c', 64), ComputerId = 30, UserId = 31 }; access.SetAccounts(somebody, [f.Binding.Id], f.Sid);
+    var fresh = Website() with { ConnectionId = new string('b', 64), ComputerId = 9 }; access.SetAccounts(fresh, [f.Binding.Id], f.Sid);
+    Fault("website_not_approved", () => access.Principal(Website(), f.Binding.Id, f.Sid));
+    Fault("device_unavailable", () => f.Ops.Submit(first, "late", "conversation.submit", J("{\"text\":\"Hello\"}"), 300));
+    access.Principal(somebody, f.Binding.Id, f.Sid); access.Principal(fresh, f.Binding.Id, f.Sid);
+    Eq(2, f.Store.Read(s => s.XaihtGrants.Count)); Eq(3, f.Store.Read(s => s.Devices.Count));
+});
+
 var results = new List<object>(); var failed = 0;
 foreach (var test in tests)
 {

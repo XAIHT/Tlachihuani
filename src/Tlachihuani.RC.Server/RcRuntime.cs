@@ -14,6 +14,7 @@ internal sealed partial class RcRuntime : IDisposable
     internal readonly Access Access;
     internal readonly Operations Operations;
     internal readonly XaihtAccess Xaiht;
+    internal readonly OldData OldData;
     internal readonly HostedConnector Hosted;
     internal readonly TimeProvider Clock = TimeProvider.System;
     internal readonly string InstanceId = RcProtocol.Id();
@@ -32,6 +33,7 @@ internal sealed partial class RcRuntime : IDisposable
         Access = new(Store, settings.Configuration, Clock);
         Operations = new(Store, Clock);
         Xaiht = new(Store, Clock);
+        OldData = new(Store, Access, Clock, Path.Combine(settings.Root, "state"));
         Operations.Recover();
         Hosted = new(this);
     }
@@ -82,6 +84,7 @@ internal sealed partial class RcRuntime : IDisposable
             // Account registration is available only through the trusted local operator channel.
             // The immutable account identity must come from the installed account adapter.
             "bind-account" => Access.RegisterBinding(Text("edition"), Text("account_id"), Text("display_name"), sid, Text("adapter_id")),
+            "erase-accounts" => EraseAccounts(req["binding_ids"]?.Deserialize<string[]>(RcProtocol.Json) ?? [], sid),
             "unbind-account" => Unbind(Text("binding_id"), Text("adapter_id"), sid),
             "adapter-heartbeat" => Heartbeat(Text("adapter_id"), (bool?)req["ready"] ?? false, (string?)req["operation_id"], sid,
                 req["capabilities"]?.Deserialize<ExecutionCapabilities>(RcProtocol.Json)),
@@ -170,11 +173,12 @@ internal sealed partial class RcRuntime : IDisposable
     }
     private object Heartbeat(string adapterId, bool ready, string? operationId, string sid, ExecutionCapabilities? capabilities)
     {
-        var found = Store.Read(s => s.Bindings.Values.Any(b => b.AdapterId == adapterId && b.WindowsSid == sid && b.Enabled));
-        if (!found) throw new RcFault("forbidden", "The account adapter is not enabled.", 403);
+        var found = Store.Read(s => s.Bindings.Values.Where(b => b.AdapterId == adapterId && b.WindowsSid == sid && b.Enabled).Select(b => b.Id).ToArray());
+        if (found.Length == 0) throw new RcFault("forbidden", "The account adapter is not enabled.", 403);
         if (capabilities is not null && (capabilities.Model is null || capabilities.Model.Length > 256))
             throw new RcFault("invalid_request", "Invalid model label.", 400);
         adapters[adapterId] = (Clock.GetUtcNow(), ready, capabilities);
+        foreach (var id in found) OldData.Opened(id);
         var authorized = operationId is null || Store.Read(s => s.Operations.TryGetValue(operationId, out var op)
             && op.State == "running" && s.Bindings[op.BindingId].AdapterId == adapterId
             && s.Devices.TryGetValue(op.DeviceId, out var device) && !device.Revoked && device.Scopes.Contains("chat", StringComparer.Ordinal));
@@ -185,6 +189,21 @@ internal sealed partial class RcRuntime : IDisposable
         Access.DisableBinding(bindingId, adapterId, sid);
         adapters.TryRemove(adapterId, out _);
         return new { disabled = true };
+    }
+    // Accounts the person chose to erase in XT. An open Tlamatini is never erased.
+    private object EraseAccounts(string[] bindingIds, string sid)
+    {
+        if (bindingIds.Length is 0 or > 128) throw new RcFault("invalid_request", "Choose the accounts to erase.", 400);
+        var bindings = Store.Read(s => bindingIds.Distinct(StringComparer.Ordinal).Select(id => s.Bindings.TryGetValue(id, out var b) && b.WindowsSid == sid ? b
+            : throw new RcFault("not_found", "Account binding not found.", 404)).ToArray());
+        if (bindings.Any(b => Connected(b.AdapterId))) throw new RcFault("account_in_use", "One of these accounts is open in Tlamatini right now. Nothing was erased.", 409);
+        foreach (var binding in bindings) OldData.EraseAccount(binding.Id, sid);
+        return new { erased = bindings.Length };
+    }
+    private bool Connected(string adapterId) => adapters.TryGetValue(adapterId, out var state) && Clock.GetUtcNow() - state.Seen < TimeSpan.FromSeconds(20);
+    internal (int Accounts, int Devices) SweepOldData()
+    {
+        lock (nativeGate) return OldData.Sweep();
     }
     private object BrokerNext(string sid)
     {

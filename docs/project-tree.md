@@ -1,6 +1,6 @@
-# Project files · 1.13.0
+# Project files · 1.14.0
 
-[**Tlachihuani 1.13.0**](releases/v1.13.0.md) was released on 27 December 2026. This inventory covers the source checkout on 27 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.14.0**](releases/v1.14.0.md) was released on 28 December 2026. This inventory covers the source checkout on 28 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -68,6 +68,7 @@ docs/releases/v1.11.0.md
 docs/releases/v1.11.1.md
 docs/releases/v1.12.0.md
 docs/releases/v1.13.0.md
+docs/releases/v1.14.0.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -132,6 +133,7 @@ docs/verification/2026-12-24-handgi-camera-change.md
 docs/verification/2026-12-27-handgi-palm-directions.md
 docs/verification/2026-12-27-handgi-palm-retraining.md
 docs/verification/2026-12-27-handgi-side-hands.md
+docs/verification/2026-12-28-rc-old-data.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -396,6 +398,7 @@ src/Tlachihuani.RC.Server/wwwroot/vendor/DOMPurify-LICENSE
 src/Tlachihuani.RC.Server/wwwroot/vendor/purify.min.js
 src/Tlachihuani.RC/Access.cs
 src/Tlachihuani.RC/Contract.cs
+src/Tlachihuani.RC/OldData.cs
 src/Tlachihuani.RC/Operations.cs
 src/Tlachihuani.RC/StateStore.cs
 src/Tlachihuani.RC/Tlachihuani.RC.csproj

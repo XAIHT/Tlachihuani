@@ -1,6 +1,6 @@
 # Architecture
 
-Version **[1.13.0](releases/v1.13.0.md)**, released 27 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
+Version **[1.14.0](releases/v1.14.0.md)**, released 28 December 2026. The diagram shows which process owns each control surface. [Implementation status](implementation-status.md) links to the dated checks.
 
 ## Hosted prompt integration · 23 November review
 
@@ -80,7 +80,7 @@ flowchart LR
 
 **Keyboard.** Only a finish stage can assign a key hold. `GestureRuntime` matches further Tab steps for the same action while `WindowGestureActions` checks that the original hand still holds its sign. `GestureTabKeys` keeps one modifier down until release, guards against conflicting keys and uses a 350 ms watchdog if frames stop. A Ctrl hold is bound to its original foreground window. An Alt hold can follow the application switcher. See [key assignments](handgi.md#cycle-through-applications-or-tabs) and [simulated input checks](verification/2026-12-22-handgi-tilt-tab.md).
 
-## Implemented planes · 1.13.0
+## Implemented planes · 1.14.0
 
 The current product runs three independent own-process Windows services and the
 per-session XT tray, plus two per-user processes started from XT: Flow Pills and
@@ -97,7 +97,7 @@ account `NT SERVICE\<service name>`.
 | `Tlachihuani.Tray --flow-pills` (Flow Pills) | A separate per-user window, not a service: opens, draws and runs Tlamatini's `.flw` flows and `.fpmt` flow pills, each run on its own thread and in its own Windows job | [Flow Pills](flow-pills.md) |
 | `Tlachihuani.HandGI` (HandGI) | Uses the signed-in user’s camera for static signs and one- or two-hand sequences. Controls sound, windows, Start, Page Up, Page Down, Alt+Tab and Ctrl+Tab. A finish stage can lock a window grip or hold a keyboard modifier. Practice previews the action. | [HandGI](handgi.md) |
 
-XT polls xaiht.org over outgoing HTTPS. It logs and acknowledges diagnostic messages. For a typed prompt, XT hands the operation to Remote-Controller for the approved Tlamatini account, then relays the account’s progress, approval requests and answer. See [the xaiht.org link](xaiht-link.md).
+XT polls xaiht.org over outgoing HTTPS. It logs and acknowledges diagnostic messages. For a typed prompt, XT hands the operation to Remote-Controller for the approved Tlamatini account, then relays the account’s progress, approval requests and answer. Remote-Controller erases revoked permissions and [replaced accounts](xaiht-link.md#old-connections-and-accounts) in an hourly sweep. See [the xaiht.org link](xaiht-link.md).
 
 Since 0.38.0 every process writes a statement-level trace log. XT, the control
 tools and the setup wizard write `%LOCALAPPDATA%\XAIHT\Tlachihuani\Tlachihuani.log`;

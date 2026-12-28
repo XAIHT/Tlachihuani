@@ -1,6 +1,6 @@
 # Verification
 
-Latest version: **[1.13.0](../docs/releases/v1.13.0.md)**, released 27 December 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.14.0](../docs/releases/v1.14.0.md)**, released 28 December 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
@@ -10,6 +10,8 @@ certification of a newly built installer.
 For Torrenter, run `Tlachihuani.Checks.exe --jobs-busy-checks` to check that a delayed count leaves an in-flight write intact. Use `--services-panel-checks` for XT's busy, unavailable and recovered states. The full suite also checks the extra Jobs shutdown interval and delayed confirmation from Windows.
 
 `Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-claw-grab-and-close) identifies the test entry points.
+
+The [1.14.0 cleanup checks](../docs/verification/2026-12-28-rc-old-data.md) are cases 318–328 of `Tlachihuani.RC.Checks`. They use isolated state and a simulated clock. `Tlachihuani.Checks --xaiht-accounts-dialog OUTPUT` opens the real accounts window with fixture accounts and checks the order, the confirmation and **Erase old accounts…**.
 
 Use the [1.13.0 palm checks](../docs/verification/2026-12-27-handgi-palm-directions.md) and [retraining procedure](../docs/verification/2026-12-27-handgi-palm-retraining.md#replaying-the-checks) with the camera off. Compare each hand and direction separately on clean and noisy images. Check both labels frame by frame on the older clips. Record missing hands, wrong signs and false triggers separately. See [H20–H23](../docs/verification-plan.md) for replay, filtering and attended checks.
 

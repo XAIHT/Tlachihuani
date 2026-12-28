@@ -44,6 +44,15 @@ public sealed class XaihtAccess(StateStore store, TimeProvider clock)
                     throw new RcFault("forbidden", "Website connection belongs to another Windows operator.", 403);
                 if (grant.Identity != identity || !bindingIds.Contains(grant.BindingId, StringComparer.Ordinal)) Revoke(s, grant);
             }
+            // A new key replaced this PC's earlier connection for the same website
+            // user. Its permissions must neither stay valid nor stay on the list.
+            foreach (var grant in s.XaihtGrants.Values.Where(g => g.Identity.ConnectionId != identity.ConnectionId
+                && g.Identity.Origin == identity.Origin && g.Identity.UserId == identity.UserId
+                && s.Bindings.TryGetValue(g.BindingId, out var b) && b.WindowsSid == windowsSid).ToArray())
+            {
+                Revoke(s, grant);
+                if (s.Devices.TryGetValue(grant.DeviceId, out var old) && !OldData.Working(s, o => o.DeviceId == old.Id)) OldData.EraseDevice(s, old);
+            }
             foreach (var id in bindingIds)
             {
                 if (s.XaihtGrants.Values.Any(g => g.Identity == identity && g.BindingId == id

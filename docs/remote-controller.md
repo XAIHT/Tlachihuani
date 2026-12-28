@@ -1,6 +1,6 @@
-# Tlachihuani-RC Server · 1.13.0
+# Tlachihuani-RC Server · 1.14.0
 
-Latest version: **[1.13.0](releases/v1.13.0.md)**, released 27 December 2026; [1.0.0](releases/v1.0.0.md) was the first official release.
+Latest version: **[1.14.0](releases/v1.14.0.md)**, released 28 December 2026; [1.0.0](releases/v1.0.0.md) was the first official release.
 
 Created for Angela López Mendoza · XAIHT.
 
@@ -241,7 +241,22 @@ account, approve a device, change listener settings, or control SCM.
 The native operator's `accounts` response retains all enabled bindings, including
 offline ones, and adds `application_state` (`ready`, `loading` or `offline`) from
 the current adapter heartbeat. Display names do not replace immutable identifiers;
-offline bindings are neither silently deleted nor reassigned to a matching name.
+offline bindings are never reassigned to a matching name.
+
+Since 1.14.0 the service erases old data once an hour. An enabled binding is erased
+only after seven days without a heartbeat, and only while an enabled binding with the
+same name, edition and Windows user was seen within those days. A disabled binding is
+erased after seven days without one. Its invitations, permissions, operations, schedules
+and events go with it. Revoked permissions are erased at the next sweep. A binding or
+permission with accepted or running work waits. `state/last-open.json` records when each
+binding was last open; if it cannot be read, every binding starts its days again. A sweep
+that fails is logged and retried an hour later without stopping the service.
+
+The native operation `erase-accounts` takes `binding_ids` (1 to 128) from the operator who
+owns them. If any of them had a heartbeat in the last 20 seconds it answers
+`account_in_use` and erases nothing. XT uses it for **Erase old accounts…**. No browser or
+website route can call it. See [old connections and
+accounts](xaiht-link.md#old-connections-and-accounts).
 
 ## Development and evidence
 
