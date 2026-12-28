@@ -1,6 +1,6 @@
 # Hosted Tlamatini-RC development verification
 
-Current Tlachihuani release: [1.14.0, 28 December 2026](releases/v1.14.0.md).
+Current Tlachihuani release: [1.14.1, 28 December 2026](releases/v1.14.1.md).
 
 This guide validates the new hosted client, cloud BFF and outbound PC connector
 inside an isolated development environment. It does not install anything,

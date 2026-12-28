@@ -1,6 +1,10 @@
 # Tlachihuani handoff · 28 December 2026
 
-**[Tlachihuani 1.14.0](docs/releases/v1.14.0.md)** was released on 28 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges set to the December preview in 12 lockfiles at that time. The 1.14.0 builder also stamps these ranges.
+**[Tlachihuani 1.14.1](docs/releases/v1.14.1.md)** was released on 28 December 2026. The following dated entries record the behavior and test results at each checkpoint. The [build guide](docs/release-building.md) records the 7 December audit of 56 internal dependency ranges set to the December preview in 12 lockfiles at that time. The 1.14.1 builder also stamps these ranges.
+
+## Several xaiht.org accounts at once · 1.14.1 · 28 December 2026
+
+Angela connected a computer with one Google account and then her phone with another, and the computer went offline: XT kept one key and the second replaced the first. [1.14.1](docs/releases/v1.14.1.md) keeps [one connection per account](docs/xaiht-link.md#several-people-on-one-pc). The [checks](docs/verification/2026-12-28-several-accounts.md) used a local copy of the website. After installing 1.14.1, connect the first account again with a new key, because the second one's key replaced it on her PC. Two real Google accounts, an installed 1.14.1 and a physical phone have not been tried together yet.
 
 ## Old connections and accounts · 1.14.0 · 28 December 2026
 
@@ -920,11 +924,11 @@ The earlier handoff below is historical context.
 Work in `C:\Development\XAIHT\repo\Tlachihuani`. The separate Tlamatini reference checkout is `C:\Development\XAIHT\Tlamatini`. Read AGENTS.md, CLAUDE.md, [the Torrenter operating guide](docs/torrenter.md) and [implementation status](docs/implementation-status.md). The design baseline is Revision 05 of `TlachihuaniKickoffDesign.html` on Angela’s Desktop.
 
 The checkout path above supersedes the original location. Product metadata and
-the stamped release package use **1.14.0**. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
+the stamped release package use **1.14.1**. See the [11 November checkout verification](docs/verification/2026-11-11-documentation.md).
 
 ## Current version and installation evidence
 
-**Latest version: [1.14.0](docs/releases/v1.14.0.md), released 28 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe an earlier pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.14.0 installation.
+**Latest version: [1.14.1](docs/releases/v1.14.1.md), released 28 December 2026; 1.0.0 was the first official release.** The [0.38.0 notes](docs/releases/v0.38.0.md) describe an earlier pre-release; the earlier [0.3.3 notes](docs/releases/v0.3.3.md) cover torrent queue recovery, accurate completion/error reporting, sortable account workspaces and the existing offline setup. Use the [Windows setup guide](packaging/setup/README.md) and [verification status](docs/implementation-status.md). The 0.1.0 workstation installation of 3 November and isolated 0.2.1 MSI checks of 4 November remain historical evidence; they do not certify a 1.14.1 installation.
 
 The [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
 records 64 automated checks and 48 headed-browser checks across both development
@@ -955,7 +959,7 @@ The root release command is now `Build-Release.cmd`; read [release building](doc
 XT controls the local Tlachihuani services. Tlamatini exposes **Torrenter Workspace**, **Torrenter Sources** and **Tlachihuani · Remote-Controller** in its Panels menu. The [integration guide](docs/tlamatini-integration.md) distinguishes the separate service-lifecycle panel proposal.
 
 1. Complete the release acceptance gates with a sign-out/Explorer restart, reboot, power interruption, multi-day transfer, a second real Windows login and packaged signing/rollback qualification. Keep the original service’s force-stop consent helper on its own backlog.
-2. When authorized, qualify a fresh 1.14.0 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
+2. When authorized, qualify a fresh 1.14.1 package and the scheduler/disk changes on a clean Windows QA machine. Extend tracker error telemetry and rate-history visualization, and qualify large queues, network failures and disk exhaustion. The current REST and UI surfaces are listed in the [Torrenter guide](docs/torrenter.md).
 3. Keep the existing Tlamatini wrapped Torrenter client compatible with the scoped REST contract. Tlamatini’s panel templates and agent catalog belong to that checkout. Preserve its protected database mechanics.
 
 Tlachihuani upstream is [XAIHT/Tlachihuani](https://github.com/XAIHT/Tlachihuani). Tlamatini upstream is [XAIHT/Tlamatini](https://github.com/XAIHT/Tlamatini). Keep the implementation uncommitted until Angela requests otherwise. Snyk remains disabled.

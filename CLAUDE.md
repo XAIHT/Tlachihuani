@@ -4,14 +4,18 @@
 
 This is the onboarding document for Claude, Codex, and every coding agent working on Tlachihuani.
 
-Latest version: **[1.14.0](docs/releases/v1.14.0.md)**, released 28 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
+Latest version: **[1.14.1](docs/releases/v1.14.1.md)**, released 28 December 2026; [1.2.0](docs/releases/v1.2.0.md) was the
 companion of Tlamatini v1.99.0. [1.0.0](docs/releases/v1.0.0.md) was Tlachihuani's first official release after several
 pre-releases (0.1.0 to 0.40.1), as requested by Angela on 25 November 2026. Read the
 [Windows setup guide](packaging/setup/README.md)
 for packaging and migration, and the [10 November recovery record](docs/verification/2026-11-10-torrenter-recovery.md)
-for source verification. `Directory.Build.props` declares 1.14.0. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
+for source verification. `Directory.Build.props` declares 1.14.1. The release builder stamps numeric internal project dependency ranges alongside the product version. Internal prerelease ranges are stamped to the selected stable product version. See the [build guide](docs/release-building.md#version-and-source).
 
 `Build-Release.cmd` is the root release entry point. It chooses the highest stable local Git tag numerically (the tag must be an ancestor of the current checkout; uncommitted changes are built and recorded in `source.json`), stamps product/internal project versions, rebuilds into fresh staging and verifies before copying the install ZIP to `dist`. It never commits, tags or pushes. See [release building](docs/release-building.md). Setup asks whether XT should appear at sign-in, always installs Start/Desktop shortcuts, and leaves all services stopped/Manual. Startup shortcuts must never start services. Preserve the distinction between the original unelevated wizard and its privileged MSI helper. The builder restores into its own package cache; when restore stalls on packages that cache has never held, follow [When restore stalls](docs/release-building.md#when-restore-stalls) instead of retrying.
+
+## Several xaiht.org accounts at once · 1.14.1 · 28 December 2026
+
+`XaihtLinks` ([XaihtLinks.cs](src/Tlachihuani.Tray/XaihtLinks.cs)) keeps one `XaihtLink` for each saved computer key, up to eight, all connected together. Adding, refusing or removing one account must never interrupt another. Only a newer key for the same website user and origin replaces an earlier one. In `xaiht-link.json` the newest account stays in the top-level `server` and `key` fields, which 1.14.0 and earlier read; the rest are in `others`. An ordinary file error keeps the running connections. Run `Tlachihuani.Checks --xaiht-links-checks` with an isolated `TLACHIHUANI_USER_DIR`, then the visible [two-account test](tests/integration/xaiht_two_accounts.py). Read the [guide](docs/xaiht-link.md#several-people-on-one-pc) and the [checks and limits](docs/verification/2026-12-28-several-accounts.md).
 
 ## Old connections and accounts · 1.14.0 · 28 December 2026
 
@@ -191,12 +195,12 @@ for `FlowRegistry.Idle` before closing. Keep the compiler and the pill validator
 Tlamatini. Since 1.1.0 (commit `41b045a`) the open window publishes
 its process record (`process.json`): **Services… → Runtime → Flow Pills → Stop** asks it to
 stop every flow and close, and Stop Services ends it at once. Read [Flow Pills](docs/flow-pills.md)
-for behavior, limits and dated evidence. It ships in 1.0.0 through 1.14.0 and is verified from
+for behavior, limits and dated evidence. It ships in 1.0.0 through 1.14.1 and is verified from
 source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI
 
-Open **XT → Show panel → Services… → Runtime → HandGI → Signs…** for the **Gestures** tab. In 1.14.0, Statics offers 22 built-in signs. Thumb up, Thumb down and Peace and love start enabled for volume up, volume down and mute. The other 19 start off. Individual signs can control sound, press Page Up or Page Down or send Alt+Tab or Ctrl+Tab once. An enabled Dynamics gesture reserves its signs in Statics and keeps the user's saved choices.
+Open **XT → Show panel → Services… → Runtime → HandGI → Signs…** for the **Gestures** tab. In 1.14.1, Statics offers 22 built-in signs. Thumb up, Thumb down and Peace and love start enabled for volume up, volume down and mute. The other 19 start off. Individual signs can control sound, press Page Up or Page Down or send Alt+Tab or Ctrl+Tab once. An enabled Dynamics gesture reserves its signs in Statics and keeps the user's saved choices.
 
 Each hand in Dynamics offers 15 signs plus Present, Indifferent and Not present. Use one or both hands in timed stages. A completed sequence can control the active window, open Start, press page keys or switch applications and tabs. Close sends Alt+F4 to the visible foreground window at completion. Use **Lock** to move or resize a window, or **Alt** or **Ctrl** to hold the modifier for repeated Tab presses by the other hand. Practice shows the match without issuing the desktop action. See [HandGI](docs/handgi.md).
 

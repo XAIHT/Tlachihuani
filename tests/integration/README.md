@@ -1,6 +1,6 @@
 # Integration checks
 
-For **[1.14.0](../../docs/releases/v1.14.0.md)**, run the source tests from
+For **[1.14.1](../../docs/releases/v1.14.1.md)**, run the source tests from
 one verified visible foreground console with the prepared Python environment and
 the private libtorrent package on its module path:
 
@@ -36,6 +36,12 @@ capture on private fixtures. `check_setup_zip.py` and `check_setup_payload.py`
 validate existing package outputs. `Test-SetupStartup.ps1`
 performs actual isolated MSI installation/removal and needs its own authorized,
 visible administrator session; it is not part of a documentation check.
+
+[xaiht_two_accounts.py](xaiht_two_accounts.py) shows two people with different
+xaiht.org accounts connected to one PC at the same time. Start
+`scripts/rc-multiuser-server.ts` of the `web-app` repository on port 8097 with
+`RC_LOCAL_FIXTURE=1`, build `Tlachihuani.Checks` and pass a new `--output` folder. It
+opens two headed browsers and XT's real window, and changes no installed setting.
 
 Evidence: [10 November recovery verification](../../docs/verification/2026-11-10-torrenter-recovery.md).
 

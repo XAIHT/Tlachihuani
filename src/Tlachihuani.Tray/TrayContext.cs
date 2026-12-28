@@ -35,7 +35,7 @@ internal sealed class TrayContext : ApplicationContext
         Func<CancellationToken, Task>[]? backgroundOverride = null)
     {
         services = serviceOverride ?? new TrayServices(controller);
-        backgroundWork = backgroundOverride ?? [t => new RcApplicationBroker().RunAsync(t), t => XaihtLink.Shared.RunAsync(t)];
+        backgroundWork = backgroundOverride ?? [t => new RcApplicationBroker().RunAsync(t), t => XaihtLinks.Shared.RunAsync(t)];
         using var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Tlachihuani.XT.ico")!;
         icon = new Icon(resource);
         grayIcon = TrayIcons.Grayscale(icon);

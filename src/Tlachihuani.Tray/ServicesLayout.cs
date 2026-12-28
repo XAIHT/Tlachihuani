@@ -9,17 +9,16 @@ internal sealed partial class ServicesForm
     private const int ButtonWidth = 100, Inner = 44, Pad = 5, OneRow = Inner + 2 * Pad, TwoRows = 2 * Inner + 1 + 2 * Pad, Gap = 6;
     private readonly ToolTip tips = new() { InitialDelay = 400, ReshowDelay = 150, AutoPopDelay = 15000 };
     private readonly ServiceLine jobsLine, engineLine, webLine, rcLine, flowLine, handLine, signsLine, linkLine;
-    private readonly Label linkServer = Studio.Label("—", Studio.Small);
-    private readonly Label linkContact = Studio.Label("—", Studio.Small);
-    private readonly Label linkMessages = Studio.Label("—", Studio.Small);
     private readonly StudioButton runtimeTab = new("Runtime", ButtonTone.Tab), accessTab = new("Access", ButtonTone.Tab),
         linkTab = new("xaiht.org", ButtonTone.Tab);
     private readonly Dictionary<string, StudioButton> buttons = new();
     private readonly Control runtime, access, link;
-    private StudioButton connect = null!, disconnect = null!, websiteAccounts = null!;
 
-    public ServicesForm(Icon icon) : base(icon, "Tlachihuani · Services", "Tlachihuani   /   Service control", "Services", new(860, 612), new(760, 612))
+    public ServicesForm(Icon icon) : this(icon, XaihtLinks.Shared) { }
+
+    internal ServicesForm(Icon icon, XaihtLinks links) : base(icon, "Tlachihuani · Services", "Tlachihuani   /   Service control", "Services", new(860, 612), new(760, 612))
     {
+        this.links = links;
         jobsLine = new("Jobs host", "Checking…", tips);
         engineLine = new("Torrent engine", "Checking…", tips);
         webLine = new("REST workspace", "Checking…", tips);
@@ -64,7 +63,7 @@ internal sealed partial class ServicesForm
         runtimeTab.SelectTab(view == 0); accessTab.SelectTab(view == 1); linkTab.SelectTab(view == 2);
         runtimeTab.AccessibleDescription = view == 0 ? "Selected view" : "Show the services";
         accessTab.AccessibleDescription = view == 1 ? "Selected view" : "Show access controls";
-        linkTab.AccessibleDescription = view == 2 ? "Selected view" : "Show the xaiht.org link";
+        linkTab.AccessibleDescription = view == 2 ? "Selected view" : "Show the xaiht.org accounts";
         if (view == 2) PaintLink();
     }
 
@@ -134,76 +133,6 @@ internal sealed partial class ServicesForm
         page.Controls.Add(Section(new ServiceLine("File erasure", "Review the exact files before approving removal.", tips, lamp: false).Build(
             Act("access.erasure", "Review erasure", "Review file erasure", ReviewDeletion))), 0, 4);
         return page;
-    }
-
-    // xaiht.org → Tlamatini-RC → Add this computer gives a key; Connect saves it here.
-    private Control BuildLink()
-    {
-        var page = Studio.Grid([-1], [OneRow, Gap + 4, -1]);
-        connect = Command("Connect…", ConnectLink, ButtonTone.Primary);
-        disconnect = Command("Disconnect", DisconnectLink, ButtonTone.Danger);
-        websiteAccounts = Command("Accounts…", () =>
-        {
-            if (XaihtLink.Shared.Identity is not { } identity) return;
-            using var dialog = new XaihtAccountsForm(this, identity, websiteOwner: XaihtLink.Shared.Owner); dialog.ShowDialog(this);
-        });
-        foreach (var button in new[] { connect, websiteAccounts, disconnect }) button.Width = Math.Max(button.Width, ButtonWidth);
-        page.Controls.Add(Section(linkLine.Build(connect, websiteAccounts, disconnect)), 0, 0);
-        var details = Studio.Grid([118, -1], [26, 26, 26, -1]);
-        void Detail(int row, string title, Label value)
-        {
-            details.Controls.Add(Studio.Label(title, Studio.Caption, Studio.Muted), 0, row); details.Controls.Add(value, 1, row);
-        }
-        Detail(0, "WEBSITE", linkServer); Detail(1, "LAST CONTACT", linkContact); Detail(2, "MESSAGES", linkMessages);
-        var note = Studio.Label("XT asks xaiht.org for messages over HTTPS, so this computer opens no port and works on any network. "
-            + "Choose Accounts to allow prompts and answers for specific running Tlamatini accounts. Prompts and answers are not written to this log. Diagnostic messages remain inert.", Studio.Small, Studio.Muted);
-        note.AutoEllipsis = false; note.TextAlign = ContentAlignment.TopLeft;
-        details.Controls.Add(note, 0, 3); details.SetColumnSpan(note, 2);
-        page.Controls.Add(Studio.Card(details, new Padding(14, 8, 14, 8)), 0, 2);
-        return page;
-    }
-    private void ConnectLink()
-    {
-        XaihtLinkSettings? current = null;
-        try { current = XaihtLinkStore.Load(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or FormatException
-            or InvalidDataException or System.Security.Cryptography.CryptographicException) { }
-        var chosen = ServiceDialogs.RequestXaihtLink(this, current?.Server ?? XaihtLinkStore.DefaultServer);
-        if (chosen is null) return;
-        try { XaihtLinkStore.Save(chosen); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { ServiceDialogs.Notice(this, "xaiht.org link", "The key could not be saved: " + ex.Message); return; }
-        TlachihuaniLog.Info("xaiht.org", $"Key saved for {chosen.Server} by the Windows user.");
-        XaihtLink.Shared.Reconfigure(); PaintLink();
-    }
-    private void DisconnectLink()
-    {
-        if (!ServiceDialogs.Confirm(this, "Disconnect from xaiht.org?", "This computer stops asking xaiht.org for messages and forgets its key. "
-            + "Remove the computer on xaiht.org too if you will not connect it again.", "Disconnect")) return;
-        try { XaihtLinkStore.Delete(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { ServiceDialogs.Notice(this, "xaiht.org link", "The key could not be removed: " + ex.Message); return; }
-        TlachihuaniLog.Info("xaiht.org", "Disconnected from xaiht.org by the Windows user; the key was removed.");
-        XaihtLink.Shared.Reconfigure(); PaintLink();
-    }
-    private void PaintLink()
-    {
-        var s = XaihtLink.Shared.Status;
-        bool saved = File.Exists(XaihtLinkStore.FilePath);
-        linkLine.Show(s.State switch
-        {
-            "online" => (Mood.On, "Online" + (s.Computer is null ? "" : $"   ·   {s.Computer}")),
-            "connecting" => (Mood.Busy, "Connecting…"),
-            "offline" => (Mood.Busy, "Offline   ·   retrying"),
-            "rejected" => (Mood.Problem, "Access not accepted"),
-            "error" => (Mood.Problem, "Key unreadable"),
-            _ => (Mood.Off, saved ? "Waiting for XT" : "Not connected")
-        });
-        linkServer.Text = s.Server ?? (saved ? "saved" : "—");
-        linkContact.Text = s.LastContact is { } contact ? $"{contact.LocalDateTime:HH:mm:ss}   ·   {s.Detail}" : s.Detail;
-        linkMessages.Text = s.LastMessage is { } last ? $"{s.Received} received   ·   last at {last.LocalDateTime:HH:mm:ss}" : $"{s.Received} received since XT started";
-        disconnect.Enabled = saved;
-        websiteAccounts.Enabled = s.State == "online" && XaihtLink.Shared.Identity is not null;
     }
 
     // Every line says how its service is, in the same words and colors.

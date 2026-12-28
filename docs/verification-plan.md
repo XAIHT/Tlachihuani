@@ -1,8 +1,9 @@
 # Verification plan
 
-Use this matrix with the **[1.14.0 release](releases/v1.14.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.14.1 release](releases/v1.14.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
+- [Several xaiht.org accounts at once](verification/2026-12-28-several-accounts.md) covers two people online together with a local website and a simulated Remote-Controller. Two real accounts with an installed XT and a phone remain open.
 - [Old connections and accounts](verification/2026-12-28-rc-old-data.md) covers the hourly cleanup with a simulated clock, the accounts window and the website guide with a simulated PC. An installed upgrade remains open.
 - [Palm directions and picture noise](verification/2026-12-27-handgi-palm-directions.md) lists the original fit, capture order and annotated video intervals. The [palm retraining comparison](verification/2026-12-27-handgi-palm-retraining.md) records CPU and DirectML stills, all eight available DirectML recordings, public controls and filter checks. Training examples overlap the replay set.
 - [HandGI side hands and picture noise](verification/2026-12-27-handgi-side-hands.md) covers calibration on stills and selected video frames, CPU and GPU replays, heavy noise, competing gestures and simulated key holds.

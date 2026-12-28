@@ -3,7 +3,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -19,58 +18,15 @@ namespace Tlachihuani.Tray;
 // office router, a hotel Wi-Fi, a phone hotspot or a proxy that allows browsing,
 // and the computer opens no port. While XT is asking, xaiht.org shows the
 // computer as online. Every message is written to Tlachihuani.log, then
-// acknowledged so the website can show that it arrived.
+// acknowledged so the website can show that it arrived. One XaihtLink serves one
+// computer key; XaihtLinks keeps one for each connected account.
 internal sealed record XaihtLinkSettings(string Server, string Key);
 
 internal sealed record XaihtLinkStatus(string State, string Detail, string? Server, string? Computer,
     DateTimeOffset? LastContact, DateTimeOffset? LastMessage, int Received);
 
-internal static class XaihtLinkStore
-{
-    private static readonly byte[] entropy = Encoding.UTF8.GetBytes("XAIHT.Tlachihuani.XaihtLink.v1");
-    internal static string FilePath => Path.Combine(TlachihuaniLog.Folder, "xaiht-link.json");
-    internal const string DefaultServer = "https://xaiht.org";
-
-    // The key is protected with Windows DPAPI for the current user; only this
-    // Windows account on this computer can read it back.
-    internal static void Save(XaihtLinkSettings settings)
-    {
-        var protectedKey = ProtectedData.Protect(Encoding.UTF8.GetBytes(settings.Key), entropy, DataProtectionScope.CurrentUser);
-        var json = new JsonObject { ["server"] = settings.Server, ["key"] = Convert.ToBase64String(protectedKey), ["version"] = 1 };
-        Directory.CreateDirectory(TlachihuaniLog.Folder);
-        var temporary = FilePath + ".tmp";
-        File.WriteAllText(temporary, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
-        File.Move(temporary, FilePath, overwrite: true);
-    }
-
-    internal static XaihtLinkSettings? Load()
-    {
-        if (!File.Exists(FilePath) || new FileInfo(FilePath).Length > 16384) return null;
-        var json = JsonNode.Parse(File.ReadAllText(FilePath)) as JsonObject ?? throw new InvalidDataException("xaiht-link.json is not an object.");
-        var server = (string?)json["server"] ?? DefaultServer;
-        var key = Convert.FromBase64String((string?)json["key"] ?? throw new InvalidDataException("xaiht-link.json has no key."));
-        var plain = Encoding.UTF8.GetString(ProtectedData.Unprotect(key, entropy, DataProtectionScope.CurrentUser));
-        return new XaihtLinkSettings(NormalizeServer(server) ?? throw new InvalidDataException("xaiht-link.json has an invalid website."), plain);
-    }
-
-    internal static void Delete() { if (File.Exists(FilePath)) File.Delete(FilePath); }
-
-    // https only; plain http is accepted for this computer itself, for tests.
-    internal static string? NormalizeServer(string? value)
-    {
-        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || uri.UserInfo.Length > 0) return null;
-        if (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) return null;
-        if (uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.Fragment.Length > 0) return null;
-        return uri.GetLeftPart(UriPartial.Authority);
-    }
-
-    internal static bool LooksLikeKey(string? key) => key is { Length: >= 40 and <= 200 } && key.StartsWith("xrc_", StringComparison.Ordinal)
-        && key.Skip(4).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-}
-
 internal sealed class XaihtLink
 {
-    internal static XaihtLink Shared { get; } = new();
     private const int WaitSeconds = 25;
     private static readonly string version = (typeof(XaihtLink).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0").Split('+')[0];
     private static readonly JsonSerializerOptions pretty = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -87,13 +43,18 @@ internal sealed class XaihtLink
     private readonly Func<JsonObject, CancellationToken, Task<JsonObject>> native;
     private readonly Func<XaihtLinkSettings?> loadSettings;
     private readonly Func<HttpClient> client;
+    private readonly Action<XaihtLink>? identified;
+    private readonly string passName;
+    private bool refused;
 
-    internal XaihtLink(Func<JsonObject, CancellationToken, Task<JsonObject>>? call = null,
-        Func<XaihtLinkSettings?>? load = null, Func<HttpClient>? clientFactory = null)
+    internal XaihtLink(Func<JsonObject, CancellationToken, Task<JsonObject>>? call, Func<XaihtLinkSettings?> load,
+        Func<HttpClient>? clientFactory = null, int number = 1, Action<XaihtLink>? identified = null)
     {
         native = call ?? Tlachihuani.Windows.RcEndpoint.CallInstalledAsync;
         commands = new(native);
-        loadSettings = load ?? XaihtLinkStore.Load;
+        loadSettings = load;
+        this.identified = identified;
+        passName = "xaiht.org poll" + (number == 1 ? "" : " " + number);
         client = clientFactory ?? (() => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
             { Timeout = TimeSpan.FromSeconds(WaitSeconds + 20) });
     }
@@ -101,6 +62,10 @@ internal sealed class XaihtLink
     internal XaihtLinkStatus Status { get { lock (gate) return status; } }
     internal XaihtIdentity? Identity { get { lock (gate) return identity; } }
     internal XaihtLinkOwner? Owner { get { lock (gate) return owner; } }
+    // xaiht.org will never accept this key again, and nothing local still waits for that news.
+    internal bool Refused { get { lock (gate) return refused && pendingRevocation is null; } }
+    // The last characters xaiht.org shows beside this computer; they name a key whose owner is unknown.
+    internal string KeyHint => loadSettings()?.Key is { Length: > 4 } key ? key[^4..] : "";
 
     // Settings changed (Connect or Disconnect): drop the current request and start again.
     internal void Reconfigure()
@@ -119,7 +84,7 @@ internal sealed class XaihtLink
         {
             // Each poll is written only when it brings or reports something new; the pass is
             // closed before every pause so nothing waits unwritten while the link sleeps.
-            var pass = Tlachihuani.Contracts.TraceLog.Pass("xaiht.org poll");
+            var pass = Tlachihuani.Contracts.TraceLog.Pass(passName);
             try {
             CancellationToken changed;
             lock (gate)
@@ -128,23 +93,14 @@ internal sealed class XaihtLink
                 changed = restart.Token;
             }
             using var both = CancellationTokenSource.CreateLinkedTokenSource(closing, changed);
-            XaihtLinkSettings? settings;
-            try { settings = loadSettings(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidDataException or CryptographicException)
-            {
-                Set("error", "The saved xaiht.org key could not be read. Connect again.", null, null);
-                pass.Dispose();
-                if (!await Pause(Timeout.InfiniteTimeSpan, both.Token, closing)) return;
-                continue;
-            }
-            if (settings is null)
+            if (loadSettings() is not { } settings)
             {
                 Set("off", "Not connected to xaiht.org.", null, null);
                 pass.Dispose();
                 if (!await Pause(Timeout.InfiniteTimeSpan, both.Token, closing)) return;
                 continue;
             }
-            if (Status.State is "off" or "error") Set("connecting", "Connecting to " + settings.Server + "…", settings.Server, null);
+            if (Status.State == "off") Set("connecting", "Connecting to " + settings.Server + "…", settings.Server, null);
             try
             {
                 await RevokeRejectedConnection(both.Token);
@@ -169,6 +125,7 @@ internal sealed class XaihtLink
                     // Only a revoked or removed key withdraws local grants. Waiting for
                     // approval keeps them: the same key works again once it is approved.
                     if (rejected.RevokesLocalGrants) pendingRevocation ??= identity;
+                    refused = rejected.RevokesLocalGrants;
                     identity = null; owner = null; authority.Cancel();
                 }
                 commands.ClearSnapshots();
@@ -233,15 +190,17 @@ internal sealed class XaihtLink
         if ((long?)body["computer"]?["id"] is not long computerId || (long?)body["computer"]?["user_id"] is not long userId)
             throw new InvalidDataException("xaiht.org did not identify this computer's owner.");
         var current = XaihtAccess.Validate(new XaihtIdentity(RcProtocol.Hash(settings.Server + "\n" + settings.Key), settings.Server, computerId, userId));
-        CancellationToken authorized;
+        CancellationToken authorized; bool named;
         lock (gate)
         {
             token.ThrowIfCancellationRequested();
             if (identity is not null && identity != current) authority.Cancel();
             if (authority.IsCancellationRequested) { authority.Dispose(); authority = new(); }
+            named = identity != current; refused = false;
             identity = current; owner = XaihtLinkOwner.Read(body["owner"]); authorized = authority.Token;
         }
         Set("online", "Connected. xaiht.org shows this computer as online.", settings.Server, computer);
+        if (named) identified?.Invoke(this);
         commands.Receive(http, settings, current, body["commands"] as JsonArray, authorized, closing);
         var ids = new List<long>();
         foreach (var item in body["messages"]?.AsArray() ?? [])
@@ -316,7 +275,6 @@ internal sealed class XaihtLink
             case "online": TlachihuaniLog.Info("xaiht.org", $"Connected to xaiht.org{where}" + (computer is null ? "." : $" as computer \"{computer}\".")); break;
             case "offline": TlachihuaniLog.Warn("xaiht.org", detail); break;
             case "rejected": TlachihuaniLog.Error("xaiht.org", detail + where); break;
-            case "error": TlachihuaniLog.Error("xaiht.org", detail); break;
             case "off" when before.State != "off": TlachihuaniLog.Info("xaiht.org", "Not connected to xaiht.org."); break;
         }
     }

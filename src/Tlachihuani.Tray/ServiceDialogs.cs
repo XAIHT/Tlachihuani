@@ -94,14 +94,14 @@ internal sealed class ServiceDialogs : StudioForm
     // xaiht.org → Tlamatini-RC → Add this computer shows once.
     internal static XaihtLinkSettings? RequestXaihtLink(Form owner, string server)
     {
-        using var dialog = new ServiceDialogs(owner, "Tlachihuani · xaiht.org link", "Tlachihuani   /   xaiht.org", "Connect to xaiht.org", new(580, 352));
+        using var dialog = new ServiceDialogs(owner, "Tlachihuani · xaiht.org link", "Tlachihuani   /   xaiht.org", "Connect to xaiht.org", new(580, 366));
         var form = Studio.Grid([-1], [23, 34, 9, 23, 34, -1]);
         var website = new TextBox { Text = server };
         var key = new TextBox { UseSystemPasswordChar = true, PlaceholderText = "xrc_…" };
         form.Controls.Add(Studio.Label("Website", Studio.Small), 0, 0); form.Controls.Add(Studio.Field(website, "Website"), 0, 1);
         form.Controls.Add(Studio.Label("Computer key", Studio.Small), 0, 3); form.Controls.Add(Studio.Field(key, "Computer key"), 0, 4);
         var help = Studio.Label("Sign in at xaiht.org with your approved Google account, open Tlamatini-RC and choose Add a computer. Paste its computer key here. "
-            + "The key is kept for your Windows account only.", Studio.Small, Studio.Muted);
+            + "Accounts already connected stay connected. The key is kept for your Windows account only.", Studio.Small, Studio.Muted);
         help.AutoEllipsis = false; help.TextAlign = ContentAlignment.TopLeft; help.Padding = new Padding(0, 6, 0, 0);
         form.Controls.Add(help, 0, 5);
         dialog.BodyArea.Controls.Add(form);

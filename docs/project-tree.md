@@ -1,6 +1,6 @@
-# Project files · 1.14.0
+# Project files · 1.14.1
 
-[**Tlachihuani 1.14.0**](releases/v1.14.0.md) was released on 28 December 2026. This inventory covers the source checkout on 28 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.14.1**](releases/v1.14.1.md) was released on 28 December 2026. This inventory covers the source checkout on 28 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -69,6 +69,7 @@ docs/releases/v1.11.1.md
 docs/releases/v1.12.0.md
 docs/releases/v1.13.0.md
 docs/releases/v1.14.0.md
+docs/releases/v1.14.1.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -134,6 +135,7 @@ docs/verification/2026-12-27-handgi-palm-directions.md
 docs/verification/2026-12-27-handgi-palm-retraining.md
 docs/verification/2026-12-27-handgi-side-hands.md
 docs/verification/2026-12-28-rc-old-data.md
+docs/verification/2026-12-28-several-accounts.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -433,6 +435,7 @@ src/Tlachihuani.Tray/ServiceReadiness.cs
 src/Tlachihuani.Tray/ServiceRows.cs
 src/Tlachihuani.Tray/ServicesForm.cs
 src/Tlachihuani.Tray/ServicesLayout.cs
+src/Tlachihuani.Tray/ServicesLink.cs
 src/Tlachihuani.Tray/StatusForm.cs
 src/Tlachihuani.Tray/StudioForm.cs
 src/Tlachihuani.Tray/Tlachihuani.Tray.csproj
@@ -448,6 +451,7 @@ src/Tlachihuani.Tray/XaihtAccountsForm.cs
 src/Tlachihuani.Tray/XaihtCommands.cs
 src/Tlachihuani.Tray/XaihtLink.cs
 src/Tlachihuani.Tray/XaihtLinkAccess.cs
+src/Tlachihuani.Tray/XaihtLinks.cs
 src/Tlachihuani.Tray/packages.lock.json
 src/Tlachihuani.Windows/DownloadDelivery.cs
 src/Tlachihuani.Windows/ForcedStop.cs
@@ -489,6 +493,8 @@ tests/Tlachihuani.Checks/WorkerChannelChecks.cs
 tests/Tlachihuani.Checks/XaihtAccessChecks.cs
 tests/Tlachihuani.Checks/XaihtAccountsVisual.cs
 tests/Tlachihuani.Checks/XaihtCommandChecks.cs
+tests/Tlachihuani.Checks/XaihtLinksChecks.cs
+tests/Tlachihuani.Checks/XaihtLinksVisual.cs
 tests/Tlachihuani.Checks/XaihtRelayChecks.cs
 tests/Tlachihuani.Checks/packages.lock.json
 tests/Tlachihuani.HandGI.Checks/AbsoluteWindowLockChecks.cs
@@ -637,6 +643,7 @@ tests/integration/test_rc_contract_docs.py
 tests/integration/test_release_version.py
 tests/integration/test_torrent_tracing.py
 tests/integration/test_transfer_recovery.py
+tests/integration/xaiht_two_accounts.py
 tests/setup/Run-SetupUnitTests.ps1
 tests/setup/SetupTests.cs
 tests/tutorial/README.md

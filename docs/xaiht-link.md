@@ -1,6 +1,6 @@
 # xaiht.org link, remote prompts and Tlachihuani.log
 
-Latest version: **[1.14.0](releases/v1.14.0.md)**. Requested by Angela López Mendoza
+Latest version: **[1.14.1](releases/v1.14.1.md)**. Requested by Angela López Mendoza
 on 19 November 2026.
 
 A signed-in user of **xaiht.org** opens **Tlamatini-RC**, selects her computer
@@ -94,9 +94,23 @@ and its immutable website user number. Check that identity before granting any
 local account. Older website responses without profile fields still show the
 immutable user number; email is a display aid and never replaces identity checks.
 
-**Disconnect** in the same tab stops asking and deletes the saved key. Use
-**Remove** on the page to make a key stop working at once, for example for a
-lost computer. A new key needs a new **Connect…**.
+### Several people on one PC
+
+Since 1.14.1, XT keeps up to eight xaiht.org accounts connected at the same time. Each
+person creates a key while signed in to their own Google account, and the keys are added
+one after another with **Connect…**. For example, a computer can use one account and a
+phone another. The xaiht.org tab shows a card for each account with its email, state,
+**Accounts…** and **Disconnect**. Connecting an account never disconnects another.
+
+A newer key for the same website user replaces only that person's earlier key. A key
+xaiht.org refused leaves the list when the next one is added. The key saved by an earlier
+version keeps working. Each account has its own
+permissions, prompts and answers. In 1.14.0 and earlier, XT remembered one key, so
+connecting a second account disconnected the first.
+
+**Disconnect** on an account's card stops asking for that account and deletes its saved
+key. Use **Remove** on the page to make a key stop working at once, for example for a lost
+computer. A new key needs a new **Connect…**.
 Removing the website computer or disconnecting its transport does not undo work
 already dispatched to Tlamatini. Use **Cancel** while still connected, or revoke
 the local account grant in **Accounts…** to withdraw that grant's authority.
@@ -281,7 +295,7 @@ boundary before expecting these controls in an older installed binary.
 
 - A key is 32 random bytes (`xrc_` + 43 characters). xaiht.org stores only its
   SHA-256 and the last four characters for display.
-- XT keeps the key in `xaiht-link.json` next to the log, protected with Windows
+- XT keeps the keys in `xaiht-link.json` next to the log, each protected with Windows
   DPAPI for the current user, so another Windows account cannot read it.
 - XT accepts only an `https://` website (plain `http://` only for this computer,
   for local tests). The key travels only in the `Authorization` header.
@@ -302,10 +316,11 @@ boundary before expecting these controls in an older installed binary.
 
 - **XT** (this repository): [TlachihuaniLog.cs](../src/Tlachihuani.Tray/TlachihuaniLog.cs),
   [LogViewerForm.cs](../src/Tlachihuani.Tray/LogViewerForm.cs),
-  [XaihtLink.cs](../src/Tlachihuani.Tray/XaihtLink.cs),
+  [XaihtLinks.cs](../src/Tlachihuani.Tray/XaihtLinks.cs) (the accounts and their saved
+  keys), [XaihtLink.cs](../src/Tlachihuani.Tray/XaihtLink.cs) (one connection),
   [XaihtLinkAccess.cs](../src/Tlachihuani.Tray/XaihtLinkAccess.cs)
   (website access rejections), the xaiht.org tab in
-  [ServicesLayout.cs](../src/Tlachihuani.Tray/ServicesLayout.cs) and the Connect
+  [ServicesLink.cs](../src/Tlachihuani.Tray/ServicesLink.cs) and the Connect
   dialog in [ServiceDialogs.cs](../src/Tlachihuani.Tray/ServiceDialogs.cs). The
   link starts with XT in [TrayContext.cs](../src/Tlachihuani.Tray/TrayContext.cs).
 - **Typed command relay and local approval:**
@@ -331,17 +346,19 @@ boundary before expecting these controls in an older installed binary.
 | XT shows | Meaning and what to do |
 |---|---|
 | Not connected | No key saved. Use **Connect…**. |
-| Waiting for XT | A key is saved but XT has not started the link yet. Wait a few seconds; if it stays, restart XT or use **Connect…** again. |
 | Connecting… | XT is making its first request. |
 | Offline / retrying | xaiht.org could not be reached; XT retries every 2 to 60 seconds. Check the network. **See log** names the cause. |
 | Access not accepted · key | The computer was removed on xaiht.org or the key is wrong. Create a new key and connect again. |
 | Access not accepted · waiting for approval | Sign in with the intended Google account and ask the website administrator to approve RC access. The key and local account approvals are kept and work again after approval. |
 | Access not accepted · start Remote-Controller | The website revoked this connection and XT is waiting for Remote-Controller to revoke its local grants. Start Remote-Controller (**XT → Remote-Controller… → Start server**, or **Show panel → Services… → Runtime → Remote-Controller → Start**); XT then continues. |
 | Access not accepted · revoked | Account access or this computer's authorization was revoked. After account approval is restored, replace the computer entry/key, reconnect XT and approve the intended local accounts again. |
-| Key unreadable | The saved key cannot be read by this Windows user. Connect again. |
+| The saved xaiht.org keys could not be read | This Windows user cannot read the saved keys. Connect again. |
 
 ## Limits
 
+- The [checks with several accounts](verification/2026-12-28-several-accounts.md) used a local
+  copy of the website and a simulated Remote-Controller. Two real Google accounts and a
+  physical phone still need a try with an installed XT.
 - The [28 December checks](verification/2026-12-28-rc-old-data.md) used isolated data and a
   simulated computer. The cleanup has not run in an installed 1.14.0.
 - XT must be running in the user's Windows session. A sleeping or switched-off
