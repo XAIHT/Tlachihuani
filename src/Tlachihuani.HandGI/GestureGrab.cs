@@ -279,7 +279,7 @@ internal sealed class GrabTracker
         // must still end the hold when the hands are close together.
         if (GestureHandCondition.Corner(sign) is var corner && corner != Corner.None)
         {
-            if (hand.OpenShape || hand.FistShape || GestureHandCondition.IsSideHand(hand.Sign) ||
+            if (hand.OpenShape || hand.FistShape || GestureHandCondition.IsExclusivePose(hand.Sign) ||
                 hand.Corner != Corner.None && hand.Corner != corner)
                 return GrabHold.Slipping;
             if (hand.CornerUnsure || covered) return GrabHold.Lost;
@@ -294,7 +294,7 @@ internal sealed class GrabTracker
     internal static bool Keeps(GestureHandSample hand, string sign, float minimumConfidence,
         float keepRatio = GestureRuntime.KeepConfidenceRatio) =>
         sign == GestureHandCondition.ClawClosed
-            ? GestureRuntime.ValidTrack(hand) && hand.ClawClosedHeld
+            ? GestureRuntime.ValidTrack(hand) && hand.ClawClosedHeld && !GestureHandCondition.IsExclusivePose(hand.Sign)
             : GestureHandCondition.Matches(hand, sign, minimumConfidence) || GestureHandCondition.Sustains(hand, sign, minimumConfidence, keepRatio);
 
     // Project before filtering: changes in hand size, depth and aspect are part of the observed

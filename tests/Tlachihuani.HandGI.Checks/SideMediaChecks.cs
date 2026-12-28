@@ -53,6 +53,11 @@ internal static class SideMediaChecks
                 if (!observation.HasHand) continue;
                 frame.Set(observation, width, height, lane);
                 var shape = HandFrame.Shape(observation, width, height, lane);
+                if (GestureHandCondition.IsPalmDirection(frame.SignName))
+                {
+                    Console.WriteLine($"Unexpected horizontal palm in the side-hand controls: {frame.SignName}.");
+                    errors++;
+                }
                 if (frame.SignName is not (Left or Right))
                 {
                     if (shape.SideSign is not null) errors++;

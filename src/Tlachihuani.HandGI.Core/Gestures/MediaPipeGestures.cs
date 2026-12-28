@@ -24,6 +24,8 @@ public enum ReadySignSource
     Tilt,
     /// <summary>Four straight fingers together and pointing up, with the edge of the hand facing the camera.</summary>
     SideHand,
+    /// <summary>An open, flat hand with its palm facing the ceiling or floor.</summary>
+    PalmDirection,
 }
 
 /// <summary>
@@ -80,6 +82,14 @@ public static class ReadyGestures
             "Turn your left hand edge-on to the camera. Keep your fingers together and pointing up.", DefaultEnabled: false, Source: ReadySignSource.SideHand),
         new ReadyGesture(-1, "Right_Side_Hand", HandFrame.RightSideHand, "\U0001FAF1", GestureAction.None,
             "Turn your right hand edge-on to the camera. Keep your fingers together and pointing up.", DefaultEnabled: false, Source: ReadySignSource.SideHand),
+        new ReadyGesture(-1, "Left_Palm_Up_Hand", HandFrame.LeftPalmUp, "\U0001FAF4", GestureAction.None,
+            "Hold your left hand open and flat with your palm facing the ceiling.", DefaultEnabled: false, Source: ReadySignSource.PalmDirection),
+        new ReadyGesture(-1, "Left_Palm_Down_Hand", HandFrame.LeftPalmDown, "\U0001FAF3", GestureAction.None,
+            "Hold your left hand open and flat with your palm facing the floor.", DefaultEnabled: false, Source: ReadySignSource.PalmDirection),
+        new ReadyGesture(-1, "Right_Palm_Up_Hand", HandFrame.RightPalmUp, "\U0001FAF4", GestureAction.None,
+            "Hold your right hand open and flat with your palm facing the ceiling.", DefaultEnabled: false, Source: ReadySignSource.PalmDirection),
+        new ReadyGesture(-1, "Right_Palm_Down_Hand", HandFrame.RightPalmDown, "\U0001FAF3", GestureAction.None,
+            "Hold your right hand open and flat with your palm facing the floor.", DefaultEnabled: false, Source: ReadySignSource.PalmDirection),
     };
 
     public static ReadyGesture? Find(string? id) => All.FirstOrDefault(g => g.Id == id);

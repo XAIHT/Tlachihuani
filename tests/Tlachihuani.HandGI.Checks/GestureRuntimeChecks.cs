@@ -1,6 +1,7 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // Pure observed-frame replay. No camera, audio endpoint or Windows action is opened.
 using HandGI.App;
+using HandGI.Core.Engine;
 
 internal static class GestureRuntimeChecks
 {
@@ -1064,6 +1065,18 @@ internal static class GestureRuntimeChecks
     }
     internal static GestureFrame Frame(long sequence, long timestamp, string? left = "Open hand", string? right = "Closed fist", float x = .5f, float y = .5f)
         => new(sequence, timestamp, new(true, 1, left, .95f, x, y), new(true, 2, right, .95f, x, y), false);
+
+    // Use the measured camera-frame output in the matcher, Practice, Last signs and key sessions.
+    internal static GestureObservedHand ObservedPalm(string sign)
+    {
+        int side = sign is HandFrame.LeftPalmUp or HandFrame.LeftPalmDown ? 0 : 1;
+        bool up = sign is HandFrame.LeftPalmUp or HandFrame.RightPalmUp;
+        var hand = new HandFrame();
+        hand.Set(PalmDirectionChecks.Pose(side, up), 1280, 720, side);
+        Require(hand.SignName == sign, $"Invalid palm fixture for {sign}, saw {hand.SignName}.");
+        return GestureObservedHand.From(hand);
+    }
+
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private sealed class Replay(params GestureDefinition[] definitions)
     {

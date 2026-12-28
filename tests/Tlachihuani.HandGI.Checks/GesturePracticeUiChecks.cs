@@ -344,6 +344,38 @@ internal static class GesturePracticeUiChecks
                                 "The first sign of the next attempt brings the sample window back");
                             Check(app.Engine is null && host.StartCalls == 0, "Present indicators never start a camera");
                             CaptureImmediate(seen, "fixture-present-camera-off.png");
+
+                            Button(seen, "Try again").PerformClick();
+                            var turns = GestureRuntimeChecks.Definition((HandFrame.LeftPalmUp, HandFrame.RightPalmDown),
+                                (HandFrame.LeftPalmDown, HandFrame.RightPalmUp));
+                            turns.Action = GestureDesktopAction.MoveWindow;
+                            var palmReplay = new GestureRuntime();
+                            palmReplay.Configure([turns]);
+                            GestureRuntimeResult Palms(int ms, string left, string right, GestureState expected)
+                            {
+                                var pair = new GestureFrame(ms, ms, AppController.Sample(GestureRuntimeChecks.ObservedPalm(left)),
+                                    AppController.Sample(GestureRuntimeChecks.ObservedPalm(right)));
+                                var result = palmReplay.Process(pair);
+                                seen.RenderRecognition(result, pair, true, expected.LeftSign, expected.RightSign);
+                                return result;
+                            }
+                            bool GreenCard(string text) => All(seen).OfType<Label>().Any(label =>
+                                label.Text == text + "\nHand shape" && label.ForeColor.ToArgb() == Color.LightGreen.ToArgb());
+                            var start = turns.Sequence.States[0];
+                            var finish = turns.Sequence.States[1];
+                            Palms(8000, HandFrame.LeftPalmDown, HandFrame.RightPalmUp, start);
+                            Check(banner.Text == "CHECK THE HAND CONDITIONS" && explanation.Text.Contains("ceiling") &&
+                                explanation.Text.Contains("floor"), "Practice explains which palm faces the ceiling and which faces the floor");
+                            Palms(8050, HandFrame.LeftPalmUp, HandFrame.RightPalmDown, start);
+                            Check(GreenCard("LEFT HAND\nPalm up") && GreenCard("RIGHT HAND\nPalm down"),
+                                "Practice identifies both starting palms by hand and shape");
+                            Palms(8250, HandFrame.LeftPalmUp, HandFrame.RightPalmDown, start);
+                            Palms(8300, HandFrame.LeftPalmDown, HandFrame.RightPalmUp, finish);
+                            var flipped = Palms(8500, HandFrame.LeftPalmDown, HandFrame.RightPalmUp, finish);
+                            Check(flipped.Completion is not null && sample.ShowsResult &&
+                                GreenCard("LEFT HAND\nPalm down") && GreenCard("RIGHT HAND\nPalm up"),
+                                "Practice recognizes both palm turns and completes the sample action");
+                            CaptureImmediate(seen, "fixture-palm-turns-camera-off.png");
                             Button(seen, "Done").PerformClick();
                         }
                         catch (Exception error) { practiceError = error; Capture(seen, "practice-failure.png"); seen.Close(); }

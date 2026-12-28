@@ -118,7 +118,17 @@ internal sealed class TrainerStage : StageBase
             }
             var color = off || e.ColumnIndex == 4 ? Theme.Muted : Theme.Text;
             if (selected && !off) color = Theme.Text;
-            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text ?? "", Theme.Body, Rectangle.Inflate(e.Bounds, -6, 0), color,
+            var room = Rectangle.Inflate(e.Bounds, -6, 0);
+            string text = e.SubItem?.Text ?? "";
+            if (e.ColumnIndex == 1 && index >= 0 && index < classes.Count && classes[index].Ready is { } ready)
+            {
+                // The list's text stays accessible even on systems without a glyph for this pose.
+                int inset = LogicalToDeviceUnits(1), size = room.Height - 2 * inset;
+                SignIcons.Draw(e.Graphics, ready.Name, new Rectangle(room.Left, room.Top + inset, size, size));
+                room = Rectangle.FromLTRB(room.Left + size + LogicalToDeviceUnits(4), room.Top, room.Right, room.Bottom);
+                text = classes[index].Name;
+            }
+            TextRenderer.DrawText(e.Graphics, text, Theme.Body, room, color,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         _classes.Resize += (_, _) => FitColumns();
@@ -370,7 +380,8 @@ internal sealed class TrainerStage : StageBase
         _classes.Columns[2].Width = c2;
         _classes.Columns[3].Width = c3;
         _classes.Columns[4].Width = c4;
-        _classes.Columns[1].Width = Math.Max(LogicalToDeviceUnits(110), _classes.ClientSize.Width - c0 - c2 - c3 - c4 - 2);
+        // Leave room for the icon and the complete hand-specific name even in a narrow Trainer.
+        _classes.Columns[1].Width = Math.Max(LogicalToDeviceUnits(192), _classes.ClientSize.Width - c0 - c2 - c3 - c4 - 2);
     }
 
     // ------------------------------------------------------------------ profile
@@ -726,15 +737,18 @@ internal sealed class TrainerStage : StageBase
     // Mirrored training examples never remove the anatomical restriction on a replacement.
     private static string? SideName(GestureClass sign) => ReadyGestures.Find(sign.ReadyMadeId)?.Name switch
     {
-        HandFrame.LeftSideHand => "left",
-        HandFrame.RightSideHand => "right",
+        HandFrame.LeftSideHand or HandFrame.LeftPalmUp or HandFrame.LeftPalmDown => "left",
+        HandFrame.RightSideHand or HandFrame.RightPalmUp or HandFrame.RightPalmDown => "right",
         _ => null,
     };
 
     /// <summary>Which hands one of your learned gestures works with.</summary>
     private static string HandsHint(GestureProfile p, int classIndex)
     {
-        if (SideName(p.Classes[classIndex]) is { } side)
+        var sign = p.Classes[classIndex];
+        if (ReadyGestures.Find(sign.ReadyMadeId) is { Source: ReadySignSource.PalmDirection } palm)
+            return $" {palm.Hint}";
+        if (SideName(sign) is { } side)
             return $" Use your {side} hand with the little-finger edge facing the camera and your fingers together and pointing up.";
         if (!p.IsTrained || p.Weights is not { } w) return "";
         if (w.BothHands(p.MineOrdinal(classIndex))) return " It works with both hands: you can record it with either one.";

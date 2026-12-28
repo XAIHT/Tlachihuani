@@ -46,6 +46,7 @@ internal sealed class SettingsForm : StudioForm
     private int staticsMinimum;
     private readonly PreviewView preview = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Label seeing = Studio.Label("", Studio.Strong, Studio.Text);
+    private string? activePicture;
     private readonly StudioButton signsTab = new("Gestures", ButtonTone.Tab), cameraTab = new("Camera", ButtonTone.Tab), tryTab = new("Try it", ButtonTone.Tab);
     // The signs, one row each, as tall as their rows together; signScroll scrolls them when the window
     // is too small to show them all.
@@ -117,6 +118,12 @@ internal sealed class SettingsForm : StudioForm
         frame.Controls.Add(preview);
         picture.Controls.Add(frame, 0, 0);
         seeing.TextAlign = ContentAlignment.MiddleCenter;
+        seeing.Paint += (_, e) =>
+        {
+            if (activePicture is null) return;
+            int size = seeing.LogicalToDeviceUnits(32);
+            SignIcons.Draw(e.Graphics, activePicture, new Rectangle(0, (seeing.Height - size) / 2, size, size));
+        };
         picture.Controls.Add(seeing, 0, 1);
         body.Controls.Add(Studio.Card(picture, new Padding(8)), 2, 0);
         BodyArea.Controls.Add(body);
@@ -296,7 +303,7 @@ internal sealed class SettingsForm : StudioForm
             Dock = DockStyle.Fill, Margin = new Padding(5, 0, 5, 0), TabStop = false,
             AccessibleName = sign.Name, AccessibleRole = AccessibleRole.Graphic,
         };
-        icon.Paint += (_, e) => DrawSign(e.Graphics, pose, icon.ClientRectangle);
+        icon.Paint += (_, e) => SignIcons.Draw(e.Graphics, pose, icon.ClientRectangle);
         row.Controls.Add(icon, 0, 0);
         var names = Studio.Grid([-1], [-1, 22, 19, -1]);
         var name = Studio.Label(sign.Name, Studio.Strong, Studio.Text);
@@ -716,13 +723,6 @@ internal sealed class SettingsForm : StudioForm
         while (recent.Items.Count > SeenLines) recent.Items.RemoveAt(recent.Items.Count - 1);
     }
 
-    // Static rows and action lines have no observed hand. Use the sign's own side when it specifies one.
-    private static void DrawSign(Graphics g, string picture, Rectangle bounds, bool leftHand = false)
-    {
-        bool left = leftHand || !GestureHandCondition.Suits(picture, rightHand: true);
-        SignIcons.Draw(g, picture, bounds, left, left ? Studio.AccentHover : GestureGraphCanvas.RightColor);
-    }
-
     // A line: the time, each sign's picture as the gesture editor draws it for that hand, the hand in its lane
     // colour, and what it showed. A sound sign's line has no hand.
     private void DrawSeenLine(DrawItemEventArgs e)
@@ -745,7 +745,7 @@ internal sealed class SettingsForm : StudioForm
         int size = Math.Max(8, row.Height - recent.LogicalToDeviceUnits(4));
         foreach (string picture in line.Pictures)
         {
-            DrawSign(g, picture, new Rectangle(x, row.Top + (row.Height - size) / 2, size, size), line.LeftHand);
+            SignIcons.Draw(g, picture, new Rectangle(x, row.Top + (row.Height - size) / 2, size, size), line.LeftHand);
             x += size + recent.LogicalToDeviceUnits(2);
         }
         if (line.Pictures.Count > 0) x += gap;
@@ -770,20 +770,27 @@ internal sealed class SettingsForm : StudioForm
             if (engine.TryGetReport(report, ref reportSeq))
             {
                 preview.UpdateReport(report);
-                seeing.Text = Seeing(report);
+                ShowActiveSign(report);
             }
         }
         ListHandSigns();
         if (++tick % 15 == 0) RefreshState();
     }
 
-    private string Seeing(FrameReport frame)
+    private void ShowActiveSign(FrameReport? frame)
     {
-        if (!frame.HasHand) return "Show your hand to the camera";
         var classes = app.Profile.Classes;
-        if (frame.ActiveClass < 0 || frame.ActiveClass >= classes.Count) return "I see your hand";
-        var sign = classes[frame.ActiveClass];
-        return $"{sign.Emoji}  {sign.Name}  ·  {Describe(sign.Action)}";
+        var sign = frame is { HasHand: true, ActiveClass: >= 0 } && frame.ActiveClass < classes.Count
+            ? classes[frame.ActiveClass] : null;
+        string? picture = sign is null ? null : sign.Ready?.Name ?? SignIcons.Taught;
+        if (picture != activePicture)
+        {
+            activePicture = picture;
+            seeing.Padding = picture is null ? Padding.Empty : new Padding(seeing.LogicalToDeviceUnits(36), 0, 0, 0);
+            seeing.Invalidate();
+        }
+        seeing.Text = sign is not null ? $"{sign.Name}  ·  {Describe(sign.Action)}"
+            : frame is null ? "" : frame.HasHand ? "I see your hand" : "Show your hand to the camera";
     }
 
     internal void RefreshState()
@@ -813,7 +820,7 @@ internal sealed class SettingsForm : StudioForm
         {
             preview.Placeholder = host.Starting ? "Turning the camera on…" : host.ProblemText.Length > 0 ? host.ProblemText : "The camera is off.";
             preview.ClearFrame();
-            seeing.Text = "";
+            ShowActiveSign(null);
         }
     }
 

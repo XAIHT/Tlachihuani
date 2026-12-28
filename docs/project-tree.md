@@ -1,6 +1,6 @@
-# Project files · 1.12.0
+# Project files · 1.13.0
 
-[**Tlachihuani 1.12.0**](releases/v1.12.0.md) was released on 27 December 2026. This inventory covers the source checkout on 27 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.13.0**](releases/v1.13.0.md) was released on 27 December 2026. This inventory covers the source checkout on 27 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -67,6 +67,7 @@ docs/releases/v1.10.0.md
 docs/releases/v1.11.0.md
 docs/releases/v1.11.1.md
 docs/releases/v1.12.0.md
+docs/releases/v1.13.0.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -128,6 +129,8 @@ docs/verification/2026-12-22-handgi-absolute-lock.md
 docs/verification/2026-12-22-handgi-tilt-tab.md
 docs/verification/2026-12-23-handgi-hold-noise.md
 docs/verification/2026-12-24-handgi-camera-change.md
+docs/verification/2026-12-27-handgi-palm-directions.md
+docs/verification/2026-12-27-handgi-palm-retraining.md
 docs/verification/2026-12-27-handgi-side-hands.md
 docs/xaiht-link.md
 global.json
@@ -266,8 +269,10 @@ src/Tlachihuani.HandGI.Core/Vision/GestureGraphs.cs
 src/Tlachihuani.HandGI.Core/Vision/HandGeometry.cs
 src/Tlachihuani.HandGI.Core/Vision/HandGraphs.cs
 src/Tlachihuani.HandGI.Core/Vision/HandTracker.cs
+src/Tlachihuani.HandGI.Core/Vision/ImpulseDenoiser.cs
 src/Tlachihuani.HandGI.Core/Vision/OpenPalmEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/PalmAnchors.cs
+src/Tlachihuani.HandGI.Core/Vision/PalmDirectionEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/SamplerGraph.cs
 src/Tlachihuani.HandGI.Core/Vision/SideHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/TiltEvidence.cs
@@ -523,11 +528,14 @@ tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandGIReleaseDefaultsChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandIdentityChecks.cs
 tests/Tlachihuani.HandGI.Checks/HandSignListChecks.cs
+tests/Tlachihuani.HandGI.Checks/ImpulseDenoiserChecks.cs
 tests/Tlachihuani.HandGI.Checks/MotionSettingsUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/NativeClipReplayChecks.cs
 tests/Tlachihuani.HandGI.Checks/NativeResizeChecks.cs
 tests/Tlachihuani.HandGI.Checks/OpenPalmEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/OptionalHandChecks.cs
+tests/Tlachihuani.HandGI.Checks/PalmDirectionChecks.cs
+tests/Tlachihuani.HandGI.Checks/PalmMediaChecks.cs
 tests/Tlachihuani.HandGI.Checks/PresentConditionChecks.cs
 tests/Tlachihuani.HandGI.Checks/PreviewLifecycleChecks.cs
 tests/Tlachihuani.HandGI.Checks/Program.cs

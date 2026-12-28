@@ -270,13 +270,7 @@ internal sealed class GesturePracticeForm : StudioForm
         if (condition == GestureHandCondition.Indifferent) return name + (hand.Visible ? "\nIgnored · visible" : "\nIgnored · absent");
         if (condition == GestureHandCondition.NotPresent) return name + (hand.Visible ? "\nPresent\nKeep out of view" : "\nNot present ✓");
         // The card already names the hand. Leave room for the measured pose at minimum width.
-        string? pose = hand.Sign switch
-        {
-            GestureHandCondition.LeftTiltedPalm or GestureHandCondition.RightTiltedPalm => "Tilted palm",
-            GestureHandCondition.LeftTiltedBack or GestureHandCondition.RightTiltedBack => "Tilted back",
-            GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand => "Side hand",
-            _ => hand.Sign
-        };
+        string? pose = GestureHandCondition.PoseName(hand.Sign);
         if (condition == GestureHandCondition.Present)
             return name + (GestureRuntime.ValidTrack(hand) ? "\nPresent ✓" + (pose is null ? "" : " · " + pose) : "\nNot in view\nShow this hand");
         if (!hand.Visible) return name + "\nNot seen";

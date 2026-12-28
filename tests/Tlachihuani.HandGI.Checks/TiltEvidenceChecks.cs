@@ -143,13 +143,30 @@ internal static class TiltEvidenceChecks
 
     private static void CheckReplacementAndHold()
     {
-        var profile = GestureProfile.CreateDefault();
-        int index = profile.Classes.FindIndex(c => c.ReadyMadeId == "Open_Hand");
-        int replacement = profile.ReplaceWithMine(index);
         var model = ModelCatalog.LoadGestures();
-        var hand = Pose(0, false, 0);
-        var upright = HandFrame.Shape(hand, Width, Height, 0);
-        var tilted = HandFrame.Shape(Pose(0, false, 40), Width, Height, 0);
+        CheckReplacement(model, "Open hand", Pose(0, false, 0), 0,
+            HandFrame.Shape(Pose(0, false, 40), Width, Height, 0));
+        foreach (int side in new[] { 0, 1 })
+        foreach (bool up in new[] { true, false })
+        {
+            string sign = side == 0
+                ? up ? HandFrame.LeftPalmUp : HandFrame.LeftPalmDown
+                : up ? HandFrame.RightPalmUp : HandFrame.RightPalmDown;
+            CheckReplacement(model, sign, PalmDirectionChecks.Pose(side, up), side,
+                HandFrame.Shape(PalmDirectionChecks.Pose(side, !up), Width, Height, side),
+                HandFrame.Shape(PalmDirectionChecks.Pose(1 - side, up), Width, Height, 1 - side),
+                HandFrame.Shape(Pose(side, false, 0), Width, Height, side));
+        }
+        Console.WriteLine("PASS taught palm directions require the same hand and facing and release immediately after a turn.");
+    }
+
+    private static void CheckReplacement(MediaPipeGestureModel model, string name, HandObservation hand, int side,
+        params HandShapeSignals[] conflicts)
+    {
+        var profile = GestureProfile.CreateDefault();
+        int index = profile.Classes.FindIndex(c => c.Name == name);
+        int replacement = profile.ReplaceWithMine(index);
+        var matching = HandFrame.Shape(hand, Width, Height, side);
         var embedding = model.Embed(MediaPipeGestureModel.Normalize(hand.Landmarks, Width, Height));
         var weights = new ClassifierWeights { ClassCount = 2 };
         model.Whiten(embedding, weights.Centroids);
@@ -158,26 +175,30 @@ internal static class TiltEvidenceChecks
         profile.Weights = weights;
         var fusion = new GestureFusion();
         var probs = new float[HandGraphs.MaxGestures];
-        // Force the same perfect learned match on both pictures. Only the orientation changes.
-        fusion.Fuse(profile, model, hand.Ready, [0, 1], embedding, probs, tilted);
-        Check(probs[replacement] == 0 && fusion.OwnShare == 0, "A taught Open hand bypassed the tilt gate.");
-        fusion.Fuse(profile, model, hand.Ready, [0, 1], embedding, probs, upright);
-        Check(probs[replacement] == 1 && fusion.OwnShare == 1, "A taught upright Open hand was lost.");
+        // Force the same perfect learned match on every picture. Only the measured pose changes.
+        foreach (var conflict in conflicts)
+        {
+            fusion.Fuse(profile, model, hand.Ready, [0, 1], embedding, probs, conflict);
+            Check(probs[replacement] == 0 && fusion.OwnShare == 0, $"A taught {name} bypassed the pose check for {conflict}.");
+        }
+        fusion.Fuse(profile, model, hand.Ready, [0, 1], embedding, probs, matching);
+        Check(probs[replacement] == 1 && fusion.OwnShare == 1, $"A taught {name} was lost.");
 
         // Deliberately pass stale high scores with maximum hysteresis. Neither
         // the original nor its replacement may repeat or dwell after the turn.
         profile.Decision = new() { EnterFrames = 1, Smoothing = .05f, EnterThreshold = .04f, ExitThreshold = 0 };
         foreach (int sign in new[] { replacement, index })
+        foreach (var conflict in conflicts)
         {
             profile.Classes[index].Enabled = sign == index;
             profile.Classes[replacement].Enabled = sign == replacement;
             Array.Clear(probs);
             probs[sign] = 1;
             var decider = new GestureDecider(profile, new Volume(), () => false);
-            var active = decider.Update(true, probs, .5f, 0, 0, [], upright);
-            var ended = decider.Update(true, probs, .5f, 500, 0, [], tilted);
+            var active = decider.Update(true, probs, .5f, 0, 0, [], matching);
+            var ended = decider.Update(true, probs, .5f, 500, 0, [], conflict);
             Check(active.ActiveClass == sign && ended.ActiveClass < 0 && ended.Smoothed[sign] == 0,
-                "A stale Open hand survived a tilt.");
+                $"A stale {name} survived the change to {conflict}.");
         }
     }
 

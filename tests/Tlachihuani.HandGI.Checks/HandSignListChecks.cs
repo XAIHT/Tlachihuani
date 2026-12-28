@@ -36,6 +36,8 @@ internal static class HandSignListChecks
         GestureHandCondition.ClawClosed => new(true, track, null, 0, .5f, .5f) { ClawClosed = true, ClawClosedHeld = true, PinchRatio = .1f },
         GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand =>
             new(true, track, shows, 1f, .5f, .5f) { Upright = true },
+        _ when GestureHandCondition.IsPalmDirection(shows) =>
+            AppController.Sample(GestureRuntimeChecks.ObservedPalm(shows)) with { TrackId = track },
         OpenClaw => new(true, track, "Open hand", .9f, .5f, .5f)
         {
             OpenShape = true, NamedSign = "Open hand", NamedScore = .9f, ClawOpen = true, ClawOpenHeld = true, PinchRatio = .6f,
@@ -108,7 +110,7 @@ internal static class HandSignListChecks
             if (condition == GestureHandCondition.Indifferent) continue;
             foreach (bool leftHand in new[] { true, false })
             {
-                // Frames, tilts and side hands belong to their named hand.
+                // Frames, tilts, side hands and palm directions belong to their named hand.
                 if (!GestureHandCondition.Suits(condition, !leftHand)) continue;
                 string hand = leftHand ? "Left hand" : "Right hand";
                 var script = new Script();
@@ -222,12 +224,15 @@ internal static class HandSignListChecks
             [null, GestureHandCondition.ClawOpen],
         ];
         long sequence = 0, now = QpcClock.Now100ns() / 10_000;
-        foreach (var step in steps)
+        void ShowPair(string? left, string? right)
+        {
             for (long end = now + 1000; now < end; now += FrameMilliseconds)
             {
-                app.ProcessGestureFrame(new GestureFrame(++sequence, now, Hand(step[0], 11), Hand(step[1], 22)), now, armed: false);
+                app.ProcessGestureFrame(new GestureFrame(++sequence, now, Hand(left, 11), Hand(right, 22)), now, armed: false);
                 Pump(34);
             }
+        }
+        foreach (var step in steps) ShowPair(step[0], step[1]);
         var lines = list.Items.Cast<SettingsForm.SeenLine>().ToList();
         string seen = string.Join(" | ", lines.Select(line => line.ToString()[12..]));
         string[] expected =
@@ -264,6 +269,16 @@ internal static class HandSignListChecks
         var learned = (SettingsForm.SeenLine)list.Items[0];
         Check(learned.Pictures.SequenceEqual(new[] { SignIcons.Taught }) && learned.ToString().Contains(classes[taught].Name),
             "A taught sign uses the same star drawing as Statics and keeps its readable name");
+
+        // Four palm turns fill the newest rows and push the oldest observations out of the 14-line list.
+        ShowPair(GestureHandCondition.LeftPalmUp, GestureHandCondition.RightPalmDown);
+        ShowPair(GestureHandCondition.LeftPalmDown, GestureHandCondition.RightPalmUp);
+        var palms = list.Items.Cast<SettingsForm.SeenLine>().Take(4).ToArray();
+        Check(list.Items.Count == 14 && palms.Select(line => line.ToString()[12..]).ToHashSet().SetEquals([
+            "Left hand  ·  Left-Palm-Up Hand", "Right hand  ·  Right-Palm-Down Hand",
+            "Left hand  ·  Left-Palm-Down Hand", "Right hand  ·  Right-Palm-Up Hand"
+        ]) && palms.All(line => line.Pictures.SequenceEqual([line.Text]) && line.LeftHand == (line.Hand == "Left hand")),
+            "The four palm directions each appear once with the correct hand and picture");
 
         TakeForeground(settings);
         Pump(300);

@@ -30,7 +30,9 @@ internal sealed class GestureStateMachine
         GestureHandCondition.FrontRightFrame, GestureHandCondition.BackRightFrame,
         GestureHandCondition.LeftTiltedPalm, GestureHandCondition.RightTiltedPalm,
         GestureHandCondition.LeftTiltedBack, GestureHandCondition.RightTiltedBack,
-        GestureHandCondition.LeftSideHand, GestureHandCondition.RightSideHand
+        GestureHandCondition.LeftSideHand, GestureHandCondition.RightSideHand,
+        GestureHandCondition.LeftPalmUp, GestureHandCondition.LeftPalmDown,
+        GestureHandCondition.RightPalmUp, GestureHandCondition.RightPalmDown
     });
     internal static IReadOnlyList<string> HandConditions { get; } = Array.AsReadOnly(
         Signs.Concat([GestureHandCondition.Present, GestureHandCondition.NotPresent, GestureHandCondition.Indifferent]).ToArray());

@@ -1,7 +1,17 @@
+if (args is ["--palm-replay", var palmOutput, var palmDevice, var palmSource, .. var palmPhotos])
+    return PalmMediaChecks.Run(palmOutput, palmDevice, palmSource, palmPhotos);
 if (args is ["--side-replay", var sideOutput, var sideDevice, var sideClip, .. var sidePhotos])
     return SideMediaChecks.Run(sideOutput, sideDevice, sideClip, sidePhotos);
 if (args is ["--tab-sessions", var sessionOutput]) return GestureTabSessionChecks.Run(sessionOutput);
-if (args is ["--tilt-checks"]) { SideHandChecks.Run(); TiltEvidenceChecks.Run(); GestureTabKeysChecks.Run(); return 0; }
+if (args is ["--tilt-checks"])
+{
+    PalmDirectionChecks.Run();
+    ImpulseDenoiserChecks.Run();
+    SideHandChecks.Run();
+    TiltEvidenceChecks.Run();
+    GestureTabKeysChecks.Run();
+    return 0;
+}
 if (args is ["--tilt-ui", var tiltOutput, var tiltMode]) return TiltTabUiChecks.Run(tiltOutput, tiltMode);
 if (args is ["--tilt-photos-cpu", var cpuOutput, .. var cpuPhotos]) return TiltPhotoChecks.Run(cpuOutput, cpuPhotos, cpu: true);
 if (args is ["--tilt-photos", var photoOutput, .. var photos]) return TiltPhotoChecks.Run(photoOutput, photos);

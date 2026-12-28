@@ -67,7 +67,7 @@ internal static class SignTuningChecks
             };
             if (right) stage.RightMotion = settings;
             else stage.LeftMotion = settings;
-            var strong = Pose(sign, right, IsSideHand(sign) ? 1f : .4f);
+            var strong = Pose(sign, right, IsExclusivePose(sign) ? 1f : .4f);
             var weak = strong with
             {
                 Sign = null, Confidence = 0, NamedSign = sign, NamedScore = .15f,
@@ -84,15 +84,15 @@ internal static class SignTuningChecks
             var lockFrame = At(40, strong);
             var completion = runtime.Process(lockFrame).Completion ?? throw new InvalidOperationException($"No lock for {label}.");
             var tracker = new GrabTracker(completion, lockFrame);
-            // A side hand is measured from joints, so a weak classifier score alone must never retain it.
-            if (IsSideHand(sign))
+            // Edge-on and horizontal hands require the current measurement, even with a high named score.
+            if (IsExclusivePose(sign))
             {
-                Require(!Sustains(weak, sign, .4f, .25f), $"Named evidence alone sustained {label}.");
+                Require(!Sustains(weak with { NamedScore = 1 }, sign, .4f, .25f), $"Named evidence alone sustained {label}.");
                 Require(!Matches(strong with { PalmFacing = true }, sign) &&
                     !Matches(strong with { BackFacing = true }, sign) &&
-                    !Matches(strong with { Upright = false }, sign), $"A conflicting hand orientation matched {label}.");
+                    !Matches(strong with { Upright = IsPalmDirection(sign) }, sign), $"A conflicting hand orientation matched {label}.");
             }
-            var retained = IsSideHand(sign) ? strong : weak;
+            var retained = IsExclusivePose(sign) ? strong : weak;
             Require(tracker.Anchored && tracker.Motion == settings && tracker.Update(At(60, retained)) == GrabHold.Held,
                 $"Handoff dropped the sign or its retention settings for {label}.");
             Require(tracker.Update(At(80, retained with { TrackId = 3 })) != GrabHold.Held, $"Track substitution for {label}.");
@@ -352,7 +352,8 @@ internal static class SignTuningChecks
             var shape = new HandShapeSignals(sign.Ready?.Source == ReadySignSource.BackOfHand, false, false,
                 Upright: sign.Ready?.Label == ReadyGestures.OpenPalmLabel,
                 TiltedSign: sign.Ready?.Source == ReadySignSource.Tilt ? sign.Name : null,
-                SideSign: sign.Ready?.Source == ReadySignSource.SideHand ? sign.Name : null);
+                SideSign: sign.Ready?.Source == ReadySignSource.SideHand ? sign.Name : null,
+                PalmDirectionSign: sign.Ready?.Source == ReadySignSource.PalmDirection ? sign.Name : null);
             int At(int ms, float score)
             {
                 probabilities[i] = score;

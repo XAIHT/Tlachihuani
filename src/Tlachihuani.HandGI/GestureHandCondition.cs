@@ -27,8 +27,16 @@ internal static class GestureHandCondition
     internal const string LeftSideHand = global::HandGI.Core.Engine.HandFrame.LeftSideHand,
         RightSideHand = global::HandGI.Core.Engine.HandFrame.RightSideHand;
     internal static bool IsSideHand(string? sign) => sign is LeftSideHand or RightSideHand;
+    /// <summary>An open, flat hand with its palm facing the ceiling or the floor.</summary>
+    internal const string LeftPalmUp = global::HandGI.Core.Engine.HandFrame.LeftPalmUp,
+        LeftPalmDown = global::HandGI.Core.Engine.HandFrame.LeftPalmDown,
+        RightPalmUp = global::HandGI.Core.Engine.HandFrame.RightPalmUp,
+        RightPalmDown = global::HandGI.Core.Engine.HandFrame.RightPalmDown;
+    internal static bool IsPalmDirection(string? sign) => sign is LeftPalmUp or LeftPalmDown or RightPalmUp or RightPalmDown;
+    // A clear profile or horizontal palm rules out every other sign on the same hand.
+    internal static bool IsExclusivePose(string? sign) => IsSideHand(sign) || IsPalmDirection(sign);
     // These poses are measured from joints but arrive in Sign, so the idle lookup and normal hand contact apply.
-    internal static bool IsMeasuredPose(string? sign) => IsTilted(sign) || IsSideHand(sign);
+    internal static bool IsMeasuredPose(string? sign) => IsTilted(sign) || IsExclusivePose(sign);
     /// <summary>
     /// Every finger straight with the back of the hand to the camera: the classifier's open hand, turned. Which
     /// face the camera sees comes from the joints and the hand's side, so it never also counts as Open hand.
@@ -55,15 +63,15 @@ internal static class GestureHandCondition
         BackRightFrame => WindowCorner.LowerRight,
         _ => WindowCorner.None,
     };
-    /// <summary>Frames, tilted signs and side hands belong to the anatomical hand named in the sign.</summary>
+    /// <summary>A sign that names a hand belongs to that anatomical hand wherever it appears in the picture.</summary>
     internal static bool Suits(string? condition, bool rightHand) => Corner(condition) switch
     {
         WindowCorner.UpperLeft or WindowCorner.LowerLeft => !rightHand,
         WindowCorner.UpperRight or WindowCorner.LowerRight => rightHand,
         _ => condition switch
         {
-            LeftTiltedPalm or LeftTiltedBack or LeftSideHand => !rightHand,
-            RightTiltedPalm or RightTiltedBack or RightSideHand => rightHand,
+            LeftTiltedPalm or LeftTiltedBack or LeftSideHand or LeftPalmUp or LeftPalmDown => !rightHand,
+            RightTiltedPalm or RightTiltedBack or RightSideHand or RightPalmUp or RightPalmDown => rightHand,
             _ => true
         },
     };
@@ -97,6 +105,17 @@ internal static class GestureHandCondition
     internal static bool NeedsHand(string? condition) => IsSign(condition) || condition == Present;
     internal static bool IsCondition(string? condition) => IsSign(condition) || condition is Present or NotPresent or Indifferent;
 
+    /// <summary>Compact feedback where the card or preview already labels the anatomical hand.</summary>
+    internal static string? PoseName(string? sign) => sign switch
+    {
+        LeftTiltedPalm or RightTiltedPalm => "Tilted palm",
+        LeftTiltedBack or RightTiltedBack => "Tilted back",
+        LeftSideHand or RightSideHand => "Side hand",
+        LeftPalmUp or RightPalmUp => "Palm up",
+        LeftPalmDown or RightPalmDown => "Palm down",
+        _ => sign
+    };
+
     internal static string Hint(string? condition) => condition switch
     {
         Present => "Keep this hand in the camera view. Any sign counts.",
@@ -109,6 +128,8 @@ internal static class GestureHandCondition
         LeftTiltedPalm or RightTiltedPalm => "Face your palm toward the camera. Point your straight fingers diagonally or sideways.",
         LeftTiltedBack or RightTiltedBack => "Face the back of your hand toward the camera. Point your straight fingers diagonally or sideways.",
         LeftSideHand or RightSideHand => "Turn the edge of your hand toward the camera. Keep your fingers together and pointing up.",
+        LeftPalmUp or RightPalmUp => "Hold your hand open and flat with your palm facing the ceiling.",
+        LeftPalmDown or RightPalmDown => "Hold your hand open and flat with your palm facing the floor.",
         FrontLeftFrame => "Palm to the camera, index finger pointing right, thumb down, other fingers folded.",
         BackLeftFrame => "Back of the hand to the camera, index finger pointing right, thumb up, other fingers folded.",
         FrontRightFrame => "Palm to the camera, index finger pointing left, thumb down, other fingers folded.",
@@ -146,10 +167,12 @@ internal static class GestureHandCondition
     /// </summary>
     internal static bool Contradicted(GestureHandSample hand, string? condition) => condition switch
     {
-        // A clear side view supersedes both the open-palm classifier and any lingering claw or frame hold.
-        _ when IsSideHand(hand.Sign) && condition != hand.Sign && IsSign(condition) => true,
+        // A clear profile or horizontal palm supersedes the classifier and any lingering claw or frame hold.
+        _ when IsExclusivePose(hand.Sign) && condition != hand.Sign && IsSign(condition) => true,
         LeftSideHand or RightSideHand => hand.Upright == false || hand.PalmFacing || hand.BackFacing ||
             hand.FistShape || hand.ClawClosed || hand.Framing,
+        LeftPalmUp or LeftPalmDown or RightPalmUp or RightPalmDown => hand.Upright == true || hand.PalmFacing ||
+            hand.BackFacing || hand.FistShape || hand.ClawClosed || hand.Framing,
         // A thumb resting on the index fingertip is a grip, not an open hand; nor is the back of the hand.
         "Open hand" => hand.Upright == false || IsTilted(hand.Sign) || hand.FistShape || hand.ClawClosed || hand.BackFacing,
         BackOfHand => hand.Upright == false || IsTilted(hand.Sign) || hand.FistShape || hand.ClawClosed || hand.PalmFacing,
@@ -174,8 +197,8 @@ internal static class GestureHandCondition
     {
         if (condition == Present) return hand.Visible && hand.TrackId > 0;
         if (!IsSign(condition) || !GestureRuntime.ValidTrack(hand) || Contradicted(hand, condition)) return false;
-        // A side hand has no raw classifier label. The current edge-on measurement must agree.
-        if (IsSideHand(condition)) return Matches(hand, condition, minimumConfidence);
+        // These poses have no raw classifier label. The current joint measurement must agree.
+        if (IsExclusivePose(condition)) return Matches(hand, condition, minimumConfidence);
         // A held frame or claw is kept by the looser of its joint thresholds; the classifier's sign does not compete with it.
         if (Corner(condition) is var corner && corner != WindowCorner.None) return hand.CornerHeld == corner;
         if (IsClaw(condition)) return condition == ClawClosed ? hand.ClawClosedHeld : hand.ClawOpenHeld;

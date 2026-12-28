@@ -48,6 +48,7 @@ public sealed class HandObservation
     public RotatedRect Roi;
     internal float CropAspect = 1f;
     internal bool Enhanced;
+    internal bool NoiseRecovery;
     public double PalmMs;
     public double HandMs;
     public int GpuRuns;
@@ -72,6 +73,7 @@ public sealed class HandObservation
         Roi = default;
         CropAspect = 1f;
         Enhanced = false;
+        NoiseRecovery = false;
         PalmMs = 0;
         HandMs = 0;
         GpuRuns = 0;
@@ -93,6 +95,7 @@ public sealed class HandObservation
         destination.Roi = Roi;
         destination.CropAspect = CropAspect;
         destination.Enhanced = Enhanced;
+        destination.NoiseRecovery = NoiseRecovery;
         destination.PalmMs = PalmMs;
         destination.HandMs = HandMs;
         destination.GpuRuns = GpuRuns;
@@ -117,6 +120,7 @@ public sealed class HandTracker : IDisposable
     private readonly HandTrackerOptions _options;
     private readonly ILog _log;
     private readonly RunOptions _run = new();
+    private readonly ImpulseDenoiser _denoiser = new();
     private readonly object _pendingGate = new();
 
     private readonly (float[] B, OrtValue V) _palmAffine = OrtFactory.PinnedFloat(2, 3);
@@ -151,6 +155,7 @@ public sealed class HandTracker : IDisposable
     // so a hand lost for a moment (blur, crossing the face) returns with the same identity.
     private const int CoastPictures = 6;
     private readonly int[] _missed = new int[2];
+    private readonly int[] _directionRetries = new int[2];
     private readonly bool[] _cropFailed = new bool[2];
     private static readonly float[] RefineScales = [.85f, 1.15f];
     private readonly HandObservation _previousLeft = new();
@@ -240,6 +245,7 @@ public sealed class HandTracker : IDisposable
     {
         _identities.Reset();
         _missed[0] = _missed[1] = 0;
+        Array.Clear(_directionRetries);
         _cropFailed[0] = _cropFailed[1] = false;
         _previousLeft.Clear();
         _previousRight.Clear();
@@ -247,6 +253,7 @@ public sealed class HandTracker : IDisposable
         _picturesSinceSearch = 0;
         _searchUncertain = false;
         _reflectNext = false;
+        _filteredMisses = 0;
     }
 
     /// <summary>A detected hand could not be assigned confidently to an anatomical lane.</summary>
@@ -260,6 +267,7 @@ public sealed class HandTracker : IDisposable
     private int _picturesSinceSearch;
     private bool _searchUncertain;
     private bool _reflectNext;
+    private int _filteredMisses;
 
     // Offline replay attaches this observer. Production never creates candidate records.
     internal HandCandidateProbe? CandidateProbe { get; set; }
@@ -272,6 +280,13 @@ public sealed class HandTracker : IDisposable
     public void Process(OrtValue frame, HandObservation primary, HandObservation left, HandObservation right)
     {
         if (_layout is null || _palm is null || _hand is null) throw new InvalidOperationException("Call Prepare first.");
+        // The median can erase a narrow edge. After two failed filtered
+        // acquisitions, give the normal sampler one fresh unfiltered picture.
+        // Only after that retry also fails, try smoothing residual grain.
+        // Never bypass the filter on a clear track or repeat inference.
+        var original = frame;
+        bool rawRetry = _filteredMisses == 2;
+        if (!rawRetry) frame = _denoiser.Filter(original, _layout, reduceGrain: _filteredMisses == 3);
         primary.Clear();
         left.Clear();
         right.Clear();
@@ -388,11 +403,24 @@ public sealed class HandTracker : IDisposable
             bool canRetry = reflect
                 ? _previousLeft.Presence < HandFrame.ClearPresence && _previousRight.Presence < HandFrame.ClearPresence
                 : Math.Max(firstScore, palmScore) >= .25f && !_previousLeft.HasHand && !_previousRight.HasHand;
-            if (canRetry && (count == 0 || count == 1 && _candidates[0].Presence < HandFrame.ClearPresence))
+            bool weak = count == 0 || count == 1 && _candidates[0].Presence < HandFrame.ClearPresence;
+            bool uncertain = count == 1 && TwoHandIdentityTracker.AnatomicalSide(_candidates[0].Handedness) < 0;
+            bool inconclusive = count == 1 && _candidates[0].Ready[0] > .70f &&
+                _candidates[0].Presence is >= HandFrame.ClearPresence and < .96f &&
+                HandFrame.Shape(_candidates[0], _layout.Width, _layout.Height,
+                    TwoHandIdentityTracker.AnatomicalSide(_candidates[0].Handedness)) is
+                    { ExclusiveSign: null, Corner: WindowCorner.None, ClawOpen: false, ClawClosed: false };
+            if (canRetry && (weak || uncertain || inconclusive))
             {
+                // Keep the established retries. Additional proposal views
+                // must not compete with a clear tilt, claw or framing pose.
+                bool extendSearch = weak || UnnamedPose(_candidates[0],
+                    TwoHandIdentityTracker.AnatomicalSide(_candidates[0].Handedness));
                 var fresh = _candidates[1];
                 fresh.Clear();
-                if (RecoverProfile(frame, fresh, wide && palms == 1, reflect, ref palmMs, ref runs))
+                if ((weak && RecoverProfile(frame, fresh, wide && palms == 1, reflect, ref palmMs, ref runs)) ||
+                    (RecoverDirection(frame, fresh, reflect, extendSearch, ref palmMs, ref runs) &&
+                     (weak || TwoHandIdentityTracker.SamePhysicalHand(_candidates[0], fresh))))
                 {
                     if (count == 1 && !TwoHandIdentityTracker.SamePhysicalHand(_candidates[0], fresh))
                         HasUnassignedHand = true;
@@ -407,6 +435,9 @@ public sealed class HandTracker : IDisposable
         }
 
         _identities.Update(_candidates, count, _layout.Width, _layout.Height, left, right, CandidateProbe);
+        _filteredMisses = _filteredMisses < 3 && (rawRetry || !ReferenceEquals(original, frame)) &&
+            left.Presence < HandFrame.ClearPresence &&
+            right.Presence < HandFrame.ClearPresence ? _filteredMisses + 1 : 0;
         HasUnassignedHand |= count > (left.HasHand ? 1 : 0) + (right.HasHand ? 1 : 0);
         // A picture without a search proves nothing about a second hand: the last search's doubt stands.
         if (search || count == 2) _searchUncertain = HasUnassignedHand;
@@ -479,40 +510,52 @@ public sealed class HandTracker : IDisposable
     // The lane reports no hand meanwhile. A hand the identity tracker withheld or dropped is forgotten at once.
     private void Remember(int side, HandObservation current, HandObservation previous)
     {
+        // Only an established horizontal palm gets extra tracking attempts.
+        // Keep a budget, never a sign or a landmark prediction. This prevents
+        // unrelated gestures such as window corners from seeding an extra palm.
+        if (!current.HasHand || current.TrackId != previous.TrackId) _directionRetries[side] = 0;
+        if (current.HasHand && PalmDirectionEvidence.Sign(current, _layout!.Width, _layout.Height, side) is not null)
+            _directionRetries[side] = CoastPictures;
+        else if (_directionRetries[side] > 0)
+            _directionRetries[side] = current.Presence >= HandFrame.ClearPresence && !UnnamedPose(current, side)
+                ? 0 : _directionRetries[side] - 1;
         if (!current.HasHand && _cropFailed[side] && previous.HasHand && ++_missed[side] <= CoastPictures) return;
         _missed[side] = 0;
         current.CopyTo(previous);
     }
 
-    private int DetectPalms(OrtValue frame, float context, ref double elapsed, ref int runs, out float score)
+    private int DetectPalms(OrtValue frame, float context, ref double elapsed, ref int runs, out float score,
+        int quarterTurn = 0)
     {
-        SetPalmContext(context);
+        SetPalmContext(context, quarterTurn);
         long start = QpcClock.Now100ns();
         _palmBinding!.BindInput(HandGraphs.Frame, frame);
         _palm!.RunWithBinding(_run, _palmBinding);
         elapsed += QpcClock.MsSince(start);
         runs++;
         score = float.IsFinite(_palmOut.B[0]) ? _palmOut.B[0] : 0;
-        if (context < 0)
+        if (context < 0 || quarterTurn != 0)
         {
-            // A reflection swaps the box corners. Keypoints were already
+            // Reflections and quarter turns reverse one box axis. Keypoints were already
             // mapped into the original image by the detector's affine.
             var boxes = _palmOut.B;
-            for (int i = 0; i < boxes.Length; i += HandGraphs.CandidateStride)
-                (boxes[i+1], boxes[i+3]) = (boxes[i+3], boxes[i+1]);
+            for (int i = quarterTurn < 0 ? 2 : 1; i < boxes.Length; i += HandGraphs.CandidateStride)
+                (boxes[i], boxes[i+2]) = (boxes[i+2], boxes[i]);
         }
         return TwoHandIdentityTracker.SelectPalms(_palmOut.B, _palmIndices,
             _options.PalmThreshold, _layout!.Width, _layout.Height);
     }
 
-    private void SetPalmContext(float factor)
+    private void SetPalmContext(float factor, int quarterTurn = 0)
     {
         var layout = _layout!;
         float scale = Math.Max(layout.Width, layout.Height) / (float)HandGraphs.PalmSize * factor;
         float half = HandGraphs.PalmSize * .5f;
-        float[] affine = [scale, 0, layout.Width * .5f - scale * half,
-            0, MathF.Abs(scale), layout.Height * .5f - MathF.Abs(scale) * half];
-        affine.CopyTo(_palmAffine.B, 0);
+        float turn = scale * quarterTurn;
+        ReadOnlySpan<float> affine = quarterTurn == 0
+            ? [scale, 0, layout.Width * .5f - scale * half, 0, MathF.Abs(scale), layout.Height * .5f - MathF.Abs(scale) * half]
+            : [0, -turn, layout.Width * .5f + turn * half, turn, 0, layout.Height * .5f - turn * half];
+        affine.CopyTo(_palmAffine.B);
         _palmBinding!.BindInput(HandGraphs.PalmAffine, _palmAffine.V);
     }
 
@@ -597,6 +640,102 @@ public sealed class HandTracker : IDisposable
         return false;
     }
 
+    private bool UnnamedPose(HandObservation hand, int lane) =>
+        hand.Ready[0] > .70f && HandFrame.Shape(hand, _layout!.Width, _layout.Height, lane) is
+            { ExclusiveSign: null, Corner: WindowCorner.None, ClawOpen: false, ClawClosed: false,
+              Framing: false, Upright: false, TiltedSign: null, UnassignedSideHand: false };
+
+    // A foreshortened hand can confuse the detector's wrist angle. Check a
+    // wider view along that angle and a level one. Alternate contexts across
+    // pictures so a difficult acquisition has a bounded cost per frame.
+    private bool RecoverDirection(OrtValue frame, HandObservation fresh, bool reflect, bool extendSearch,
+        ref double elapsed, ref int runs)
+    {
+        // A hand pointing at the lens can collapse to a row of fingertips.
+        // Rotate only the proposal sampler. Landmark geometry, handedness
+        // and every final presence check still use camera coordinates.
+        ReadOnlySpan<(float Scale, int Turn)> contexts = reflect
+            ? [(-1f, 0), (1.35f, 0), (.85f, -1), (1f, 1)]
+            : [(1f, 0), (.9f, 0), (.85f, 0), (.85f, 1)];
+        foreach (var (context, turn) in contexts)
+        {
+            bool alternate = context == .85f || turn != 0;
+            if (alternate && !extendSearch) break;
+            int count = DetectPalms(frame, context, ref elapsed, ref runs, out float score, turn);
+            if (count == 0 && score < (alternate ? .18f : .35f)) continue;
+            int index = count > 0 ? _palmIndices[0] : 0;
+            var palm = _palmOut.B.AsSpan(index * HandGraphs.CandidateStride, HandGraphs.CandidateStride);
+            var roi = HandGeometry.FromPalm(palm);
+            if (!HandGeometry.IsUsable(roi, _layout!.Width, _layout.Height)) continue;
+            var wide = roi with { Width = roi.Width * 1.45f, Height = roi.Height * 1.45f };
+            var medium = roi with { Width = roi.Width * 1.25f, Height = roi.Height * 1.25f };
+            var large = roi with { Width = roi.Width * 1.7f, Height = roi.Height * 1.7f };
+            static RotatedRect Shift(RotatedRect crop, float distance) => crop with
+            {
+                Cx = crop.Cx + MathF.Sin(crop.Rotation) * distance,
+                Cy = crop.Cy - MathF.Cos(crop.Rotation) * distance,
+            };
+            var extended = roi with { Width = roi.Width * 1.4f, Height = roi.Height * 1.4f };
+            bool accepted = context switch
+            {
+                .85f when turn > 0 => ReadDirection(frame, roi with { Rotation = 0 }, fresh, -1, alternate: true),
+                .85f when turn < 0 => ReadDirection(frame, extended with { Rotation = 0 }, fresh, 1, alternate: true)
+                    || ReadDirection(frame, roi, fresh, 1, alternate: true),
+                .85f => ReadDirection(frame, roi, fresh, -1, alternate: true)
+                    || ReadDirection(frame, roi, fresh, 1, alternate: true),
+                1f when turn > 0 => ReadDirection(frame, roi, fresh, 1, alternate: true),
+                1f => ReadDirection(frame, wide, fresh, -1) || ReadDirection(frame, large with { Rotation = 0 }, fresh, -1)
+                    || ReadDirection(frame, wide, fresh, 1)
+                    || extendSearch && ReadDirection(frame, extended, fresh, 1, alternate: true),
+                .9f => ReadDirection(frame, roi, fresh, -1) || ReadDirection(frame, wide with { Rotation = 0 }, fresh, -1)
+                    || ReadDirection(frame, medium, fresh, -1),
+                -1f => ReadDirection(frame, medium, fresh, -1) || ReadDirection(frame, roi with { Rotation = 0 }, fresh, 1)
+                    || ReadDirection(frame, Shift(large, .30f * roi.Width), fresh, -1),
+                _ => ReadDirection(frame, wide with { Rotation = 0 }, fresh, 1)
+                    || ReadDirection(frame, Shift(medium, -.30f * roi.Width), fresh, 1)
+            };
+            if (!accepted) continue;
+            if (count > 1) HasUnassignedHand = true;
+            fresh.Detected = true;
+            fresh.PalmScore = palm[0];
+            return true;
+        }
+        return false;
+    }
+
+    private bool ReadDirection(OrtValue frame, RotatedRect roi, HandObservation observation, float aspect,
+        HandObservation? previous = null, int lane = -1, bool alternate = false)
+    {
+        bool valid = RunHandCrop(frame, roi, _refinedCrop, aspect);
+        observation.HandMs += _refinedCrop.HandMs;
+        observation.GpuRuns += _refinedCrop.GpuRuns;
+        if (!valid) return false;
+        // An alternate view must not displace a confident ready sign. When
+        // both lanes exist, a second crop of the same fingertips can also look
+        // like the opposite palm. Require independent support before refinement.
+        if (alternate)
+        {
+            if (_refinedCrop.Ready[0] < .60f) return false;
+            if (lane >= 0 && _previousLeft.HasHand && _previousRight.HasHand &&
+                TwoHandIdentityTracker.AnatomicalSide(_refinedCrop.Handedness) != lane) return false;
+            // A rotated detector may propose extrapolated fingertips outside
+            // the camera. Require a fully observed hand for a new acquisition.
+            if (previous is null)
+            {
+                var points = _refinedCrop.Landmarks;
+                for (int i = 0; i < points.Length; i += 3)
+                    if (points[i] < 0 || points[i] >= _layout!.Width ||
+                        points[i+1] < 0 || points[i+1] >= _layout.Height) return false;
+            }
+        }
+        if (!PalmDirectionEvidence.RefineSide(_refinedCrop, _layout!.Width, _layout.Height, lane) ||
+            previous is not null && !TwoHandIdentityTracker.SamePhysicalHand(previous, _refinedCrop)) return false;
+        _refinedCrop.HandMs = observation.HandMs;
+        _refinedCrop.GpuRuns = observation.GpuRuns;
+        _refinedCrop.CopyTo(observation);
+        return true;
+    }
+
     private bool ReadProfile(OrtValue frame, RotatedRect roi, HandObservation observation, HandObservation reference, int laneSide, float aspect = 1f, bool enhance = false)
     {
         bool valid = RunHandCrop(frame, roi, _refinedCrop, aspect, enhance);
@@ -627,6 +766,18 @@ public sealed class HandTracker : IDisposable
     {
         bool valid = RunHandCrop(frame, roi, observation);
         if (valid && ConfirmProfile(observation, laneSide)) return true;
+        if (valid && PalmDirectionEvidence.RefineSide(observation, _layout!.Width, _layout.Height, laneSide)) return true;
+        if (previous is not null && PalmDirectionEvidence.Sign(previous, _layout!.Width, _layout.Height, laneSide) is not null)
+        {
+            if (ReadDirection(frame, previous.Roi, observation, previous.CropAspect, previous, laneSide)) return true;
+            // A hand approaching the lens can outgrow the last crop. Check the
+            // predicted region once with more context, on the original track.
+            if (!valid || observation.Presence < HandFrame.ClearPresence || observation.Ready[0] > .70f)
+            {
+                var wider = roi with { Width = roi.Width * 1.25f, Height = roi.Height * 1.25f };
+                if (ReadDirection(frame, wider, observation, previous.CropAspect, previous, laneSide)) return true;
+            }
+        }
         if (observation.Presence is >= 0 and < HandFrame.ClearPresence)
         {
             if (previous is null)
@@ -635,6 +786,15 @@ public sealed class HandTracker : IDisposable
             }
             else if (SideHandEvidence.Side(previous, _layout!.Width, _layout.Height) == laneSide &&
                 ReadProfile(frame, previous.Roi, observation, previous, laneSide, previous.CropAspect, previous.Enhanced)) return true;
+        }
+        if (previous is not null && _directionRetries[laneSide] > 0 &&
+            (!valid || observation.Presence < HandFrame.ClearPresence ||
+            UnnamedPose(observation, laneSide)))
+        {
+            var level = roi with { Rotation = 0 };
+            if (ReadDirection(frame, roi, observation, -1, previous, laneSide, alternate: true) ||
+                ReadDirection(frame, level, observation, -1, previous, laneSide, alternate: true) ||
+                ReadDirection(frame, level, observation, 1, previous, laneSide, alternate: true)) return true;
         }
         if (!valid) return false;
         float best = observation.Ready.Max();
@@ -717,6 +877,7 @@ public sealed class HandTracker : IDisposable
         _roiScale.B[0] = scale;
         if (enhance != (_tone.B[0] > 1)) ResetTone(enhance);
         observation.Enhanced = enhance;
+        observation.NoiseRecovery = _filteredMisses == 2 || _denoiser.IsFiltered(frame);
         long t0 = QpcClock.Now100ns();
         _handBinding!.BindInput(HandGraphs.RoiAffine, _roiAffine.V);
         _handBinding.BindInput(HandGraphs.RoiScale, _roiScale.V);
@@ -818,6 +979,7 @@ public sealed class HandTracker : IDisposable
     public void Dispose()
     {
         DisposeSessions();
+        _denoiser.Dispose();
         _run.Dispose();
         foreach (var v in new[] { _palmAffine, _palmOut, _roiAffine, _roiScale, _tone, _landmarks, _presence, _handedness, _gestureInput, _embedding, _ready, _probs, _mean, _invStd, _w1, _b1, _w2, _b2, _w3, _b3, _mask })
             v.V.Dispose();

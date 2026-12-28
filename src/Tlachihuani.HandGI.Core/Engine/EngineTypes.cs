@@ -220,15 +220,13 @@ public sealed class HandFrame
         observation.Ready.CopyTo(Ready, 0);
         bool present = observation.Presence is >= ClearPresence and <= 1f;
         HandRoom = FrameRoom.ForHand(observation.Landmarks, width, height);
-        int profileSide = SideHandEvidence.Side(observation, width, height);
-        if (profileSide >= 0)
+        if (present && ExclusivePose(observation, width, height, side) is { } exclusive)
         {
-            // An edge-on hand can score highly as Open hand and also have the gap of an
-            // open claw. Keep the raw rows for inspection, but give neither sign a start
-            // or a hold. A measured gap lets an existing claw recognize its release.
+            // Keep the classifier rows for inspection and a measured gap for claw release.
+            // Neither the classifier nor any competing hold can claim this pose.
             PinchRatio = ClawEvidence.Measure(observation, width, height).Gap;
-            Upright = true;
-            SignName = profileSide == side ? SideHandSign(side) : null;
+            Upright = exclusive.Upright;
+            SignName = exclusive.ExclusiveSign;
             Confidence = SignName is null ? 0 : 1;
             return;
         }
@@ -323,6 +321,8 @@ public sealed class HandFrame
     public const string LeftTiltedPalm = "Left tilted palm", RightTiltedPalm = "Right tilted palm",
         LeftTiltedBack = "Left tilted back of hand", RightTiltedBack = "Right tilted back of hand";
     public const string LeftSideHand = "Left-side Hand", RightSideHand = "Right-side Hand";
+    public const string LeftPalmUp = "Left-Palm-Up Hand", LeftPalmDown = "Left-Palm-Down Hand",
+        RightPalmUp = "Right-Palm-Up Hand", RightPalmDown = "Right-Palm-Down Hand";
 
     private static string? SideHandSign(int side) => side switch
     {
@@ -341,12 +341,9 @@ public sealed class HandFrame
             _ => null,
         };
 
-    /// <summary>
-    /// The static decision uses the same face, finger direction, claw and corner rules as <see cref="Set"/>.
-    /// </summary>
-    internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
+    // Statics and Dynamics must agree when a pose rules out every other built-in sign.
+    private static HandShapeSignals? ExclusivePose(HandObservation observation, int width, int height, int side)
     {
-        if (!observation.HasHand || observation.Presence is not (>= ClearPresence and <= 1f)) return default;
         int profileSide = SideHandEvidence.Side(observation, width, height);
         if (profileSide >= 0)
         {
@@ -354,6 +351,22 @@ public sealed class HandFrame
             return new HandShapeSignals(false, false, false, Upright: true, SideSign: sign)
                 { UnassignedSideHand = sign is null };
         }
+        // A confident model label can veto the lane, but must never assign a sign
+        // to the other hand. In that case suppress the apparent open claw as well.
+        int observed = TwoHandIdentityTracker.AnatomicalSide(observation.Handedness);
+        int measuredSide = observed >= 0 ? observed : side;
+        if (PalmDirectionEvidence.Sign(observation, width, height, measuredSide) is not { } palm) return null;
+        return new HandShapeSignals(false, false, false, PalmDirectionSign: measuredSide == side ? palm : null)
+            { UnassignedSideHand = measuredSide != side };
+    }
+
+    /// <summary>
+    /// The static decision uses the same face, finger direction, claw and corner rules as <see cref="Set"/>.
+    /// </summary>
+    internal static HandShapeSignals Shape(HandObservation observation, int width, int height, int side)
+    {
+        if (!observation.HasHand || observation.Presence is not (>= ClearPresence and <= 1f)) return default;
+        if (ExclusivePose(observation, width, height, side) is { } exclusive) return exclusive;
         var pose = OpenPalmEvidence.Measure(observation, width, height);
         bool open = pose.Alignment > 0;
         bool fist = !open && FistEvidence.Shape(observation, width, height);

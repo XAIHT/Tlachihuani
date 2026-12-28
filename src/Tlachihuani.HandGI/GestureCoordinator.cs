@@ -77,7 +77,7 @@ internal sealed partial class AppController
         var stages = GestureLibrary.Items.Where(item => item.Enabled).SelectMany(item => item.Sequence.States).ToArray();
         static bool Volume(string? sign) => sign is "Thumb up" or "Thumb down";
         static bool Reserve(string? sign, string? other) =>
-            !GestureHandCondition.IsSign(other) && (Volume(sign) || GestureHandCondition.IsSideHand(sign));
+            !GestureHandCondition.IsSign(other) && (Volume(sign) || GestureHandCondition.IsExclusivePose(sign));
         var left = stages.Where(stage => Reserve(stage.LeftSign, stage.RightSign)).Select(stage => stage.LeftSign!).ToArray();
         var right = stages.Where(stage => Reserve(stage.RightSign, stage.LeftSign)).Select(stage => stage.RightSign!).ToArray();
         HasSequenceVolumeReservations = left.Any(Volume) || right.Any(Volume);
@@ -492,7 +492,7 @@ internal sealed partial class AppController
         string claw = hand.Corner != HandGI.Core.Vision.WindowCorner.None ? $" · frame, {GestureHandCondition.CornerName(hand.Corner)}"
             : hand.ClawClosed ? " · claw closed" : hand.ClawOpen ? " · claw open" : "";
         if (string.IsNullOrWhiteSpace(hand.Sign)) return side + (claw.Length > 0 ? ": " + claw[3..] : ": hand detected · unknown sign");
-        if (GestureHandCondition.IsSideHand(hand.Sign)) return $"{side}: {hand.Sign} (hand shape)";
+        if (GestureHandCondition.IsExclusivePose(hand.Sign)) return $"{side}: {hand.Sign} (hand shape)";
         float confidence = float.IsFinite(hand.Confidence) ? Math.Clamp(hand.Confidence, 0, 1) : 0;
         return $"{side}: {hand.Sign} {confidence:P0}" + (hand.LandmarkCorroborated ? " (shape + model)" : "") + claw;
     }

@@ -622,10 +622,11 @@ public static class SelfTests
 
         // An upright edge can look like an open palm to the learned classifier.
         // A replacement must retain both the original orientation and hand.
+        var personal = GestureProfile.CreateDefault();
         GestureClass Replace(string id)
         {
-            int index = q.Classes.FindIndex(c => c.IsReadyMade && c.ReadyMadeId == id);
-            return q.Classes[q.ReplaceWithMine(index)];
+            int index = personal.Classes.FindIndex(c => c.IsReadyMade && c.ReadyMadeId == id);
+            return personal.Classes[personal.ReplaceWithMine(index)];
         }
         var leftEdge = Replace("Left_Side_Hand");
         var rightEdge = Replace("Right_Side_Hand");
@@ -637,6 +638,19 @@ public static class SelfTests
             !right.Eligible(rightEdge) || right.Eligible(leftEdge) || right.Eligible(open) ||
             !uprightPalm.Eligible(open) || uprightPalm.Eligible(leftEdge) || uprightPalm.Eligible(rightEdge))
             errors.Add("a replacement mixed up a side hand and an upright palm or the opposite hand");
+
+        // Turning the same hand over must also end a learned palm sign.
+        var replacements = ReadyGestures.All.Where(sign => sign.Source == ReadySignSource.PalmDirection)
+            .Select(sign => (sign.Name, Mine: Replace(sign.Id))).ToArray();
+        if (replacements.Length != 4) errors.Add("expected four palm directions");
+        foreach (var (name, mine) in replacements)
+        {
+            var measured = new HandShapeSignals(false, false, false, PalmDirectionSign: name);
+            if (!measured.Eligible(mine) || replacements.Any(other => other.Name != name && measured.Eligible(other.Mine)) ||
+                measured.Eligible(leftEdge) || measured.Eligible(rightEdge) || measured.Eligible(open) ||
+                left.Eligible(mine) || right.Eligible(mine) || uprightPalm.Eligible(mine))
+                errors.Add($"a replacement for {name} lost its hand or palm direction");
+        }
 
         p.RemoveMine(myUp);
         if (!p.Classes[up].Enabled) errors.Add("removing your replacement did not bring Google's thumb up back");
@@ -679,7 +693,7 @@ public static class SelfTests
 
         return errors.Count == 0
             ? (SelfTestOutcome.Pass, $"The {ReadyGestures.All.Count} built-in signs work without training. Thumb up, Thumb down and Peace and love start enabled. " +
-                                     "Replacements keep the action and distinguish each side hand from an upright palm. " +
+                                     "Replacements keep the action and distinguish side hands, upright palms and palms facing up or down. " +
                                      "Saving and upgrading a profile preserves its examples.")
             : (SelfTestOutcome.Fail, string.Join("; ", errors));
     }

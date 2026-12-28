@@ -62,6 +62,7 @@ internal static class GestureDecisionChecks
     }
 
     private static readonly string[] RemovedIds = ["Closed_Fist", "Open_Palm", "Pointing_Up", "Victory", "ILoveYou"];
+    private static readonly string[] PalmIds = ["Left_Palm_Up_Hand", "Left_Palm_Down_Hand", "Right_Palm_Up_Hand", "Right_Palm_Down_Hand"];
 
     private static void SupportedBuiltIns()
     {
@@ -69,7 +70,7 @@ internal static class GestureDecisionChecks
         string[] ids = ["Thumb_Up", "Thumb_Down", "Peace_Sign", "Open_Hand", "Back_Of_Hand", "Fist_Sign", "Claw_Open", "Claw_Closed",
             "Front_Left_Hand_Frame", "Back_Left_Hand_Frame", "Front_Right_Hand_Frame", "Back_Right_Hand_Frame",
             "Left_Tilted_Palm", "Right_Tilted_Palm", "Left_Tilted_Back_Of_Hand", "Right_Tilted_Back_Of_Hand",
-            "Left_Side_Hand", "Right_Side_Hand"];
+            "Left_Side_Hand", "Right_Side_Hand", .. PalmIds];
         Require(profile.Classes.Count == ids.Length && profile.MineCount == 0 && profile.IsUsable,
             "A new profile must contain exactly the ready-made signs.");
         Require(profile.Classes.Select(c => c.ReadyMadeId).SequenceEqual(ids),
@@ -79,6 +80,8 @@ internal static class GestureDecisionChecks
             "Thumb up, Thumb down and the V must start on: volume up, volume down, mute or unmute.");
         Require(profile.Classes.Skip(3).All(c => !c.Enabled && c.Action == GestureAction.None),
             "The other ready-made signs must start off and do nothing.");
+        Require(ReadyGestures.All.Where(r => r.Source == ReadySignSource.PalmDirection).Select(r => r.Id).SequenceEqual(PalmIds),
+            "The four palm directions must use joint measurements.");
         Require(ReadyGestures.All.Count == HandGraphs.ReadyMadeCount && ReadyGestures.Find("Thumb_Up")?.Label == 2 && ReadyGestures.Find("Thumb_Down")?.Label == 1 &&
             ReadyGestures.Find("Peace_Sign")?.Label == 5 && ReadyGestures.Find("Open_Hand")?.Label == 4 && ReadyGestures.Find("Fist_Sign")?.Label == 3,
             "Classifier signs do not retain their classifier indices.");
@@ -157,8 +160,9 @@ internal static class GestureDecisionChecks
         // Write the old format directly; today's Save may normalize the built-in list.
         var saved = JsonSerializer.SerializeToNode(legacy)!;
         var classes = saved["Classes"]!.AsArray();
-        foreach (var side in classes.Where(c => c!["ReadyMadeId"]?.GetValue<string>() is "Left_Side_Hand" or "Right_Side_Hand").ToArray())
-            classes.Remove(side);
+        foreach (var entry in classes.Where(c => ReadyGestures.Find(c!["ReadyMadeId"]?.GetValue<string>())?.Source
+                     is ReadySignSource.SideHand or ReadySignSource.PalmDirection).ToArray())
+            classes.Remove(entry);
         string original = saved.ToJsonString();
         File.WriteAllText(path, original);
         var loaded = GestureProfile.Load(path);
@@ -170,6 +174,9 @@ internal static class GestureDecisionChecks
         var added = loaded.Classes.Where(c => c.Ready?.Source == ReadySignSource.SideHand).ToArray();
         Require(added.Length == 2 && added.All(c => !c.Enabled && c.Action == GestureAction.None && c.Decision is null),
             "New side signs must be inserted disabled with no assigned action or custom thresholds.");
+        var palms = loaded.Classes.Where(c => c.Ready?.Source == ReadySignSource.PalmDirection).ToArray();
+        Require(palms.Length == 4 && palms.All(c => !c.Enabled && c.Action == GestureAction.None && c.Decision is null),
+            "New palm directions must be inserted disabled with no assigned action or custom thresholds.");
         Require(loaded.Classes[0].Name == "My up label" && loaded.Classes[0].Hint == "Saved up hint" &&
             loaded.Classes[0].Action == GestureAction.MuteToggle && !loaded.Classes[0].Enabled &&
             loaded.Classes[1].Action == GestureAction.VolumeLever && loaded.Classes[1].Enabled,
@@ -261,7 +268,7 @@ internal static class GestureDecisionChecks
 
     private static void SwitchOnce()
     {
-        foreach (string id in new[] { "Left_Tilted_Palm", "Left_Side_Hand", "Right_Side_Hand" })
+        foreach (string id in PalmIds.Concat(["Left_Tilted_Palm", "Left_Side_Hand", "Right_Side_Hand"]))
         foreach (var action in new[] { GestureAction.AltTab, GestureAction.CtrlTab })
         foreach (bool armed in new[] { false, true })
         {
@@ -275,9 +282,13 @@ internal static class GestureDecisionChecks
             var keys = new Keys();
             var volume = new Volume();
             var decider = new GestureDecider(loaded, volume, () => armed, keys);
-            var signals = id == "Left_Tilted_Palm"
-                ? new HandShapeSignals(false, false, false, TiltedSign: HandFrame.LeftTiltedPalm)
-                : new HandShapeSignals(false, false, false, SideSign: sign.Name);
+            var signals = sign.Ready!.Source switch
+            {
+                ReadySignSource.Tilt => new HandShapeSignals(false, false, false, TiltedSign: sign.Name),
+                ReadySignSource.SideHand => new HandShapeSignals(false, false, false, SideSign: sign.Name),
+                ReadySignSource.PalmDirection => new HandShapeSignals(false, false, false, PalmDirectionSign: sign.Name),
+                _ => throw new InvalidOperationException($"Unexpected pose for {id}.")
+            };
             var probs = new float[HandGraphs.MaxGestures];
             new GestureFusion().Fuse(loaded, null!, new float[HandGraphs.ReadyCount], [], [], probs, signals);
             var events = new List<GestureEvent>();

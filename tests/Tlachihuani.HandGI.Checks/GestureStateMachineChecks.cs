@@ -19,7 +19,7 @@ internal static class GestureStateMachineChecks
         Directory.CreateDirectory(evidence);
         var tests = new (string Name, Action Run)[]
         {
-            ("all eighteen signs appear once and hand-specific choices stay on their side", Choices),
+            ("all twenty-two signs appear once and hand-specific choices stay on their side", Choices),
             ("one paired stage is a valid complete gesture", SingleState),
             ("either hand can change while the other holds its sign", OneHandChanges),
             ("unselected hands stay editable but cannot be accepted", IncompleteHands),
@@ -61,14 +61,19 @@ internal static class GestureStateMachineChecks
                 GestureHandCondition.BackOfHand, GestureHandCondition.ClawOpen, GestureHandCondition.ClawClosed,
                 "Front Left Hand Frame", "Back Left Hand Frame", "Front Right Hand Frame", "Back Right Hand Frame",
                 "Left tilted palm", "Right tilted palm", "Left tilted back of hand", "Right tilted back of hand",
-                "Left-side Hand", "Right-side Hand" }),
-            "The editor's sign list differs from the eighteen built-in signs.");
+                "Left-side Hand", "Right-side Hand",
+                "Left-Palm-Up Hand", "Left-Palm-Down Hand", "Right-Palm-Up Hand", "Right-Palm-Down Hand" }),
+            "The editor's sign list differs from the twenty-two built-in signs.");
         foreach (bool right in new[] { false, true })
         {
             var choices = GestureStateMachine.ConditionsFor(right);
-            Require(choices.Count(GestureHandCondition.IsSign) == 13 &&
-                choices.Where(GestureHandCondition.IsSideHand).SequenceEqual([right ? "Right-side Hand" : "Left-side Hand"]),
+            string[] palms = right ? ["Right-Palm-Up Hand", "Right-Palm-Down Hand"] : ["Left-Palm-Up Hand", "Left-Palm-Down Hand"];
+            Require(choices.Count(GestureHandCondition.IsSign) == 15 &&
+                choices.Where(GestureHandCondition.IsSideHand).SequenceEqual([right ? "Right-side Hand" : "Left-side Hand"]) &&
+                choices.Where(GestureHandCondition.IsPalmDirection).SequenceEqual(palms),
                 $"Unexpected sign choices for the {(right ? "right" : "left")} hand.");
+            Require(palms.All(GestureHandCondition.IsMeasuredPose) && !GestureHandCondition.Overlaps(palms[0], palms[1]),
+                "Palm up and palm down must be distinct measured poses.");
         }
         Require(!GestureHandCondition.Overlaps("Open hand", GestureHandCondition.BackOfHand) &&
                 GestureHandCondition.Overlaps(GestureHandCondition.ClawOpen, GestureHandCondition.BackOfHand),
@@ -78,6 +83,13 @@ internal static class GestureStateMachineChecks
         Throws<ArgumentException>(() => graph.AddState("Thumb up", "I love you", 0, 0));
         Throws<ArgumentException>(() => graph.AddState("Right-side Hand", "Thumb up", 0, 0));
         Throws<ArgumentException>(() => graph.AddState("Thumb up", "Left-side Hand", 0, 0));
+        foreach (var palm in GestureStateMachine.Signs.Where(GestureHandCondition.IsPalmDirection))
+        {
+            if (palm.StartsWith("Left", StringComparison.Ordinal))
+                Throws<ArgumentException>(() => graph.AddState("Thumb up", palm, 0, 0));
+            else
+                Throws<ArgumentException>(() => graph.AddState(palm, "Thumb up", 0, 0));
+        }
         Require(graph.States.Count == 0, "An unsupported sign modified the document.");
     }
 

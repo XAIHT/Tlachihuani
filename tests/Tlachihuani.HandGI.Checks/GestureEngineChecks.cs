@@ -273,17 +273,30 @@ internal static class GestureEngineChecks
         Scores(left, lowWinners[0]);
         Require(!Armed(), "Two tracked hands no longer suppress static sound actions.");
 
-        // When the raw winner is a reserved thumb, a measured edge-on pose
-        // should take precedence for the assigned hand.
+        // Measured side and horizontal hands supersede even a reserved classifier winner.
         left.Clear();
         engine.ReserveSequenceSigns([], ["Thumb up"]);
         Require(Reserved() && !Armed(), "The Thumb up reservation fixture is invalid.");
-        SetField(engine, "_staticSideSign", HandFrame.RightSideHand);
-        Require(!Reserved() && Armed(), "Thumb up incorrectly reserved a measured Right-side Hand.");
-        engine.ReserveSequenceSigns([], [HandFrame.RightSideHand]);
-        Require(Reserved() && !Armed(), "A reserved Right-side Hand bypassed its lock via the Thumb up classifier.");
+        foreach (var (hand, signs) in new[]
+        {
+            (right, new[] { HandFrame.RightSideHand, HandFrame.RightPalmUp, HandFrame.RightPalmDown }),
+            (left, new[] { HandFrame.LeftSideHand, HandFrame.LeftPalmUp, HandFrame.LeftPalmDown })
+        })
+        foreach (string sign in signs)
+        {
+            left.Clear();
+            right.Clear();
+            SetField(engine, "_staticExclusiveSign", sign);
+            engine.ReserveSequenceSigns(["Thumb up"], ["Thumb up"]);
+            Require(Reserved() && !Armed(), $"{sign} was eligible without a matching hand.");
+            Scores(hand, lowWinners[0]);
+            Require(!Reserved() && Armed(), $"Thumb up incorrectly reserved a measured {sign}.");
+            if (hand == left) engine.ReserveSequenceSigns([sign], []);
+            else engine.ReserveSequenceSigns([], [sign]);
+            Require(Reserved() && !Armed(), $"A reserved {sign} bypassed its lock via the Thumb up classifier.");
+        }
         Require(!engine.IsRunning, "Low-confidence reservation checks started a camera worker.");
-        Console.WriteLine("PASS an assigned side hand takes precedence over the raw Thumb up row for static reservations.");
+        Console.WriteLine("PASS side hands and palm directions take precedence over the raw Thumb up row for static reservations.");
         Console.WriteLine("PASS 25% and 53% sequence thumbs reserve only their assigned hand, uncertain crops cannot bypass them, and disabling the reservation restores real decider output (fake audio; camera OFF).");
     }
 

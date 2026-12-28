@@ -165,7 +165,12 @@ internal sealed class PreviewView : Control
         var color = _report.ActiveClass >= 0 ? Theme.ClassColor(_report.ActiveClass) : _report.HasHand ? Theme.Muted : Theme.Border;
         if (_report.LeftHand.HasHand || _report.RightHand.HasHand)
         {
-            gesture = $"Left: {_report.LeftHand.SignName ?? (_report.LeftHand.HasHand ? "unsure" : "not seen")}  |  Right: {_report.RightHand.SignName ?? (_report.RightHand.HasHand ? "unsure" : "not seen")}";
+            static string LabelFor(HandFrame hand) => hand.SignName ?? (hand.HasHand ? "unsure" : "not seen");
+            string left = LabelFor(_report.LeftHand), right = LabelFor(_report.RightHand);
+            gesture = $"Left: {left}  |  Right: {right}";
+            // Allow for the pill's padding and both margins in the narrow Settings preview.
+            if (TextRenderer.MeasureText(g, gesture, Theme.Heading, Size.Empty, TextFormatFlags.NoPadding).Width + 46 > dest.Width)
+                gesture = $"L: {GestureHandCondition.PoseName(left)}  |  R: {GestureHandCondition.PoseName(right)}";
             color = Theme.Accent;
         }
         Pill(g, new PointF(dest.X + 12, dest.Y + 12), gesture, color, Theme.Heading);

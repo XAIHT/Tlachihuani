@@ -111,6 +111,8 @@ internal static class RealHandReplayChecks
                             Check(l.Sign is not (HandFrame.LeftSideHand or HandFrame.RightSideHand) &&
                                 r.Sign is not (HandFrame.LeftSideHand or HandFrame.RightSideHand),
                                 $"{fixture.Name}, adapter {adapter}, frame {index}: false side sign {Describe(l)} / {Describe(r)}", failures);
+                            Check(!HandGI.App.GestureHandCondition.IsPalmDirection(l.Sign) && !HandGI.App.GestureHandCondition.IsPalmDirection(r.Sign),
+                                $"{fixture.Name}, adapter {adapter}, frame {index}: false palm direction {Describe(l)} / {Describe(r)}", failures);
                             observations.Add(new(fixture.Name, adapter, index, l, r, primary.HasHand,
                                 primary.Handedness, primary.Ready.ToArray(), primary.GpuRuns, primary.PalmScore, primary.Roi));
                             // Bounded acquisition, then a continuous held-pose requirement. At

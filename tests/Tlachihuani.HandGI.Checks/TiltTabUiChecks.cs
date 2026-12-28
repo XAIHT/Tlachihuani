@@ -57,6 +57,9 @@ internal static class TiltTabUiChecks
                 $"Wrong tilt options in {field.AccessibleName}.");
             Require(field.Items.Contains(LeftSideHand) != isRight && field.Items.Contains(RightSideHand) == isRight,
                 $"Wrong side-hand options in {field.AccessibleName}.");
+            Require(field.Items.Contains(LeftPalmUp) != isRight && field.Items.Contains(LeftPalmDown) != isRight &&
+                field.Items.Contains(RightPalmUp) == isRight && field.Items.Contains(RightPalmDown) == isRight,
+                $"Wrong palm directions in {field.AccessibleName}.");
         }
         CheckIcons();
         action.SelectedItem = "Alt+Tab";
@@ -145,63 +148,69 @@ internal static class TiltTabUiChecks
             All(settings).OfType<MotionResponsePlot>().Single().AccessibleDescription?.Contains("First match") == true,
             "The tilt must use measured joints in the sign settings and preview.");
         Capture(settings, output, "tilt-settings");
-        CheckSideHands(output);
-        Console.WriteLine($"PASS {reopened.DeviceDpi} DPI. Tilt and side hand icons, both hands, Tab locks, Undo/Redo, window locks, save/reopen, sign preview. Camera off.");
+        CheckPair(output, "side-hands", LeftSideHand, RightSideHand, "Edge toward camera", "Edge toward camera");
+        CheckPair(output, "palms-up-down", LeftPalmUp, RightPalmDown, "palm facing the ceiling", "palm facing the floor");
+        CheckPair(output, "palms-down-up", LeftPalmDown, RightPalmUp, "palm facing the floor", "palm facing the ceiling");
+        Console.WriteLine($"PASS {reopened.DeviceDpi} DPI. Tilt, side and palm direction icons, both hands, Tab locks, Undo/Redo, window locks, save/reopen, sign preview. Camera off.");
     }
 
-    private static void CheckSideHands(string output)
+    private static void CheckPair(string output, string prefix, string leftSign, string rightSign, string leftHint, string rightHint)
     {
-        var definition = new GestureDefinition { Name = "Side hands" };
-        string path = Path.Combine(output, $"side-{definition.Id:N}.json");
+        var definition = new GestureDefinition { Name = $"{leftSign} and {rightSign}" };
+        string path = Path.Combine(output, $"{prefix}-{definition.Id:N}.json");
         using var editor = new MoveWindowForm(new GestureLibrary(path), definition);
         Show(editor);
         var action = Choice(editor, "Gesture action");
         action.SelectedItem = "Move window";
-        editor.AddStage(LeftSideHand, RightSideHand);
+        editor.AddStage(leftSign, rightSign);
         GestureState Finish() => editor.Document.States[^1];
         var left = Box(editor, "Lock the left hand sign");
         var right = Box(editor, "Lock the right hand sign");
         var accept = All(editor).OfType<Button>().Single(button => button.Text == "Accept");
         Require(left.Enabled && right.Enabled && !Finish().HasLock && !Finish().HasModifier &&
-            Choice(editor, "Left hand sign").AccessibleDescription?.Contains("Edge toward camera") == true &&
-            Choice(editor, "Right hand sign").AccessibleDescription?.Contains("Edge toward camera") == true,
-            "Both side signs need pose hints and optional window locks.");
+            Choice(editor, "Left hand sign").AccessibleDescription?.Contains(leftHint) == true &&
+            Choice(editor, "Right hand sign").AccessibleDescription?.Contains(rightHint) == true,
+            $"{definition.Name} need pose hints and optional window locks.");
         left.Checked = true;
-        Require(accept.Enabled && Finish().LeftLock && !Finish().HasModifier, "Left-side Hand could not lock a window.");
+        Require(accept.Enabled && Finish().LeftLock && !Finish().HasModifier, $"{leftSign} could not lock a window.");
         left.Checked = false;
         right.Checked = true;
-        Require(accept.Enabled && Finish().RightLock && !Finish().HasModifier, "Right-side Hand could not lock a window.");
+        Require(accept.Enabled && Finish().RightLock && !Finish().HasModifier, $"{rightSign} could not lock a window.");
         editor.Canvas.Fit();
-        Capture(editor, output, "side-hands-move");
+        Capture(editor, output, prefix + "-move");
         right.Checked = false;
         action.SelectedItem = "Ctrl+Tab";
         right.Checked = true;
         Require(accept.Enabled && Finish().RightModifier == GestureModifier.Ctrl && !Finish().HasLock,
-            "Right-side Hand could not hold Ctrl.");
+            $"{rightSign} could not hold Ctrl.");
         right.Checked = false;
         action.SelectedItem = "Alt+Tab";
         left.Checked = true;
         Require(accept.Enabled && Finish().LeftModifier == GestureModifier.Alt && !Finish().HasLock,
-            "Left-side Hand could not hold Alt.");
-        Capture(editor, output, "side-hands-alt");
+            $"{leftSign} could not hold Alt.");
+        Capture(editor, output, prefix + "-alt");
         accept.PerformClick();
-        var saved = new GestureLibrary(path).Get(definition.Id) ?? throw new InvalidOperationException("The side signs were not saved.");
-        Require(saved.Action == GestureDesktopAction.AltTab && saved.Sequence.States[^1] is
-            { LeftSign: LeftSideHand, RightSign: RightSideHand, LeftModifier: GestureModifier.Alt },
-            "Reopening lost the side signs or the Alt hold.");
-        using var settings = new MotionSettingsForm(1, true, RightSideHand, true, GestureMotionSettings.Default,
-            GestureDesktopAction.MoveWindow, 200, 100, .55f);
-        Show(settings);
-        Require(!All(settings).OfType<NumericUpDown>().Any(input => input.AccessibleName is "Classifier confidence" or "Keep confidence") &&
-            All(settings).OfType<MotionResponsePlot>().Single().AccessibleDescription?.Contains("First match") == true,
-            "The side hand must use measured joints in the sign settings and preview.");
-        Capture(settings, output, "side-hand-settings");
+        var saved = new GestureLibrary(path).Get(definition.Id) ?? throw new InvalidOperationException($"{definition.Name} was not saved.");
+        var stage = saved.Sequence.States[^1];
+        Require(saved.Action == GestureDesktopAction.AltTab && stage.LeftSign == leftSign && stage.RightSign == rightSign &&
+            stage.LeftModifier == GestureModifier.Alt, $"Reopening lost {definition.Name} or the Alt hold.");
+        foreach (var (sign, isRight) in new[] { (leftSign, false), (rightSign, true) })
+        {
+            using var settings = new MotionSettingsForm(1, isRight, sign, true, GestureMotionSettings.Default,
+                GestureDesktopAction.MoveWindow, 200, 100, .55f);
+            Show(settings);
+            Require(!All(settings).OfType<NumericUpDown>().Any(input => input.AccessibleName is "Classifier confidence" or "Keep confidence") &&
+                All(settings).OfType<MotionResponsePlot>().Single().AccessibleDescription?.Contains("First match") == true,
+                $"{sign} must use measured joints in the sign settings and preview.");
+            Capture(settings, output, sign == RightSideHand ? "side-hand-settings" : prefix + (isRight ? "-right-settings" : "-left-settings"));
+        }
     }
 
     private static void CheckIcons()
     {
         var images = new HashSet<string>();
-        foreach (var sign in new[] { LeftTiltedPalm, RightTiltedPalm, LeftTiltedBack, RightTiltedBack, LeftSideHand, RightSideHand, "Open hand", BackOfHand })
+        foreach (var sign in new[] { LeftTiltedPalm, RightTiltedPalm, LeftTiltedBack, RightTiltedBack, LeftSideHand, RightSideHand,
+            LeftPalmUp, LeftPalmDown, RightPalmUp, RightPalmDown, "Open hand", BackOfHand })
         {
             using var icon = SignIcons.Render(sign, 40, false, Color.LightBlue);
             using var encoded = new MemoryStream();

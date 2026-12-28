@@ -132,6 +132,8 @@ internal static class SideHandChecks
             var back = palm with { Yaw = 180 };
             Verify(Render(palm, ReadyGestures.OpenPalmLabel), "Open hand");
             Verify(Render(back, ReadyGestures.OpenPalmLabel), HandFrame.BackOfHand);
+            Verify(PalmDirectionChecks.Pose(side, true), side == 0 ? HandFrame.LeftPalmUp : HandFrame.RightPalmUp);
+            Verify(PalmDirectionChecks.Pose(side, false), side == 0 ? HandFrame.LeftPalmDown : HandFrame.RightPalmDown);
             foreach (int angle in new[] { -45, 45 })
             {
                 Verify(Render(palm with { Roll = angle }, ReadyGestures.OpenPalmLabel),

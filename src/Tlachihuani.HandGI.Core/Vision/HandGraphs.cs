@@ -33,8 +33,8 @@ public static class HandGraphs
     /// <summary>Own-gesture head outputs: "not one of mine" + up to 7 gestures you taught HandGI.</summary>
     public const int MaxClasses = 8;
     public const int MaxOwnGestures = MaxClasses - 1;
-    /// <summary>The static signs in <see cref="Gestures.ReadyGestures.All"/>, including tilted and side-on hands.</summary>
-    public const int ReadyMadeCount = 18;
+    /// <summary>The static signs in <see cref="Gestures.ReadyGestures.All"/>, including measured palm directions.</summary>
+    public const int ReadyMadeCount = 22;
     /// <summary>All gestures of a profile: the ready-made signs plus yours.</summary>
     public const int MaxGestures = ReadyMadeCount + MaxOwnGestures;
     public const int Hidden1 = 64;

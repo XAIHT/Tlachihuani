@@ -8,7 +8,8 @@ namespace HandGI.Core.Vision;
 /// For every output pixel the graph computes its source position through a 2×3 affine matrix
 /// (letterbox, rotated hand crop, preview scale/mirror), gathers the raw bytes it needs
 /// (NV12 / YUY2 / BGRA / RGBA / Gray), interpolates bilinearly and converts YUV to RGB.
-/// Only the sampled pixels are ever converted; the full frame is never touched by the CPU.
+/// Only the sampled pixels are converted. The tracker filters widespread impulse noise
+/// in the native pixel layout before sampling, leaving the preview unchanged.
 /// Every value is a plain row of P numbers. ONNX Runtime's processor code works through a row in fast
 /// blocks, but takes a [P,1] column one number at a time, which made the sampling slower than the models.
 ///

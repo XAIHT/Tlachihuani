@@ -170,6 +170,23 @@ internal static class StaticSignSettingsChecks
                 Capture(panel, output, "taught-use-profile");
             });
             Require(taught.Decision is null && Saved(taught).Decision is null, "The taught sign did not resume inheritance.");
+            var palms = profile.Classes.Where(c => c.Ready?.Source == ReadySignSource.PalmDirection).ToArray();
+            Require(palms.Length == 4, "Expected four separate static palm directions.");
+            foreach (var (index, palm) in palms.Index())
+            {
+                Require(All(settings).Any(c => c.AccessibleRole == AccessibleRole.Graphic && c.AccessibleName == palm.Name) &&
+                    All(settings).OfType<CheckBox>().Single(c => c.AccessibleName == $"{palm.Name} on") is { Enabled: true, Checked: false },
+                    $"{palm.Name} needs a picture and an unchecked, usable switch.");
+                Edit(settings, palm, save: true, panel =>
+                {
+                    Require(panel.Value is null && Field(panel, "Confirmation").Value == 3, $"{palm.Name} inherited another sign's settings.");
+                    Field(panel, "Confirmation").Value = 5 + index;
+                });
+            }
+            foreach (var (index, palm) in palms.Index())
+                Require(Saved(palm) is { Enabled: false, Action: GestureAction.None, Decision: { } rules } && rules.EnterFrames == 5 + index,
+                    $"Changing {palm.Name} settings lost its independent confirmation count or assigned an action.");
+            Capture(settings, output, "static-palm-directions");
             CheckThumb();
             string copy = Path.Combine(isolated, "another.handgi.json");
             using (File.Open(AppPaths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))

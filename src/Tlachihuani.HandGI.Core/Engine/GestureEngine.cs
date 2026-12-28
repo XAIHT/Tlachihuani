@@ -33,7 +33,7 @@ public sealed class GestureEngine : IAsyncDisposable
     private readonly IKeySink _keys;
     private long _decisionGeneration;
     private volatile bool _staticHand;
-    private string? _staticSideSign;
+    private string? _staticExclusiveSign;
     private readonly object _stateGate = new();
     private readonly object _reportGate = new();
     private readonly GestureObservationBuffer _gestureObservations = new();
@@ -215,11 +215,10 @@ public sealed class GestureEngine : IAsyncDisposable
     private bool SequenceOwnsStaticSign()
     {
         var reserved = Volatile.Read(ref _sequenceSigns);
-        // A measured edge-on sign is exclusive. Reserve it by its own name, even if
-        // the original model called it Open hand, a thumb or None. Do not act on a
-        // guessed side while the tracker has no matching anatomical lane.
-        if (_staticSideSign is { } sign)
-            return sign == HandFrame.LeftSideHand
+        // Reserve an exclusive joint-based pose by its own name, even if the model
+        // called it Open hand, a thumb or None. Require a matching anatomical lane.
+        if (_staticExclusiveSign is { } sign)
+            return sign is HandFrame.LeftSideHand or HandFrame.LeftPalmUp or HandFrame.LeftPalmDown
                 ? !_leftHand.HasHand || reserved.Left.Contains(sign)
                 : !_rightHand.HasHand || reserved.Right.Contains(sign);
         // Static recognition can retain an unassigned primary crop while anatomical
@@ -704,7 +703,7 @@ public sealed class GestureEngine : IAsyncDisposable
         var active = _active;
         bool singleHand = clearHand && !(_leftHand.HasHand && _rightHand.HasHand);
         var shape = singleHand ? StaticShape(layout) : default;
-        _staticSideSign = shape.SideSign;
+        _staticExclusiveSign = shape.ExclusiveSign;
         bool staticHand = singleHand && !shape.UnassignedSideHand && !SequenceOwnsStaticSign();
         _staticHand = staticHand;
         if (staticHand) _fusion.Fuse(active, _gestures, _obs.Ready, _obs.Own, _obs.Embedding, _fused, shape);

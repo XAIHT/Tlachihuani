@@ -1,6 +1,12 @@
-# Implementation status · 1.12.0
+# Implementation status · 1.13.0
 
-Latest version: **[1.12.0](releases/v1.12.0.md)**, released 27 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.13.0](releases/v1.13.0.md)**, released 27 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.13.0 · HandGI palm up and palm down · 27 December 2026
+
+The [four horizontal palm signs](handgi.md#palm-up-and-palm-down) bring Statics to 22 built-in signs and Dynamics to 15 named choices per hand. All four start disabled in Statics. They work in sequences, Practice, window locks and modifier holds. Saved assignments and the seven starter sequences are unchanged. The [adaptive filter](handgi.md#picture-noise) processes a copy of noisy frames and preserves the preview.
+
+The [first fit](verification/2026-12-27-handgi-palm-directions.md) and [retraining comparison](verification/2026-12-27-handgi-palm-retraining.md) used the camera-off tracker. Correct DirectML readings rose from 799 to 850 of 1,188 labeled frames, including 149 of 226 for **Left-Palm-Down Hand**, up from 121. There were 328 misses and 10 tilted readings. Both hands retained their labels on 4,057 frames from six older recordings. Added noise still produced five incorrect CPU readings. These are replay results on calibration material. Live two-hand transitions, installed shortcut delivery and performance on other hardware need separate checks.
 
 ## 1.12.0 · HandGI side hands and camera noise · 27 December 2026
 
@@ -274,7 +280,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.12.0](releases/v1.12.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.13.0](releases/v1.13.0.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -287,7 +293,7 @@ Manual services and Control Panel removal are carried forward. Their earlier
 package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.12.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.13.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -364,7 +370,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.12.0 feature inventory.
+historical list as the current 1.13.0 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

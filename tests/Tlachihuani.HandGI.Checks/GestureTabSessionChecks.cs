@@ -35,7 +35,7 @@ internal static class GestureTabSessionChecks
                     replay.Advance(separate: false);
                     replay.Advance(separate: true);
                     replay.ReversedCtrl();
-                    replay.SideHandLocks();
+                    replay.MeasuredHandLocks();
                     replay.MultipleTriggers();
                     replay.Interruptions();
                     replay.KeySafety();
@@ -179,6 +179,7 @@ internal static class GestureTabSessionChecks
         private GestureObservation Frame(string? left, string? right)
         {
             static GestureObservedHand Hand(string? sign, long id) => sign is null ? default :
+                IsPalmDirection(sign) ? GestureRuntimeChecks.ObservedPalm(sign) :
                 new(true, id, sign, IsSideHand(sign) ? 1f : .95f, id == 1 ? .25f : .75f, .5f, !IsSideHand(sign))
                 { Upright = !IsTilted(sign), OpenShape = sign == Palm || IsTilted(sign), FistShape = sign == Fist };
             now += 500_000;
@@ -276,35 +277,50 @@ internal static class GestureTabSessionChecks
             Console.WriteLine("PASS different signs advance the same Alt hold and a queued Tab expires on release");
         }
 
-        internal void SideHandLocks()
+        internal void MeasuredHandLocks()
         {
-            foreach (var key in new[] { GestureModifier.Alt, GestureModifier.Ctrl })
-            foreach (bool right in new[] { false, true })
+            foreach (var (left, right, turnedLeft, turnedRight) in new[]
             {
-                var owner = Shortcut(LeftSideHand, RightSideHand,
-                    right ? GestureModifier.None : key, right ? key : GestureModifier.None,
+                (LeftSideHand, RightSideHand, Palm, Palm),
+                (LeftPalmUp, RightPalmDown, LeftPalmDown, RightPalmUp),
+                (LeftPalmDown, RightPalmUp, LeftPalmUp, RightPalmDown)
+            })
+            foreach (var key in new[] { GestureModifier.Alt, GestureModifier.Ctrl })
+            foreach (bool holdRight in new[] { false, true })
+            {
+                var owner = Shortcut(left, right,
+                    holdRight ? GestureModifier.None : key, holdRight ? key : GestureModifier.None,
                     key == GestureModifier.Alt ? GestureDesktopAction.AltTab : GestureDesktopAction.CtrlTab);
-                owner.Name = $"Switch with {key} on the {(right ? "right" : "left")}";
+                owner.Name = $"Switch with {key} on {(holdRight ? right : left)}";
                 Configure(owner);
-                var sides = app.Profile.Classes.Where(c => IsSideHand(c.Ready?.Name)).ToArray();
-                Require(sides.Length == 2 && sides.All(c => c.Locked && c.LockedBy.Contains(owner.Name)),
-                    "Both side signs must be reserved in Statics.");
+                var reserved = app.Profile.Classes.Where(c => c.Locked).ToArray();
+                Require(reserved.Select(c => c.Ready?.Name).ToHashSet().SetEquals([left, right]) &&
+                    reserved.All(c => c.LockedBy.Contains(owner.Name)), $"Wrong static reservations for {owner.Name}.");
                 ushort code = key == GestureModifier.Alt ? Alt : Ctrl;
-                Show(LeftSideHand, RightSideHand, 10);
+                Show(left, right, 10);
                 Expect(code, 1);
                 Require(app.Log.Tail().Any(line => line.Contains(owner.Name) &&
-                    line.Contains($"Finish L={LeftSideHand}, R={RightSideHand}")),
-                    "The HandGI action log must identify both side signs and their hands.");
-                Show(right ? Palm : LeftSideHand, right ? RightSideHand : Palm, 8);
+                    line.Contains($"Finish L={left}, R={right}")), $"Missing hands in the action log for {owner.Name}.");
+                Show(holdRight ? turnedLeft : left, holdRight ? right : turnedRight, 8);
                 Expect(code, 1);
-                Show(LeftSideHand, RightSideHand, 8);
+                Show(left, right, 8);
                 Expect(code, 2);
-                Show(right ? LeftSideHand : Palm, right ? Palm : RightSideHand, 8);
+                Show(holdRight ? left : turnedLeft, holdRight ? turnedRight : right, 8);
                 Expect(code, 2, released: true);
+                using (app.SuspendGestureActions())
+                {
+                    app.BeginGesturePractice(owner.Id);
+                    Show(left, right, 10, armed: false);
+                    var match = app.TakePracticeCompletion()?.Completion;
+                    Require(match is not null && match.LeftSign == left && match.RightSign == right && app.TakePracticeCompletion() is null,
+                        $"Practice failed to recognize {owner.Name} exactly once.");
+                    Expect(code, 2, released: true);
+                    app.EndGesturePractice();
+                }
                 app.GestureLibrary.Remove(owner.Id);
-                Require(sides.All(c => !c.Locked), "Removing the gesture left a side sign reserved.");
+                Require(reserved.All(c => !c.Locked), $"Removing {owner.Name} left a static sign reserved.");
             }
-            Console.WriteLine("PASS either side hand holds Alt or Ctrl across two taps, releases on turning palm-forward and logs both signs");
+            Console.WriteLine("PASS side hands and palm directions hold Alt or Ctrl across two taps, release on turning, log both signs and practice without input");
         }
 
         internal void ReversedCtrl()

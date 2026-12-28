@@ -17,6 +17,7 @@ internal static class OptionalHandChecks
         {
             ("both hand choices distinguish absence, indifference and an unfinished selection", Choices),
             ("left-only and right-only sequences require the opposite hand to be absent", OneHandSequences),
+            ("palm turns complete on the same tracked hand with the other hand absent or ignored", PalmTurns),
             ("a visible unrecognized hand is not absent", AbsenceIsNotUnrecognized),
             ("uncertain hand assignment cannot certify absence but may be ignored", UncertainPresence),
             ("ignored hand visibility, identity and confidence do not interrupt dwell", IgnoredHandChanges),
@@ -62,14 +63,15 @@ internal static class OptionalHandChecks
         => GestureRuntimeChecks.Definition(stages);
     private static void Choices()
     {
-        // Eight shared signs, four hand frames, four tilts and two side hands.
-        Require(GestureStateMachine.Signs.Count == 18 && GestureStateMachine.Signs.Count(GestureHandCondition.IsTilted) == 4 &&
+        // Eight shared signs, four hand frames, four tilts, two side hands and four palm directions.
+        Require(GestureStateMachine.Signs.Count == 22 && GestureStateMachine.Signs.Count(GestureHandCondition.IsTilted) == 4 &&
             GestureStateMachine.Signs.Count(GestureHandCondition.IsSideHand) == 2 &&
+            GestureStateMachine.Signs.Count(GestureHandCondition.IsPalmDirection) == 4 &&
             !GestureStateMachine.Signs.Contains(Absent) && !GestureStateMachine.Signs.Contains(Any),
-            "The sign catalog must contain all eighteen signs and exclude presence conditions.");
-        Require(GestureStateMachine.HandConditions.Count == 21 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any) &&
+            "The sign catalog must contain all twenty-two signs and exclude presence conditions.");
+        Require(GestureStateMachine.HandConditions.Count == 25 && GestureStateMachine.HandConditions.Contains(Absent) && GestureStateMachine.HandConditions.Contains(Any) &&
             GestureStateMachine.HandConditions.Contains(GestureHandCondition.Present) && !GestureStateMachine.Signs.Contains(GestureHandCondition.Present),
-            "The twenty-one editor choices are incomplete.");
+            "The twenty-five editor choices are incomplete.");
         var incomplete = new GestureStateMachine(); incomplete.AddState(null, "Thumb up", 0, 0);
         Require(incomplete.Validate() is not null, "An unselected hand silently became absent or indifferent.");
     }
@@ -88,6 +90,32 @@ internal static class OptionalHandChecks
                 "Absent hand leaked a tracked identity into completion.");
         }
     }
+    private static void PalmTurns()
+    {
+        foreach (var (right, up, down) in new[]
+        {
+            (false, GestureHandCondition.LeftPalmUp, GestureHandCondition.LeftPalmDown),
+            (true, GestureHandCondition.RightPalmUp, GestureHandCondition.RightPalmDown)
+        })
+        foreach (string other in new[] { Absent, Any })
+        {
+            var definition = right ? Definition((other, up), (other, down)) : Definition((up, other), (down, other));
+            var replay = new Replay(definition);
+            var palmUp = AppController.Sample(GestureRuntimeChecks.ObservedPalm(up));
+            var palmDown = AppController.Sample(GestureRuntimeChecks.ObservedPalm(down));
+            GestureRuntimeResult Hold(GestureHandSample hand, GestureHandSample opposite) =>
+                right ? replay.Hold(opposite, hand) : replay.Hold(hand, opposite);
+            var incidental = Hand("Thumb up", 3);
+            if (other == Absent)
+                Require(Hold(palmUp, incidental).MatchCount == 0, $"A visible second hand satisfied {other} during {up}.");
+            Require(Hold(palmUp, other == Absent ? Missing : incidental).MatchCount == 1, $"Missed {up} with {other}.");
+            Require(Hold(palmUp, Missing).Completion is null, $"Holding {up} also matched {down}.");
+            var finish = Hold(palmDown, Missing).Completion;
+            Require(finish is not null && finish.LeftSign == (right ? other : down) && finish.RightSign == (right ? down : other),
+                $"The turn to {down} with {other} did not finish the gesture.");
+        }
+    }
+
     private static void AbsenceIsNotUnrecognized()
     {
         foreach (bool right in new[] { false, true })

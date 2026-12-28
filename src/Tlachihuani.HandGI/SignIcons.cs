@@ -1,6 +1,7 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // tlachihuani:trace-off (drawn on every repaint of the sign lists and the gesture diagram)
 using System.Drawing.Drawing2D;
+using Tlachihuani.Tray;
 
 namespace HandGI.App;
 
@@ -60,6 +61,20 @@ internal static class SignIcons
         new([P(61, 61), P(61, 43), P(60, 29)], 9.5f),
         new([P(43, 77), P(33, 66), P(28, 53)], 12),
     ]);
+
+    // A flat right hand seen slightly from above. The fingers point inward and the thumb
+    // is on the near edge when the palm faces up. Turning it over reveals the nails.
+    private static readonly Hand PalmUpHand = new(
+        [P(94, 48), P(80, 47), P(65, 42), P(54, 42), P(48, 45), P(43, 59), P(46, 72),
+         P(54, 77), P(69, 79), P(80, 76), P(94, 75)],
+    [
+        new([P(55, 45), P(26, 45)], 8.6f),
+        new([P(50, 54), P(15, 54)], 9.6f),
+        new([P(48, 63), P(10, 63)], 10),
+        new([P(51, 72), P(16, 72)], 9.6f),
+        new([P(76, 73), P(63, 82), P(44, 88)], 11),
+    ]);
+    private static readonly Hand PalmDownHand = Flip(PalmUpHand);
 
     private static readonly Hand PeaceHand = new(UprightPalm,
     [
@@ -154,6 +169,10 @@ internal static class SignIcons
             "Back to camera, fingers together at an angle, thumb out",
         GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand =>
             "Edge toward camera, fingers together and pointing up",
+        GestureHandCondition.LeftPalmUp or GestureHandCondition.RightPalmUp =>
+            "Hand open and flat, palm facing the ceiling",
+        GestureHandCondition.LeftPalmDown or GestureHandCondition.RightPalmDown =>
+            "Hand open and flat, palm facing the floor",
         GestureHandCondition.ClawOpen => "Thumb apart from the index tip, other fingers up",
         GestureHandCondition.ClawClosed => "Thumb tip on the index tip, other fingers up: the grip",
         GestureHandCondition.FrontLeftFrame => "Palm, index pointing right, thumb down: upper left corner",
@@ -165,6 +184,13 @@ internal static class SignIcons
         GestureHandCondition.Indifferent => "This hand is ignored, visible or not",
         _ => "",
     };
+
+    // Static rows and action lines have no observed hand. Use the sign's own side when it specifies one.
+    internal static void Draw(Graphics g, string picture, Rectangle bounds, bool leftHand = false)
+    {
+        bool left = leftHand || !GestureHandCondition.Suits(picture, rightHand: true);
+        Draw(g, picture, bounds, left, left ? Studio.AccentHover : GestureGraphCanvas.RightColor);
+    }
 
     /// <summary>Draws the picture of <paramref name="condition"/> centred in <paramref name="bounds"/>.</summary>
     internal static void Draw(Graphics g, string? condition, RectangleF bounds, bool leftHand, Color accent)
@@ -212,6 +238,14 @@ internal static class SignIcons
             case "Thumb down": DrawHand(g, ThumbDownHand, box, mirror, Skin); break;
             case GestureHandCondition.LeftSideHand or GestureHandCondition.RightSideHand:
                 DrawHand(g, SideHand, box, condition == GestureHandCondition.LeftSideHand, Skin);
+                break;
+            case GestureHandCondition.LeftPalmUp or GestureHandCondition.RightPalmUp:
+            case GestureHandCondition.LeftPalmDown or GestureHandCondition.RightPalmDown:
+                mirror = condition is GestureHandCondition.LeftPalmUp or GestureHandCondition.LeftPalmDown;
+                bool down = condition is GestureHandCondition.LeftPalmDown or GestureHandCondition.RightPalmDown;
+                DrawHand(g, down ? PalmDownHand : PalmUpHand, box, mirror, Skin);
+                if (down) BackMarks(g, box, mirror, accent, PalmDownHand.Limbs, [P(55, 55), P(50, 46), P(48, 37), P(51, 28)]);
+                PalmArrow(g, box, down, accent);
                 break;
             case GestureHandCondition.ClawOpen:
                 DrawHand(g, ClawOpenHand, box, mirror, Skin);
@@ -359,6 +393,17 @@ internal static class SignIcons
             var at = Map(point, box, mirror);
             g.FillEllipse(knuckle, at.X - r, at.Y - r, r * 2, r * 2);
         }
+    }
+
+    // The arrow sits on the palm side, pointing toward the ceiling or floor regardless of the hand.
+    private static void PalmArrow(Graphics g, RectangleF box, bool down, Color accent)
+    {
+        PointF At(float x, float y) => Map(P(x, down ? 100 - y : y), box, false);
+        PointF[] arrow = [At(50, 4), At(68, 21), At(56, 21), At(56, 34), At(44, 34), At(44, 21), At(32, 21)];
+        using var edge = new Pen(Color.FromArgb(210, 12, 18, 26), Math.Max(1f, .03f * box.Width)) { LineJoin = LineJoin.Round };
+        using var fill = new SolidBrush(accent);
+        g.DrawPolygon(edge, arrow);
+        g.FillPolygon(fill, arrow);
     }
 
     // Hand frame: the corner of the window that the index finger and the thumb enclose, in the lane colour.

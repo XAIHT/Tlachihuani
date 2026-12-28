@@ -159,23 +159,31 @@ internal static class GripPointChecks
             var point = preview.SampleCorner;
             Require(preview.Holding && Near(point.X, x) && Near(point.Y, y),
                 $"First lock for {left} / {right} placed the upper-left at {point}, expected ({x}, {y}).");
-            // Turning a side hand palm-forward ends the normal lock after the usual release delay.
-            if ((GestureHandCondition.IsSideHand(left) && right == ignore) ||
-                (GestureHandCondition.IsSideHand(right) && left == ignore))
+            // Turn a side hand forward or flip a horizontal palm on the same track.
+            if ((GestureHandCondition.IsExclusivePose(left) && right == ignore) ||
+                (GestureHandCondition.IsExclusivePose(right) && left == ignore))
             {
                 var held = new GrabTracker(result.Completion!, frame);
                 long start = frame.TimestampMilliseconds;
                 bool isLeft = right == ignore;
                 GestureFrame Turn(long sequence, long ms)
                 {
-                    var palm = new GestureHandSample(true, isLeft ? 1 : 2, "Open hand", .99f, .5f, .5f)
-                        { Upright = true, PalmFacing = true, OpenShape = true };
+                    string turned = (isLeft ? left : right) switch
+                    {
+                        GestureHandCondition.LeftPalmUp => GestureHandCondition.LeftPalmDown,
+                        GestureHandCondition.LeftPalmDown => GestureHandCondition.LeftPalmUp,
+                        GestureHandCondition.RightPalmUp => GestureHandCondition.RightPalmDown,
+                        GestureHandCondition.RightPalmDown => GestureHandCondition.RightPalmUp,
+                        _ => "Open hand"
+                    };
+                    var palm = Pose(turned, isLeft ? 1 : 2, .5f, .5f) with
+                        { Upright = turned == "Open hand", PalmFacing = turned == "Open hand", OpenShape = turned == "Open hand" };
                     return new(sequence, start + ms, isLeft ? palm : Gone, isLeft ? Gone : palm);
                 }
                 Require(held.Update(frame with { Sequence = 3, TimestampMilliseconds = start + 30 }) == GrabHold.Held &&
                     held.Update(Turn(4, 60)) == GrabHold.Slipping &&
                     held.Update(Turn(5, 60 + GrabTracker.ReleaseMilliseconds)) == GrabHold.Released,
-                    $"Turning palm-forward did not release the side lock for {left} / {right}.");
+                    $"Turning the palm did not release the window lock for {left} / {right}.");
             }
             checks++;
         }
@@ -185,7 +193,7 @@ internal static class GripPointChecks
             bool joint = GestureHandCondition.IsJointSign(sign);
             bool claw = GestureHandCondition.IsClaw(sign);
             var corner = GestureHandCondition.Corner(sign);
-            return new(true, id, joint ? null : sign, .99f, joint ? .5f : x, joint ? .5f : y)
+            return new(true, id, joint ? null : sign, GestureHandCondition.IsExclusivePose(sign) ? 1f : .99f, joint ? .5f : x, joint ? .5f : y)
             {
                 ClawClosed = sign == GestureHandCondition.ClawClosed,
                 ClawOpen = sign == GestureHandCondition.ClawOpen,

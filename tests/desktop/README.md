@@ -1,6 +1,6 @@
 # Visible desktop checks
 
-For the **[1.12.0](../../docs/releases/v1.12.0.md)** workspace, use
+For the **[1.13.0](../../docs/releases/v1.13.0.md)** workspace, use
 [the headed table/recovery harness](torrenter-table.md). Its 48 passing checks
 are documented in the [10 November record](../../docs/verification/2026-11-10-torrenter-recovery.md).
 It does not build or install the product.
@@ -47,7 +47,9 @@ Results: [19 November record](../../docs/verification/2026-11-19-xaiht-link.md).
 
 | Check | What it measures |
 |---|---|
-| `--tilt-checks` | Checks upright and tilted poses, transitions from each side hand to the other 16 signs, duplicate fingertip detections and shortcut delivery with simulated keys. |
+| `--tilt-checks` | Checks upright, tilted and horizontal palms, transitions from side hands, noise filtering, duplicate fingertip detections and shortcut delivery with simulated keys. |
+| `--palm-replay <output> <device> --photos <paths...>` | Use `cpu` or `gpu` and the 43 photos in [capture order](../../docs/verification/2026-12-27-handgi-palm-directions.md#pictures-and-recordings). Repeat with `--noise`. Count misses and wrong signs separately for originals and reflections. |
+| `--palm-replay <output> gpu --short-video` or `--long-video` | Pipe 509 or 1,179 packed BGRA frames at 1920 × 1080 through standard input. Compare the [labeled intervals and six older recordings](../../docs/verification/2026-12-27-handgi-palm-retraining.md#replaying-the-checks). The older clips require a separate per-frame comparison. |
 | `--side-replay <output> <device> <input> <left...> <right...> <tilted...>` | Use `cpu` or `gpu` with the packed BGRA recording or `--noise` in place of the recording. Pass nine left, eight right and twelve tilted photos in [fixture order](../../docs/verification/2026-12-27-handgi-side-hands.md#repeating-the-checks). Keep private media outside Git. |
 | `--real-hand-replay <output> <fixtures>` | Checks other gestures and empty pictures for false side-hand detections using [public hand photographs](../../docs/verification/2026-12-27-handgi-side-hands.md#compatibility-and-controls). |
 | `--tab-sessions <output>` | Holds Alt or Ctrl while the other hand repeats or changes signs. Checks both side-hand names in the log and release after a palm turn, pause, stalled frames or identity loss. |
