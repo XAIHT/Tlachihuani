@@ -1,8 +1,10 @@
 # HandGI engine
 
-[Tlachihuani 1.14.1](../../docs/releases/v1.14.1.md) · Released 28 December 2026
+[Tlachihuani 1.14.2](../../docs/releases/v1.14.2.md) · Released 29 December 2026
 
 The [HandGI](../../docs/handgi.md) engine captures pictures and identifies each hand. The [signed-in-user application](../Tlachihuani.HandGI/README.md) evaluates the user’s gesture sequences from those observations and sends desktop actions.
+
+[FlatHandEvidence](Vision/FlatHandEvidence.cs) and [PalmNetworks](Vision/PalmNetworks.cs) help separate flat palms from open claws. [HandTracker](Vision/HandTracker.cs) can recheck a weak observation in a narrower crop of the same picture. The [recorded comparison](../../docs/verification/2026-12-29-handgi-palm-continuity.md) counts missing tracks separately from incorrect signs.
 
 - **Capture**: the camera ([CameraCapture.cs](Capture/CameraCapture.cs)).
 - **Vision**: palm detection and 21 hand landmarks, with [two-hand track identity](Vision/TwoHandIdentityTracker.cs). [OpenPalmEvidence](Vision/OpenPalmEvidence.cs) checks finger extension. [SideHandEvidence](Vision/SideHandEvidence.cs) checks for an upright hand with the little-finger edge toward the camera. [TiltEvidence](Vision/TiltEvidence.cs) measures finger direction in camera pixels. It reserves up to 12° from vertical for upright poses and 18° through 100° for tilted poses. When handedness is uncertain, two depth measurements can help distinguish the palm from the back. [ClawEvidence](Vision/ClawEvidence.cs) measures **Claw open** and **Claw closed** from the joints alone, [CornerEvidence](Vision/CornerEvidence.cs) does the same for the four hand frames, and [FrameRoom](Vision/FrameRoom.cs) measures how far a hand can move before the camera stops seeing what a held sign needs; all three read the hand model’s joints, never the camera picture.

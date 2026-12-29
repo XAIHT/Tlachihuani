@@ -49,6 +49,9 @@ public sealed class HandObservation
     internal float CropAspect = 1f;
     internal bool Enhanced;
     internal bool NoiseRecovery;
+    // Assigned only after identity, filtering and crop history have been committed.
+    internal PalmNetworks.Scores PalmScores;
+    internal PalmNetworks.Scores SweepScores;
     public double PalmMs;
     public double HandMs;
     public int GpuRuns;
@@ -74,6 +77,8 @@ public sealed class HandObservation
         CropAspect = 1f;
         Enhanced = false;
         NoiseRecovery = false;
+        PalmScores = default;
+        SweepScores = default;
         PalmMs = 0;
         HandMs = 0;
         GpuRuns = 0;
@@ -96,6 +101,8 @@ public sealed class HandObservation
         destination.CropAspect = CropAspect;
         destination.Enhanced = Enhanced;
         destination.NoiseRecovery = NoiseRecovery;
+        destination.PalmScores = PalmScores;
+        destination.SweepScores = SweepScores;
         destination.PalmMs = PalmMs;
         destination.HandMs = HandMs;
         destination.GpuRuns = GpuRuns;
@@ -258,6 +265,7 @@ public sealed class HandTracker : IDisposable
 
     /// <summary>A detected hand could not be assigned confidently to an anatomical lane.</summary>
     public bool HasUnassignedHand { get; private set; }
+    internal bool WithheldBackground { get; private set; }
 
     /// <summary>
     /// While one hand is tracked, every Nth picture is searched for a second one (1 = each picture). A slow
@@ -444,9 +452,21 @@ public sealed class HandTracker : IDisposable
         else HasUnassignedHand |= _searchUncertain;
         Remember(0, left, _previousLeft);
         Remember(1, right, _previousRight);
+        // Confirm a weak single hand on these pixels only. Keep the original
+        // observation for next-frame tracking, identity and noise decisions.
+        if (!HasUnassignedHand && left.HasHand != right.HasHand)
+            ConfirmFlatHand(frame, left.HasHand ? left : right, left.HasHand ? 0 : 1, ref handMs, ref runs);
+        RefinePalms(original, left, right, HasUnassignedHand, ref handMs, ref runs);
+        if (count == 0 && !HasUnassignedHand && !left.HasHand && !right.HasHand)
+            ReviewMissingPalm(original, left, right, ref handMs, ref runs);
+        // Only review final measurements. Never train the next crop on a
+        // decision made here, or resurrect a withheld track via the fallback.
+        WithheldBackground = ReviewOutput(left, 0, _layout.Width, _layout.Height);
+        WithheldBackground |= ReviewOutput(right, 1, _layout.Width, _layout.Height);
+        HasUnassignedHand |= WithheldBackground;
         HandObservation? selected = left.HasHand && left.TrackId == _primaryTrackId ? left
             : right.HasHand && right.TrackId == _primaryTrackId ? right
-            : right.HasHand ? right : left.HasHand ? left : count == 1 ? _candidates[0] : null;
+            : right.HasHand ? right : left.HasHand ? left : count == 1 && !WithheldBackground ? _candidates[0] : null;
         if (selected is not null) selected.CopyTo(primary);
         _primaryTrackId = primary.TrackId;
         primary.PalmMs = palmMs;
@@ -638,6 +658,151 @@ public sealed class HandTracker : IDisposable
             if (ReadProfile(frame, adjusted, observation, observation, -1)) return true;
         }
         return false;
+    }
+
+    private void ConfirmFlatHand(OrtValue frame, HandObservation hand, int side, ref double handMs, ref int runs)
+    {
+        int width = _layout!.Width, height = _layout.Height;
+        if (!FlatHandEvidence.NeedsConfirmation(hand, width, height, side)) return;
+        // Bring the foreshortened fingers into view with one narrower crop.
+        // Reflect the angle with the lane. Do not invert the original image.
+        var roi = HandGeometry.FromLandmarks(hand.Landmarks);
+        var crop = roi with { Rotation = roi.Rotation + (side == 0 ? -.25f : .25f) };
+        bool valid = RunHandCrop(frame, crop, _refinedCrop, aspect: .82f);
+        // Both views came from the same frame, before the filter counter advanced.
+        _refinedCrop.NoiseRecovery = hand.NoiseRecovery;
+        handMs += _refinedCrop.HandMs;
+        runs += _refinedCrop.GpuRuns;
+        hand.HandMs += _refinedCrop.HandMs;
+        hand.GpuRuns += _refinedCrop.GpuRuns;
+        if (!valid || !FlatHandEvidence.Confirms(hand, _refinedCrop, width, height, side)) return;
+
+        _refinedCrop.TrackId = hand.TrackId;
+        _refinedCrop.Detected = hand.Detected;
+        _refinedCrop.PalmScore = hand.PalmScore;
+        _refinedCrop.PalmMs = hand.PalmMs;
+        _refinedCrop.HandMs = hand.HandMs;
+        _refinedCrop.GpuRuns = hand.GpuRuns;
+        _refinedCrop.CopyTo(hand);
+    }
+
+    // This last pass cannot feed its own prediction back into the next crop.
+    // Use the raw picture for a second look at fingers lost to the median.
+    internal void RefinePalms(OrtValue original, HandObservation left, HandObservation right,
+        bool uncertain, ref double handMs, ref int runs)
+    {
+        if (left.HasHand) left.PalmScores = PalmNetworks.Evaluate(left, 0);
+        if (right.HasHand) right.PalmScores = PalmNetworks.Evaluate(right, 1);
+        if (uncertain || left.HasHand && right.HasHand) return;
+
+        // If a tracked crop just failed, its box may guide a new measurement.
+        // Never coast on a withheld identity, an unresolved second hand or the
+        // result of this retry. No predicted point is published.
+        bool missing = !left.HasHand && !right.HasHand;
+        if (missing && (_previousLeft.HasHand == _previousRight.HasHand)) return;
+        int side = (missing ? _previousLeft : left).HasHand ? 0 : 1;
+        var output = side == 0 ? left : right;
+        var source = missing ? (side == 0 ? _previousLeft : _previousRight) : output;
+        if (missing)
+        {
+            if (_missed[side] is < 1 or > 2 || !PalmNetworks.Evaluate(source, side).Supports) return;
+        }
+        else if (source.Presence >= HandFrame.ClearPresence || !source.PalmScores.Supports) return;
+
+        int width = _layout!.Width, height = _layout.Height;
+        if (source.TrackId <= 0 || !FlatHandEvidence.SuitableForReview(source, width, height, side)) return;
+        var roi = HandGeometry.FromLandmarks(source.Landmarks);
+        if (!HandGeometry.IsUsable(roi, width, height)) return;
+        // A lost track has already failed at this angle. Reflect the model
+        // input for that case. RunHandCrop maps the side back to camera space.
+        bool valid = RunHandCrop(original, roi, _refinedCrop, aspect: missing ? -.72f : .82f);
+        handMs += _refinedCrop.HandMs;
+        runs += _refinedCrop.GpuRuns;
+        if (!missing)
+        {
+            output.HandMs += _refinedCrop.HandMs;
+            output.GpuRuns += _refinedCrop.GpuRuns;
+        }
+        if (!valid || _refinedCrop.Presence < HandFrame.ClearPresence) return;
+        _refinedCrop.NoiseRecovery |= source.NoiseRecovery;
+        _refinedCrop.PalmScores = PalmNetworks.Evaluate(_refinedCrop, side);
+        if (!_refinedCrop.PalmScores.Supports ||
+            !FlatHandEvidence.Confirms(source, _refinedCrop, width, height, side)) return;
+        _refinedCrop.TrackId = source.TrackId;
+        if (!missing)
+        {
+            _refinedCrop.Detected = source.Detected;
+            _refinedCrop.PalmScore = source.PalmScore;
+            _refinedCrop.PalmMs = source.PalmMs;
+            _refinedCrop.HandMs = source.HandMs;
+            _refinedCrop.GpuRuns = source.GpuRuns;
+        }
+        _refinedCrop.CopyTo(output);
+    }
+
+    // A failed crop still has a location for up to CoastPictures. Take at most
+    // two fresh views, only on an empty, undisputed frame. Never seed another
+    // retry, extend the lifetime of a track or publish the previous joints.
+    private void ReviewMissingPalm(OrtValue original, HandObservation left, HandObservation right,
+        ref double handMs, ref int runs)
+    {
+        if (_previousLeft.HasHand == _previousRight.HasHand) return;
+        int side = _previousLeft.HasHand ? 0 : 1;
+        var prior = side == 0 ? _previousLeft : _previousRight;
+        if (_missed[side] is < 1 or > CoastPictures || prior.TrackId <= 0 ||
+            !PalmNetworks.Evaluate(prior, side).Supports || !PalmNetworks.Sweep(prior, side).Supports) return;
+        int width = _layout!.Width, height = _layout.Height;
+        var roi = HandGeometry.FromLandmarks(prior.Landmarks);
+        if (!HandGeometry.IsUsable(roi, width, height)) return;
+
+        bool uncertain = false;
+        for (int view = 0; view < 2; view++)
+        {
+            float turn = (side == 0 ? .30f : -.30f) * (view == 0 ? 1 : -1);
+            var crop = roi with { Rotation = roi.Rotation + turn };
+            var fresh = _refinedCrop;
+            bool valid = RunHandCrop(original, crop, fresh, aspect: view == 0 ? -1f : -.76f);
+            handMs += fresh.HandMs;
+            runs += fresh.GpuRuns;
+            if (!valid) continue;
+            fresh.NoiseRecovery |= prior.NoiseRecovery;
+            if (!FlatHandEvidence.SuitableForReview(fresh, width, height, side) ||
+                !TwoHandIdentityTracker.SamePhysicalHand(prior, fresh)) continue;
+            fresh.PalmScores = PalmNetworks.Evaluate(fresh, side);
+            fresh.SweepScores = PalmNetworks.Sweep(fresh, side);
+            if (!fresh.PalmScores.Supports || !fresh.SweepScores.Supports ||
+                !PalmNetworks.OpenGap(fresh, side).Supports) continue;
+
+            if (fresh.Presence < HandFrame.ClearPresence)
+            {
+                uncertain = true;
+                continue;
+            }
+            if (!FlatHandEvidence.Confirms(prior, fresh, width, height, side)) continue;
+            fresh.TrackId = prior.TrackId;
+            fresh.CopyTo(side == 0 ? left : right);
+            return;
+        }
+        // The current image can disprove absence without proving a sign.
+        if (uncertain) HasUnassignedHand = true;
+    }
+
+    internal static bool ReviewOutput(HandObservation hand, int side, int width, int height)
+    {
+        if (!hand.HasHand || hand.TrackId <= 0) return false;
+        hand.SweepScores = PalmNetworks.Sweep(hand, side);
+        // An empty scene can produce a persistent, high-presence skeleton.
+        // Abstain only on a weak detector proposal with no sign of its own.
+        if (hand.PalmScore is not (> 0 and < .65f) || hand.Ready[0] < .90f ||
+            !hand.SweepScores.Opposes(hand.Handedness) || !hand.PalmScores.Opposes(hand.Handedness) ||
+            !PalmNetworks.Background(hand, side).Supports) return false;
+        for (int i = 1; i < hand.Own.Length; i++)
+            if (hand.Own[i] >= hand.Own[0] && hand.Own[i] > 0) return false;
+        if (HandFrame.Shape(hand, width, height, side) is not
+            { ExclusiveSign: null, Corner: WindowCorner.None, ClawOpen: false, ClawClosed: false,
+              Framing: false, Upright: false, TiltedSign: null, UnassignedSideHand: false }) return false;
+        hand.Clear();
+        return true;
     }
 
     private bool UnnamedPose(HandObservation hand, int lane) =>

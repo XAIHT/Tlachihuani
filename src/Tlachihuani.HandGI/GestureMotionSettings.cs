@@ -124,7 +124,7 @@ internal sealed record GestureMotionSettings
             "Bridge brief unclear readings of this same tracked sign before confirmation. Zero requires consecutive matches.",
             "ms", 0, 200, 1, m => m.PrelockGapMilliseconds, (m, n) => m with { PrelockGapMilliseconds = n }),
         new("Signal", "Missing samples",
-            "How long a confirmed sign can disappear before it unlocks. Use −1 to follow this sign’s lock time.",
+            "Use −1 for lock time plus recovery from one unclear picture on a short lock. Set 0 for no gaps or a positive value for an exact limit.",
             "ms", -1, 5000, 1, m => m.MissingToleranceMilliseconds, (m, n) => m with { MissingToleranceMilliseconds = n }),
         new("Signal", "Keep confidence",
             "Percentage of entry confidence needed to retain a classified sign. Hand frames and claws use joint geometry.",

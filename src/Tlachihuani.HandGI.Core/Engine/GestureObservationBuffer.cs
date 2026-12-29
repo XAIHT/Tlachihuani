@@ -36,6 +36,8 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
     public Vision.FrameRoom? HandRoom { get; init; }
     /// <summary>The hand is tracked, but its picture is too unclear to start a sign (blur, a hand crossing the face).</summary>
     public bool Unclear { get; init; }
+    /// <summary>Weak same-pose evidence for the release latch only.</summary>
+    public bool PossiblePalmDown { get; init; }
 
     internal static GestureObservedHand From(HandFrame hand) => new(hand.HasHand, hand.TrackId, hand.SignName,
         hand.Confidence, hand.CenterX, hand.CenterY, hand.OpenPalmGeometrySupport > 0)
@@ -49,6 +51,7 @@ public readonly record struct GestureObservedHand(bool Visible, long TrackId, st
         ClawRoom = hand.HasHand ? hand.ClawRoom : null, CornerRoom = hand.HasHand ? hand.CornerRoom : null,
         HandRoom = hand.HasHand ? hand.HandRoom : null,
         Unclear = hand.HasHand && hand.Presence is > 0 and < HandFrame.ClearPresence,
+        PossiblePalmDown = hand.HasHand && hand.PossiblePalmDown,
     };
 }
 

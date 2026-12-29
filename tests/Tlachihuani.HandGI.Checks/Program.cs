@@ -33,6 +33,7 @@ if (args is ["--real-hand-replay", var replayOutput, var fixtures]) return RealH
 if (args.Length >= 1 && args[0] is "--gesture-video-replay" or "--gesture-video-repeat") return GestureVideoReplayChecks.Run(args);
 if (args.Length >= 1 && args[0] == "--gesture-video-cadence") return GestureVideoCadenceChecks.Run(args);
 if (args is ["--gesture-runtime-regressions"]) return GestureRuntimeChecks.Run();
+if (args is ["--gesture-stability", var stabilitySettings]) return GestureStabilityChecks.Run(stabilitySettings);
 if (args is ["--gesture-start-index"]) return GestureStartIndexChecks.Run();
 if (args.Length > 0 && args[0] == "--gesture-recording-session") return GestureRecordingSessionChecks.Run(args);
 if (args is ["--logged-close-replay"]) return GestureRuntimeChecks.RunLoggedClose();
@@ -102,4 +103,5 @@ Console.WriteLine("       --tilt-checks | --tab-sessions OUTPUT | --tilt-ui OUTP
 Console.WriteLine("Usage: Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi | --control-pipe | --host-regressions | --engine-regressions | --decision-regressions OUTPUT | --ui-regressions | --gesture-graph-regressions OUTPUT | --gesture-graph-layout desktop|96dpi OUTPUT | --hand-frame-regressions OUTPUT [FRAMES.jsonl ...] | --hand-frame-windows OUTPUT | --hand-frame-replay OUTPUT FRAMES.jsonl ... | --absolute-window-lock OUTPUT | --grip-point-regressions");
 Console.WriteLine("       --resize-video-live BGRA TIMESTAMPS SETTINGS OUTPUT | --resize-video-noise BGRA TIMESTAMPS SETTINGS OUTPUT FIRST COUNT | --reach-stress FRAMES SETTINGS OUTPUT");
 Console.WriteLine("       --sign-tuning-checks | --static-settings-ui OUTPUT | --motion-settings-ui OUTPUT desktop|96dpi | --shipped-gestures SETTINGS");
+Console.WriteLine("       --gesture-stability SETTINGS");
 return 2;

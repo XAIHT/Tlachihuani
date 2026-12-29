@@ -36,6 +36,24 @@ internal static class PalmDirectionEvidence
         return true;
     }
 
+    internal static bool UncertainEdge(HandObservation hand, int width, int height)
+    {
+        // In noisy pictures, two fingers cut off at the same lateral edge
+        // can reverse the apparent ordering of the fingers. With weak,
+        // competing evidence, abstain even on the unfiltered retry. A palm
+        // near the top or bottom can still have a clear horizontal span.
+        if (!hand.NoiseRecovery || hand.Presence >= .95f || hand.Ready[0] >= .80f) return false;
+        float margin = .03f * Math.Min(width, height);
+        int left = 0, right = 0;
+        for (int tip = 8; tip <= 20; tip += 4)
+        {
+            float x = hand.Landmarks[tip * 3];
+            if (x < margin) left++;
+            if (x >= width - margin) right++;
+        }
+        return left >= 2 || right >= 2;
+    }
+
     internal static Pose? Measure(HandObservation hand, int width, int height)
     {
         if (!hand.HasHand || hand.Presence is not (>= HandFrame.ClearPresence and <= 1) ||
@@ -52,22 +70,7 @@ internal static class PalmDirectionEvidence
             p[i] = point - wrist;
         }
 
-        // In noisy pictures, two fingers cut off at the same lateral edge
-        // can reverse the apparent ordering of the fingers. With weak,
-        // competing evidence, abstain even on the unfiltered retry. A palm
-        // near the top or bottom can still have a clear horizontal span.
-        if (hand.NoiseRecovery && hand.Presence < .95f && hand.Ready[0] < .80f)
-        {
-            float margin = .03f * Math.Min(width, height);
-            int left = 0, right = 0;
-            for (int tip = 8; tip <= 20; tip += 4)
-            {
-                float x = xyz[tip * 3];
-                if (x < margin) left++;
-                if (x >= width - margin) right++;
-            }
-            if (left >= 2 || right >= 2) return null;
-        }
+        if (UncertainEdge(hand, width, height)) return null;
 
         float scale = p[9].Length();
         if (!(scale >= 4 && scale <= Math.Max(width, height))) return null;

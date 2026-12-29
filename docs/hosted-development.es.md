@@ -1,6 +1,6 @@
 # Verificación de desarrollo de Tlamatini-RC alojado
 
-Versión publicada de Tlachihuani: [1.14.1, 28 de diciembre de 2026](releases/v1.14.1.md).
+Versión publicada de Tlachihuani: [1.14.2, 29 de diciembre de 2026](releases/v1.14.2.md).
 
 Esta guía verifica el cliente alojado, el BFF de la nube y el conector saliente
 del PC dentro de un entorno de desarrollo aislado. No instala aplicaciones,

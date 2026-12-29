@@ -35,6 +35,7 @@ internal static class GestureRuntimeChecks
             ("25-percent release latches and prefixes use configured confidence", LowConfidenceRelease),
             ("only a stable shared-prefix branch eliminates its alternatives", SharedPrefixPruning),
             ("late high-confidence catch-up does not eliminate the leading sequence", LateConfidenceCatchup),
+            ("a passive hand in view cannot keep an unrelated gesture alive", PassiveDeadline),
             ("unrelated roots cannot start inside an attempt", NoFreshRoot),
             ("a fleeting root sign cannot eliminate a different root before confirmation", FleetingRoot),
             ("pruned branches remain gone until timeout starts a new attempt", PrunedUntilTimeout),
@@ -43,6 +44,7 @@ internal static class GestureRuntimeChecks
             ("stale frames and camera stalls cannot finish", Freshness),
             ("holding never uses the time limit; a slow move between signs does", Deadline),
             ("completed gesture requires release before repeating", Rearm),
+            ("a moving palm resists duplicate activation and still accepts deliberate release", MovingPalm),
             ("20-FPS repeated Close counts the configured opening hold immediately", RepeatedCloseAt20Fps),
             ("held finishes and brief reopening noise cannot repeat Close", RearmNoise),
             ("rearming preserves longer holds across neutral release", RearmLongHold),
@@ -665,6 +667,37 @@ internal static class GestureRuntimeChecks
             "A stricter per-hand candidate was lost while the same starting sign grew clearer.");
     }
 
+    private static void PassiveDeadline()
+    {
+        // A short Back → Open command starts before the other command has settled.
+        // In the recording the hand remained visible for another 43 seconds.
+        var page = Definition(("Indifferent", GestureHandCondition.BackOfHand), ("Indifferent", "Open hand"));
+        page.Sequence.TimeWindowSeconds = .2;
+        page.Sequence.States[0].RightHoldMilliseconds = 50;
+        var window = Definition(("Indifferent", GestureHandCondition.Present),
+            ("Indifferent", "Closed fist"), ("Indifferent", "Open hand"));
+        var run = new Replay(window, page);
+        run.Push(null, GestureHandCondition.BackOfHand);
+        Require(run.Push(null, GestureHandCondition.BackOfHand, 50).GestureId == page.Id,
+            "The shorter root was not confirmed.");
+        run.Push(null, null, 150);
+        Require(run.Push(null, null, 100).Status == GestureRuntimeStatus.Cancelled,
+            "Another gesture borrowed the opening sign and kept its clock parked on Present.");
+        run.Push(null, GestureHandCondition.BackOfHand);
+        run.Push(null, GestureHandCondition.BackOfHand, 50);
+        Require(run.Hold(null, "Open hand").Completion?.GestureId == page.Id,
+            "A fresh page command remained blocked after timeout.");
+
+        // With preparation already complete, one flash must not freeze the first-sign timer.
+        window.Sequence.TimeWindowSeconds = .2;
+        run = new Replay(window);
+        run.Hold(null, null);
+        run.Push(null, "Closed fist");
+        run.Push(null, null, 100);
+        Require(run.Push(null, null, 100).Status == GestureRuntimeStatus.Cancelled,
+            "Present kept an unconfirmed first sign alive.");
+    }
+
     private static void NoFreshRoot()
     {
         var active = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));
@@ -863,6 +896,67 @@ internal static class GestureRuntimeChecks
         Require(run.Push(null, null, 1).Status == GestureRuntimeStatus.Released, "Release not recognized.");
         Require(run.Hold("Open hand", "Closed fist").Completion?.Token != first!.Token && run.Runtime.LastResult.Completion is not null, "New execution token missing.");
     }
+    private static void MovingPalm()
+    {
+        const string sign = HandFrame.LeftPalmDown;
+        var palm = Definition((sign, GestureHandCondition.Indifferent));
+        var claw = Definition((GestureHandCondition.ClawOpen, GestureHandCondition.Indifferent));
+        var runtime = new GestureRuntime();
+        long n = 0;
+        GestureRuntimeResult Push(string? pose, bool possible = false, long id = 1, bool uncertain = false)
+        {
+            n++;
+            var frame = Frame(n, n * 50, pose, null);
+            return runtime.Process(frame with
+            {
+                Left = frame.Left with { PossiblePalmDown = possible, ClawOpen = possible && pose is null,
+                    TrackId = id, Visible = id > 0 },
+                Right = frame.Right with { Visible = false, TrackId = 0 }, HandPresenceUncertain = uncertain
+            });
+        }
+        int Hold(string? pose, bool possible = false, long id = 1, bool uncertain = false) =>
+            Enumerable.Range(0, 10).Count(_ => Push(pose, possible, id, uncertain).Completion is not null);
+
+        runtime.Configure([palm]);
+        Require(Hold(null, true) == 0 && Hold(sign) == 1, "Possible pose supplied a completion.");
+        Require(Hold(null, true) == 0 && Hold(sign) == 0, "An ambiguous thumb gap repeated a palm.");
+        Require(Hold(null, id: 0, uncertain: true) == 0 && Hold(sign) == 0, "Unassigned hand rearmed a palm.");
+        Require(Hold(null, id: 0) == 0 && Hold(sign) == 1, "Confirmed departure blocked the next palm.");
+        Require(Hold(null, true, id: 3) == 0 && Hold(sign, id: 3) == 1, "A new track inherited weak evidence.");
+        Require(Hold(sign, id: 4) == 0 && Hold(null, true, id: 4) == 0 && Hold(sign, id: 4) == 0,
+            "A confirmed return on a new track left the old release ID behind.");
+        Require(Hold(null, id: 0) == 0 && Hold(sign, id: 5) == 1,
+            "A confirmed return prevented a deliberate release.");
+        runtime.Configure([palm]);
+        Require(Hold(sign) == 1 && Hold(HandFrame.LeftTiltedBack, true) == 0 && Hold(sign) == 0,
+            "A palm-compatible tilt fired the same palm twice.");
+        Require(Hold(HandFrame.LeftTiltedBack) == 0 && Hold(sign) == 1,
+            "A clear tilt could not release a palm.");
+        Require(Hold(HandFrame.LeftTiltedPalm, true, id: 2) == 0 && Hold(sign, id: 2) == 1,
+            "A different hand inherited the previous palm's release.");
+        runtime.Configure([palm, Definition((HandFrame.LeftTiltedBack, GestureHandCondition.Indifferent))]);
+        Require(Hold(sign) == 1 && Hold(HandFrame.LeftTiltedBack, true) == 1,
+            "A configured tilt could not start after the palm.");
+        runtime.Configure([palm, claw]);
+        Require(Hold(sign) == 1 && Hold(null, true) == 1, "A configured claw could not start after the palm.");
+        runtime.Configure([Definition((sign, GestureHandCondition.NotPresent))]);
+        void SecondHand(bool unclear)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                var frame = Frame(++n, n * 50, sign, null);
+                Require(runtime.Process(frame with { Right = frame.Right with { Unclear = unclear } }).Completion is null,
+                    "A visible second hand passed Not present.");
+            }
+        }
+        SecondHand(true);
+        Require(Hold(sign) == 1, "An absent second hand blocked a palm.");
+        SecondHand(true);
+        Require(Hold(sign) == 0, "A weak second track repeated the held palm.");
+        SecondHand(false);
+        Require(Hold(sign) == 1, "A clear second hand did not release the one-hand gesture.");
+    }
+
     private static GestureDefinition RepeatCloseDefinition()
     {
         var definition = Definition(("Indifferent", "Open hand"), ("Indifferent", "Closed fist"));

@@ -23,6 +23,7 @@ internal static class GestureEngineChecks
         CheckInvalidInference();
         CheckSequenceClassifierConfidence();
         OpenPalmEvidenceChecks.Run();
+        FlatHandEvidenceChecks.Run();
         HandIdentityChecks.Run();
         await CheckSequenceSignReservations();
         await CheckLowConfidenceSequenceReservations();

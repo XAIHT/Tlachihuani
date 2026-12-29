@@ -1,6 +1,6 @@
 # Verification
 
-Latest version: **[1.14.1](../docs/releases/v1.14.1.md)**, released 28 December 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.14.2](../docs/releases/v1.14.2.md)**, released 29 December 2026; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
@@ -10,6 +10,8 @@ certification of a newly built installer.
 For Torrenter, run `Tlachihuani.Checks.exe --jobs-busy-checks` to check that a delayed count leaves an in-flight write intact. Use `--services-panel-checks` for XT's busy, unavailable and recovered states. The full suite also checks the extra Jobs shutdown interval and delayed confirmation from Windows.
 
 `Tlachihuani.HandGI.Checks` exercises the gesture editor, tracker, timed matcher, resident host, on-screen feedback and native window actions. The [camera-off replay record](../docs/verification/2026-12-06-handgi-recorded-close.md) covers 500 full-pixel replays of five performances, 735 timing variations and five separate Explorer closures driven by replayed observations. The [desktop guide](desktop/README.md#gesture-sequences-claw-grab-and-close) identifies the test entry points.
+
+The [1.14.2 HandGI comparison](../docs/verification/2026-12-29-handgi-palm-continuity.md) covers palm direction, open claws, tracking gaps and repeated completions. The [flat-hand checks](Tlachihuani.HandGI.Checks/FlatHandEvidenceChecks.cs) test recognition. The [runtime checks](Tlachihuani.HandGI.Checks/GestureRuntimeChecks.cs) test gesture holds and releases. Use the [camera-off instructions](../docs/handgi.md) with isolated settings.
 
 The [1.14.1 account checks](../docs/verification/2026-12-28-several-accounts.md) run with `Tlachihuani.Checks --xaiht-links-checks` and an isolated `TLACHIHUANI_USER_DIR`. [xaiht_two_accounts.py](integration/xaiht_two_accounts.py) shows two people connected at the same time in headed browsers and XT's real window.
 

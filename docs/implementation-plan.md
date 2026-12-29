@@ -1,6 +1,6 @@
 # Implementation sequence
 
-This is the original phased implementation plan. Tlachihuani **[1.14.1](releases/v1.14.1.md)** is released. For what ships and which scenarios have been verified, see [implementation status](implementation-status.md) and the [verification plan](verification-plan.md). For development runs on Angela's machine, follow the [visible execution policy](development-execution.md).
+This is the original phased implementation plan. Tlachihuani **[1.14.2](releases/v1.14.2.md)** is released. For what ships and which scenarios have been verified, see [implementation status](implementation-status.md) and the [verification plan](verification-plan.md). For development runs on Angela's machine, follow the [visible execution policy](development-execution.md).
 
 | Phase | Deliverable | Exit criterion |
 |---|---|---|

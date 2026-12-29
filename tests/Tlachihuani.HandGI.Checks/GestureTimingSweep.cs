@@ -10,8 +10,9 @@ internal static class GestureTimingSweep
     private enum Expect { Match, Reject, Boundary }
     private sealed record Segment(int Ms, string? Sign, float Score = .90f, bool RightVisible = true);
     private sealed record Scenario(string Name, Segment[] Timeline, GestureDesktopAction Intent = Close,
-        Expect Expected = Expect.Match, double Limit = 1, int Hold = 200, bool DropOneReading = false);
-    private sealed record Hit(GestureDesktopAction Action, double AtMs);
+        Expect Expected = Expect.Match, double Limit = 1, int Hold = 200, bool DropOneReading = false,
+        int Lock = 0, int Missing = -1);
+    private sealed record Hit(GestureDesktopAction Action, double AtMs, double TransitionMs);
 
     internal static int Run()
     {
@@ -21,9 +22,14 @@ internal static class GestureTimingSweep
             new("normal-transition", [new(340, Palm), new(160, null), new(350, Fist)]),
             new("slow-transition", [new(320, Palm), new(340, null), new(400, Fist)]),
             new("same-label-score-dip", [new(115, Palm), new(40, Palm, .505f), new(185, Palm),
-                new(100, null), new(360, Fist)]),
-            new("tracked-unknown-frame", [new(140, Palm), new(36, null), new(190, Palm), new(95, null), new(380, Fist)]),
-            new("one-missing-reading", [new(365, Palm), new(95, null), new(380, Fist)], DropOneReading: true),
+                new(100, null), new(360, Fist)], Missing: 80),
+            new("tracked-unknown-frame", [new(140, Palm), new(36, null), new(190, Palm), new(95, null), new(380, Fist)], Missing: 80),
+            new("one-missing-reading", [new(365, Palm), new(95, null), new(380, Fist)], DropOneReading: true, Lock: 25),
+            new("strict-missing-reading", [new(365, Palm), new(95, null), new(380, Fist)], Expected: Expect.Reject, DropOneReading: true),
+            new("strict-score-dip", [new(115, Palm), new(80, Palm, .505f), new(185, Palm),
+                new(100, null), new(360, Fist)], Expected: Expect.Reject),
+            new("strict-unknown-frame", [new(140, Palm), new(80, null), new(190, Palm),
+                new(95, null), new(380, Fist)], Expected: Expect.Reject),
             new("brief-fist-then-peace", [new(320, Palm), new(100, Fist), new(40, null), new(380, Peace)], Other),
             new("held-finish", [new(320, Palm), new(80, null), new(1800, Fist)]),
             new("wrong-order", [new(450, Fist), new(75, null), new(450, Palm)], GestureDesktopAction.None, Expect.Reject),
@@ -33,8 +39,9 @@ internal static class GestureTimingSweep
             new("just-under-acquisition-score", [new(340, Palm, .505f), new(100, null), new(350, Fist)], Expected: Expect.Reject),
             new("fist-shorter-than-hold", [new(320, Palm), new(70, null), new(140, Fist)], Expected: Expect.Reject),
             new("near-sampling-boundary", [new(225, Palm), new(90, null), new(350, Fist)], Expected: Expect.Boundary),
-            new("long-motion-1s-limit", [new(350, Palm), new(760, null), new(420, Fist)], Expected: Expect.Reject),
-            new("same-motion-1.6s-limit", [new(350, Palm), new(760, null), new(420, Fist)], Limit: 1.6),
+            new("held-time-excluded", [new(350, Palm), new(760, null), new(420, Fist)]),
+            new("long-motion-1s-limit", [new(350, Palm), new(1100, null), new(420, Fist)], Expected: Expect.Reject),
+            new("same-motion-1.6s-limit", [new(350, Palm), new(1100, null), new(420, Fist)], Limit: 1.6),
             new("short-pose-80ms-holds", [new(205, Palm), new(60, null), new(205, Fist)], Limit: .6, Hold: 80)
         ];
         int total = 0, errors = 0, intended = 0, missed = 0, incorrect = 0, duplicate = 0;
@@ -44,9 +51,9 @@ internal static class GestureTimingSweep
         foreach (var scenario in scenarios)
         foreach (int fps in new[] { 15, 20, 30, 60 })
         {
-            // At 15 FPS an unclear reading can leave just 133 ms of supported palm time in
-            // some offsets, even though the missing reading itself fits the cadence budget.
-            bool checkPalmCoverage = fps == 15 && (scenario.Name == "tracked-unknown-frame" || scenario.DropOneReading);
+            // A recovered picture outside the inherited tolerance costs both adjacent
+            // intervals. Require a hit exactly when the sampled timeline still covers the hold.
+            bool checkPalmCoverage = scenario.DropOneReading && scenario.Lock > 0 && 1000 > fps * scenario.Lock;
             Expect rule = checkPalmCoverage ? Expect.Boundary : scenario.Expected;
             int correctClose = 0, correctOther = 0, bad = 0, repeated = 0, violations = 0;
             var onsets = new List<double>();
@@ -66,12 +73,13 @@ internal static class GestureTimingSweep
                     double final = first - scenario.Timeline.TakeWhile(part => part.Sign != endSign).Sum(part => part.Ms);
                     onsets.Add(first);
                     finals.Add(final);
-                    if (final + .001 < scenario.Hold || first - 1000d * offset / (4 * fps) >= scenario.Limit * 1000 + .001)
+                    if (final + .001 < scenario.Hold + scenario.Lock ||
+                        hits.Any(h => h.TransitionMs >= scenario.Limit * 1000))
                         violations++;
                 }
                 if (rule == Expect.Match ? hits.Count != 1 || correct != 1 : hits.Count != correct || correct > 1)
                     violations++;
-                if (checkPalmCoverage && correct != (observedPalmTicks >= scenario.Hold * 10_000L ? 1 : 0))
+                if (checkPalmCoverage && correct != (observedPalmTicks >= (scenario.Hold + scenario.Lock) * 10_000L ? 1 : 0))
                     violations++;
             }
             int wantsClose = scenario.Intent == Close ? 4 : 0;
@@ -95,7 +103,17 @@ internal static class GestureTimingSweep
             definition.Action = action;
             definition.Sequence.TimeWindowSeconds = scenario.Limit;
             definition.MinimumConfidence = .51f;
-            foreach (var stage in definition.Sequence.States) stage.RightHoldMilliseconds = scenario.Hold;
+            definition.Sequence.LockMilliseconds = scenario.Lock;
+            foreach (var stage in definition.Sequence.States)
+            {
+                stage.RightHoldMilliseconds = scenario.Hold;
+                // At 15 fps the dip can be the second picture, before confirmation.
+                stage.RightMotion = new()
+                {
+                    PrelockGapMilliseconds = Math.Max(0, scenario.Missing),
+                    MissingToleranceMilliseconds = scenario.Missing
+                };
+            }
             return definition;
         }
         var runtime = new GestureRuntime();
@@ -106,6 +124,8 @@ internal static class GestureTimingSweep
         bool missingReadingInjected = false;
         observedPalmTicks = 0;
         long? previousPalmTicks = null;
+        long lastPalm = 0;
+        long? firstFinish = null;
         long endTime = segments[0].Ms * 10_000L;
         for (int frameNumber = 0; ; frameNumber++)
         {
@@ -123,18 +143,21 @@ internal static class GestureTimingSweep
                 pose = pose with { Sign = null, Score = 0 };
                 missingReadingInjected = true;
             }
-            // Ground truth for the two slow-camera dropout cases: count only camera
+            // Ground truth for short-lock recovery: count only camera
             // intervals with a qualifying palm at both ends, independent of runtime state.
             if (pose.Sign == Palm && pose.RightVisible && pose.Score >= .51f)
             {
                 if (previousPalmTicks is long last) observedPalmTicks += ticks - last;
+                lastPalm = ticks;
                 previousPalmTicks = ticks;
             }
             else previousPalmTicks = null;
+            if (pose.Sign == (scenario.Intent == Other ? Peace : Fist)) firstFinish ??= ticks;
             var frame = GestureRuntimeChecks.Frame(frameNumber + 1, ticks / 10_000, null, pose.Sign);
             var result = runtime.Process(frame with { PreciseTimestamp100ns = ticks,
                 Right = frame.Right with { Confidence = pose.Score, Visible = pose.RightVisible } });
-            if (result.Completion is { } completion) hits.Add(new(completion.Action, ticks / 10_000d));
+            if (result.Completion is { } completion)
+                hits.Add(new(completion.Action, ticks / 10_000d, ((firstFinish ?? ticks) - lastPalm) / 10_000d));
         }
     }
 }

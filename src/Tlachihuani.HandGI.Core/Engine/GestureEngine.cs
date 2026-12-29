@@ -701,7 +701,8 @@ public sealed class GestureEngine : IAsyncDisposable
 
         // Your gestures first, then Google's ready-made ones with whatever share yours leave.
         var active = _active;
-        bool singleHand = clearHand && !(_leftHand.HasHand && _rightHand.HasHand);
+        // Withholding a doubtful second track must not enable a one-hand action.
+        bool singleHand = clearHand && !tracker.WithheldBackground && !(_leftHand.HasHand && _rightHand.HasHand);
         var shape = singleHand ? StaticShape(layout) : default;
         _staticExclusiveSign = shape.ExclusiveSign;
         bool staticHand = singleHand && !shape.UnassignedSideHand && !SequenceOwnsStaticSign();

@@ -36,6 +36,7 @@ internal static class GestureTabSessionChecks
                     replay.Advance(separate: true);
                     replay.ReversedCtrl();
                     replay.MeasuredHandLocks();
+                    replay.NoisyPalmDown();
                     replay.MultipleTriggers();
                     replay.Interruptions();
                     replay.KeySafety();
@@ -203,6 +204,26 @@ internal static class GestureTabSessionChecks
             Require(keyboard.Sent.SequenceEqual(expected) && app.WindowActions.HeldModifier == held &&
                 GestureTabKeys.Busy == !released && (released ? keyboard.Down.Count == 0 : keyboard.Down.SetEquals([key])),
                 $"Frame {sequence}: expected {taps} Tab presses and {held} held. Saw {string.Join(", ", keyboard.Sent)}. {app.GestureFeedback.Message}");
+        }
+
+        internal void NoisyPalmDown()
+        {
+            var shortcut = Shortcut(LeftPalmDown, Indifferent, GestureModifier.Alt);
+            shortcut.Sequence.LockMilliseconds = 25;
+            shortcut.Sequence.States.Single().LeftHoldMilliseconds = 100;
+            Configure(shortcut, Shortcut(Indifferent, RightTiltedPalm));
+            Show(LeftPalmDown, null, 2);
+            var missed = Frame(LeftPalmDown, null);
+            Send(missed with { Left = missed.Left with { Sign = null, Confidence = 0, Unclear = true } });
+            Show(LeftPalmDown, null, 2);
+            Require(keyboard.Sent.Count == 0, "An unclear picture paid for the palm hold.");
+            Show(LeftPalmDown, null, 10);
+            Expect(Alt, 0);
+            Show(LeftPalmDown, RightTiltedPalm, 12);
+            Expect(Alt, 1);
+            Show(null, null, 1);
+            Expect(Alt, 1, released: true);
+            Console.WriteLine("PASS a short left palm-down lock recovers one unclear reading and releases Alt immediately on loss");
         }
 
         internal void Advance(bool separate)

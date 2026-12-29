@@ -2,7 +2,7 @@
 
 HandGI controls sound, presses keys and moves windows using hand signs. You can [cycle through applications or tabs](#cycle-through-applications-or-tabs) by keeping one hand steady and repeating a sign with the other. A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
-[Tlachihuani 1.14.1](releases/v1.14.1.md) · Released 28 December 2026
+[Tlachihuani 1.14.2](releases/v1.14.2.md) · Released 29 December 2026
 
 HandGI adds four [palm up and palm down signs](#palm-up-and-palm-down). You can turn either hand over to change signs without moving it across the picture. HandGI also [filters picture noise](#picture-noise) automatically during recognition. The preview stays unchanged.
 
@@ -106,6 +106,12 @@ Open your hand and hold it flat, with your fingers straight. Point them toward t
 
 **If a sign is missing**, keep your wrist, thumb and fingertips in view. Separate your hands if they overlap. If the fingers hide one another when you point toward the camera, turn them a little to the side while keeping the palm level. Motion blur, poor lighting and an unclear view of the joints can prevent HandGI from identifying the hand or the direction. A clear horizontal palm counts as one sign on that hand.
 
+**If you see Claw open instead of palm down**, point your fingers to the side. Keep all four fingers straight and the fingertips level. Leave a natural gap between your thumb and index finger. If both hands are in view, keep their fingertips apart.
+
+**If Last signs shows the palm but Dynamics keeps waiting**, check the other hand in **Practice**. **Not present** needs a clear view with that hand absent. An uncertain second hand can keep the gesture waiting even when your palm is clear. Choose **Indifferent** only if you want the shortcut to work with the other hand in any position, including in view.
+
+**To repeat a palm-down shortcut in Dynamics**, try it in **Practice** first. After the first completion, relax the hand clearly for at least a quarter of a second, then show the sign again. A brief flicker during a hold may leave the first gesture active. A longer gap can still cause an extra completion.
+
 All four signs work without training and start switched off in **Statics**. To use one on its own, choose an action, switch the sign on and use **Settings…** to adjust its response. In **Dynamics**, select the sign under its own hand. Each stage has separate [sign settings](#sign-controls-in-dynamics). An enabled sequence reserves its signs in Statics.
 
 - **Turn a page.** Choose **Page Down** in Dynamics. Set **Right-Palm-Up Hand** as the start and **Right-Palm-Down Hand** as the finish. Choose **Indifferent** on the left in both stages. Connect the stages, choose **Accept** and try the wrist turn in **Practice**.
@@ -142,7 +148,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.14.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
+Tlachihuani 1.14.2 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
 
 | Gesture in Dynamics | Hand | Sequence after Present |
 |---|---|---|
@@ -169,7 +175,7 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.14.1 user already has **Minimize Window** switched on, with the same right-hand
+A new 1.14.2 user already has **Minimize Window** switched on, with the same right-hand
 Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -227,6 +233,8 @@ actual sign first meets the configured confidence and both hand conditions match
 While a sign stays locked (the stage you just confirmed, parked while you hold it, or
 the next stage while it confirms) the timer pauses. It runs while you move between
 signs and does not restart when the sign changes or tracking briefly drops.
+Keeping a hand in view after the first sign fades does not pause the clock.
+Another gesture waiting for **Present** cannot extend that time either.
 Every path to a finish must contain an actual sign,
 so absence, presence or Indifferent alone cannot trigger an action. Use Fit,
 zoom, scrolling, Undo/Redo, and the maximizable editor for larger designs.
@@ -313,9 +321,19 @@ those readings. A single stray reading therefore cannot start or shorten a stage
 Once confirmed, the hold continues across a short interruption such as a confidence
 dip, a different sign or a briefly lost hand. **Missing samples** determines how long
 to wait. By default it follows the sign's **Lock time**. The gap runs from the
-first missed reading to the next matching one. At the limit the sign unlocks and
-its hold starts again on the next qualifying readings. A different tracked hand
-unlocks it immediately. **Present** uses the default rule for any visible hand
+first missed reading to the next matching one. At the limit the hold normally
+starts again. A different tracked hand unlocks it immediately.
+
+With **Missing samples** at −1 and a lock time between 1 and 79 ms, HandGI can
+recover one unclear picture during a confirmed sign. At 30 fps one missed
+picture lasts about 33 ms, already longer than a 25 ms lock. The same tracked
+hand must show the sign clearly on both sides of that picture, each less than
+80 ms away. Neither interval counts toward the required hold. A conflicting
+sign, a lost hand or a second miss cannot use this recovery. For a strict
+cutoff, set **Missing samples** to an explicit number of milliseconds. A zero
+lock with the inherited setting and a 100% evidence threshold each disable recovery.
+
+**Present** uses the default rule for any visible hand
 in that lane. **Not present** locks on its first reading of absence.
 An **Indifferent** hand remains ignored throughout. Practice shows the locked stage, the
 next expected hand conditions, whether the timer is paused and the remaining time.
@@ -369,6 +387,13 @@ is not refused because its last picture was noisy; another sign or another hand 
 If the active window changes before a buffered Close can be sent, the on-screen
 indicator reports that the gesture was recognized and the action was skipped.
 
+**When a page turn starts like a window grab.** The thumb and index finger can
+form **Claw open** just before the same hand becomes upright. If the fingers
+are open and the correct side of the hand is visible, HandGI gives **Open hand**
+or **Back of the hand** one more picture to qualify. The same hand must still
+show the open claw and the full sign less than 80 ms later. The earlier
+picture contributes no time to the sign's hold.
+
 Enabled gestures sharing the same opening remain possible together. Confirming a
 different next stage selects the matching paths and discards incompatible gestures
 for that attempt. For example, after **Open hand**, a confirmed **Peace and love**
@@ -378,8 +403,21 @@ surviving path finishes before its original time limit; reaching the limit disca
 the attempt. A stale camera frame, a stopped frame stream, pausing or editing still
 cancels progress. Holding a completed pose does not repeat its action. To begin
 another gesture, hold a different first stage for its configured time, or release
-the completed pose for 250 ms. The new first-stage hold counts immediately; there
-is no extra 250 ms delay before it starts. Appearance, disappearance or identity changes of an Indifferent
+the completed pose for 250 ms. For a one-shot action, a blurry view of the
+same hand that remains compatible with the finish does not establish release.
+For a palm-down finish, the thumb gap can briefly look like a claw while
+you move. A slight tilt can still look like the same flat palm. HandGI
+can show the tilt without counting it as a release. A different configured
+gesture can still start. If HandGI finds the palm again before release, it follows the
+newly confirmed hand through the next blur. To repeat the action, lower
+your hand fully out of view for at least a quarter of a second, then show
+the sign again. A long tracking gap can still cause a repeat.
+This repeat check cannot hold a keyboard key down. A different first-stage
+hold counts immediately. If the sequence begins with **Present**
+alone on one or both hands, that preparation can run during the 250 ms release.
+The first sign still needs its full hold afterward. Returning to the previous
+finish too soon clears the preparation. **Not present** still needs a fresh
+hold after release. Appearance, disappearance or identity changes of an Indifferent
 hand do not cancel the other hand's sequence or count as release. An explicit
 transition to Not present can recognize withdrawing a hand. Simultaneous or prefix-conflicting completions are reported as
 ambiguous and do not execute an arbitrary action. Reuse of the same completion cannot
@@ -487,7 +525,7 @@ recover the previous sign and settings. Gesture exports include the custom value
 | **Confirm sign** | 2 frames | Raise the count to reject flashes. One frame allows a single reading to start the hold. |
 | **Classifier confidence** | 0 inherits the gesture | Choose 25–99% for this sign. |
 | **Confirmation gap** | 0 ms | Choose 0–200 ms. Shorter gaps in clear readings of the same tracked hand preserve the run without adding matches. A clear conflicting sign breaks it. |
-| **Missing samples** | −1 ms follows this sign's lock time | Set 0–5,000 ms to adjust tolerance after confirmation independently of lock time. |
+| **Missing samples** | −1 follows lock time with one-picture recovery for short locks | Set 0–5,000 ms for an exact tolerance after confirmation. Zero resets the hold on the first unsupported reading. |
 | **Keep confidence** | 50% of entry | With 60% entry, 50% means a 30% score can help sustain the sign. Claws, hand frames, tilted signs, side hands and palm directions omit both classifier controls. |
 | **Evidence threshold** | 0% uses timing alone | Require a fraction of supporting readings since this sign started. At 100% a single unsupported reading resets the run. A missing hand cannot finish a required sign. |
 
@@ -806,6 +844,12 @@ and the [earlier six-recording comparison](verification/2026-12-15-handgi-respon
 
 Keep the camera off and use an isolated test folder. The [first palm checks](verification/2026-12-27-handgi-palm-directions.md) document the original fit. The [retraining results](verification/2026-12-27-handgi-palm-retraining.md) compare all four palm signs and the earlier signs on the same inputs. These are calibration and replay results. Live checks are listed separately in the [verification plan](verification-plan.md).
 
+The [flat palm and open claw checks](verification/2026-12-29-handgi-flat-palms.md) cover movement, two hands, repeated actions and the cost of a second view. Run `--engine-regressions` for the synthetic checks. A weak reading of one tracked hand can request one narrower crop from the same picture. The new reading must independently reach 90% hand presence and agree on the hand and direction.
+
+HandGI checks the positions of the finger joints locally. If a hand briefly disappears, it can search its last location in the current picture. The last pose alone cannot start a sign. When a palm looks like the opposite hand turned over, HandGI can withhold the sign. An uncertain background detection cannot satisfy **Not present**.
+
+See the [initial network checks](verification/2026-12-29-handgi-networks.md), [six additional recordings](verification/2026-12-29-handgi-six-recordings.md) and [25-video comparison](verification/2026-12-29-handgi-palm-continuity.md) for the training results and remaining errors.
+
 - For photos, use `--palm-replay OUTPUT DEVICE --photos` with `cpu` or `gpu` and the 43 paths in [capture order](verification/2026-12-27-handgi-palm-directions.md#pictures-and-recordings). The check reads each pose four times and repeats the test with reflected pictures. Replace `--photos` with `--noise` to add grain and bright or dark specks.
 - For the two palm recordings, use `--palm-replay OUTPUT gpu --short-video` or `--palm-replay OUTPUT gpu --long-video`. Pipe 509 or 1,179 packed BGRA frames respectively at 1920 × 1080 through standard input. The [six older clips](verification/2026-12-27-handgi-palm-retraining.md#replaying-the-checks) used a separate comparison of both hand labels on every frame.
 - Use `--tilt-checks` for synthetic palm orientations and filter tests, and `--grip-point-regressions` for window contacts.
@@ -816,7 +860,7 @@ The camera-off checks include `--tilt-checks` for orientation and key delivery, 
 
 `--claw-grab-regressions OUTPUT` includes the checks for unclear pictures and returning hands. `--resize-video-noise` and `--resize-video-live` replay a local recording through the real tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. Tlachihuani 1.14.1 includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. Tlachihuani 1.14.2 includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,
@@ -872,6 +916,7 @@ creates HandGI's engine and does not open the expert view, which turns the camer
 The camera-off checks in `Tlachihuani.HandGI.Checks.exe` include these modes.
 
 - `--sign-tuning-checks` exercises sign overrides. `--shipped-gestures <settings>` checks the gestures in the supplied release settings.
+- `--gesture-stability config/HandGI.ReleaseSettings.json` checks the enabled linear sequences at five frame rates with and without slow-picture compensation. See the [gesture timing and recording results](verification/2026-12-29-handgi-stability.md) for recovery, release and page-turn tests.
 - `--static-settings-ui <output>` and `--motion-settings-ui <output> desktop|96dpi` show the sign settings panels.
 - Run `tests\desktop\HandGIResizeVideo.ps1 -Video <recording.mp4>` in a visible PowerShell window to exercise a four-cycle recording at its original resolution. The script uses Python with PyAV and NumPy and a restored checks project. It stores four bytes per pixel per frame temporarily outside user profiles, then deletes those pixels and keeps the log and measurements under `artifacts/verification`. A 37-second 1080p recording at 30 fps takes about 9.2 GB of scratch space.
 - `--resize-video-noise <pixels.bgra> <timestamps> <settings> <output> 0 13` runs the original and twelve combinations of lighting, grain, patch noise and sample timing. `--reach-stress <frames.jsonl> <settings> <output>` checks four display layouts at three cadences. Both use simulated screen geometry and send no window input.

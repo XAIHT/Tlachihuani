@@ -18,6 +18,9 @@ internal static class SignTuningChecks
         Actions();
         DynamicPersistence();
         Noise();
+        IsolatedMiss();
+        UnclearRelease();
+        SharedClawOpening();
         RearmEvidence();
         IndependentRelease();
         MotionFilter();
@@ -39,7 +42,7 @@ internal static class SignTuningChecks
         return runtime;
     }
 
-    private static GestureHandSample Pose(string sign, bool right, float score = .95f) =>
+    internal static GestureHandSample Pose(string sign, bool right, float score = .95f) =>
         new(true, right ? 2 : 1, IsJointSign(sign) ? null : sign, score, .5f, .5f)
         {
             Corner = Corner(sign), CornerHeld = Corner(sign),
@@ -199,6 +202,135 @@ internal static class SignTuningChecks
         held = held with { MissingToleranceMilliseconds = 0 };
         Require(Finishes(held with { KeepConfidencePercent = 25 }, hand, weak) && !Finishes(held, hand, weak),
             "Hysteresis must use the sign's own entry confidence and retention percentage.");
+    }
+
+    private static void IsolatedMiss()
+    {
+        var good = Pose(LeftPalmDown, false);
+        var unclear = good with { Sign = null, Confidence = 0, Unclear = true };
+        // 50 ms of support, one uncertain observation and another 75 ms of support.
+        // A fresh run after the gap cannot finish at this deadline.
+        bool Recovered(GestureHandSample gap, GestureMotionSettings? motion = null,
+            int firstGap = 50, int secondGap = 50, bool doubleMiss = false, bool weakReturn = false)
+        {
+            var gesture = Definition((LeftPalmDown, Indifferent));
+            gesture.Sequence.LockMilliseconds = 25;
+            var state = gesture.Sequence.States.Single();
+            state.LeftMotion = motion ?? GestureMotionSettings.Default;
+            state.LeftHoldMilliseconds = 100;
+            var run = Runtime(gesture);
+            bool At(int ms, GestureHandSample sample) =>
+                run.Process(new(ms + 1, ms, sample, Absent)).Completion is not null;
+            int resume = 50 + firstGap + secondGap;
+            Require(!At(0, good) && !At(50, good) && !At(50 + firstGap, gap), "Early palm activation.");
+            if (doubleMiss) Require(!At(resume - 10, unclear), "Repeated noise activated a palm.");
+            Require(!At(resume, weakReturn ? good with { Confidence = .4f } : good) &&
+                !At(resume + 74, good), "An uncertain interval contributed to dwell.");
+            return At(resume + 75, good);
+        }
+
+        Require(Recovered(unclear) && Recovered(unclear, firstGap: 79, secondGap: 79),
+            "One uncertain reading erased a confirmed short lock.");
+        Require(!Recovered(unclear, firstGap: 80) && !Recovered(unclear, secondGap: 80) &&
+            !Recovered(unclear, doubleMiss: true) && !Recovered(unclear, weakReturn: true),
+            "Long, repeated or unconfirmed noise kept a short lock.");
+        foreach (var invalid in new[] { Absent, unclear with { TrackId = 5 }, unclear with { FistShape = true },
+            unclear with { CenterX = float.NaN }, Pose(LeftPalmUp, false), Pose(ClawClosed, false) })
+            Require(!Recovered(invalid), "Conflicting evidence was treated as a single unclear picture.");
+        foreach (var strict in new GestureMotionSettings[] { new() { RequiredEvidencePercent = 100 },
+            new() { MissingToleranceMilliseconds = 0 }, new() { MissingToleranceMilliseconds = 25 },
+            new() { LockMilliseconds = 0 } })
+            Require(!Recovered(unclear, strict), "Short lock recovery overrode an explicit limit.");
+    }
+
+    private static void UnclearRelease()
+    {
+        var palm = Pose(LeftPalmDown, false);
+        var blur = palm with { Sign = null, Confidence = 0, Unclear = true };
+        var other = Pose("Closed fist", true);
+        foreach (bool paired in new[] { false, true })
+        {
+            var gesture = Definition((LeftPalmDown, paired ? "Closed fist" : Indifferent));
+            gesture.Sequence.LockMilliseconds = 25;
+            var state = gesture.Sequence.States.Single();
+            state.LeftHoldMilliseconds = state.RightHoldMilliseconds = 100;
+            var run = Runtime(gesture);
+            int hits = 0, time = 0;
+            void Show(GestureHandSample left, GestureHandSample right, int count)
+            {
+                for (int i = 0; i < count; ++i, time += 50)
+                    if (run.Process(new(time + 1, time, left, right)).Completion is not null) hits++;
+            }
+
+            Show(palm, other, 6);
+            Require(hits == 1, "The first held palm did not fire exactly once.");
+            Show(blur, other, 9);
+            Show(palm, other, 7);
+            Require(hits == 1, "Visible uncertainty rearmed a held palm.");
+            Show(Absent, other, 4);
+            Show(blur, other, 1);
+            Show(Absent, other, 4);
+            Show(palm, other, 7);
+            Require(hits == 1, "Uncertainty joined two short releases.");
+            Show(blur, Absent, 8);
+            Show(palm, other, 7);
+            Require(hits == (paired ? 2 : 1), "The other hand released the wrong pair.");
+            Show(blur with { TrackId = 9 }, other, 8);
+            Show(palm, other, 7);
+            Require(hits == (paired ? 3 : 2), "A different track inherited the previous palm.");
+            Show(Absent, Absent, 8);
+            Show(palm, other, 7);
+            Require(hits == (paired ? 4 : 3), "Real absence did not rearm the palm.");
+        }
+    }
+
+    private static void SharedClawOpening()
+    {
+        // During a page turn, the thumb gap can be clear just before the fingers
+        // point up. A confirmed claw must still work if the turn never follows.
+        foreach (bool right in new[] { false, true })
+        {
+            (string, string) Pair(string sign) => right ? (Indifferent, sign) : (sign, Indifferent);
+            var grip = Definition(Pair(ClawOpen), Pair(ClawClosed));
+            var page = Definition(Pair(BackOfHand), Pair("Open hand"));
+            page.Sequence.TimeWindowSeconds = .2;
+            var opening = Pose(ClawOpen, right) with { BackFacing = true, OpenShape = true, Upright = false };
+            var turned = opening with { Sign = BackOfHand, Upright = true };
+            var finish = Pose("Open hand", right);
+            Guid? Replay(GestureHandSample start, GestureHandSample next, int gap = 50, bool closeGrip = false)
+            {
+                var runtime = new GestureRuntime();
+                runtime.Configure([grip, page]);
+                GestureRuntimeResult At(int ms, GestureHandSample h) =>
+                    runtime.Process(new(ms + 1, ms, right ? Absent : h, right ? h : Absent));
+                At(0, start);
+                Require(At(200, start).StartedGestureIds?.SequenceEqual([grip.Id]) == true,
+                    "The claw opening did not lock on its own.");
+                int first = 200 + gap;
+                At(first, next);
+                if (closeGrip)
+                {
+                    var closed = Pose(ClawClosed, right);
+                    At(first + 50, closed);
+                    return At(first + 250, closed).Completion?.GestureId;
+                }
+                Require(At(first + 150, turned).StartedGestureIds?.Count is not > 0,
+                    "A delayed opening borrowed the claw's hold.");
+                At(first + 200, turned);
+                At(first + 250, finish);
+                return At(first + 450, finish).Completion?.GestureId;
+            }
+            Require(Replay(opening, turned) == page.Id && Replay(opening, turned, 79) == page.Id,
+                "The overlapping thumb gap blocked a confirmed page turn.");
+            Require(Replay(opening, turned, 80) is null &&
+                Replay(opening, turned with { TrackId = 9 }) is null &&
+                Replay(opening, turned with { Confidence = .4f }) is null &&
+                Replay(opening, turned with { ClawOpen = false }) is null &&
+                Replay(opening with { BackFacing = false, PalmFacing = true }, turned) is null &&
+                Replay(opening, opening) is null, "An unrelated opening survived pruning.");
+            Require(Replay(opening, opening, closeGrip: true) == grip.Id,
+                "Waiting for the hand to turn broke the original grip.");
+        }
     }
 
     private static void RearmEvidence()

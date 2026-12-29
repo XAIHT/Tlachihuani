@@ -570,6 +570,7 @@ internal sealed partial class AppController
         ClawRoom = hand.Visible ? hand.ClawRoom : null, CornerRoom = hand.Visible ? hand.CornerRoom : null,
         HandRoom = hand.Visible ? hand.HandRoom : null,
         Unclear = hand.Unclear,
+        PossiblePalmDown = hand.PossiblePalmDown,
     };
 
     internal void BeginGesturePractice(Guid id)

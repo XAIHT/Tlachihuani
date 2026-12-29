@@ -1,6 +1,10 @@
-# Implementation status · 1.14.1
+# Implementation status · 1.14.2
 
-Latest version: **[1.14.1](releases/v1.14.1.md)**, released 28 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.14.2](releases/v1.14.2.md)**, released 29 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.14.2 · HandGI palm recognition and release timing · 29 December 2026
+
+The [gesture matcher](verification/2026-12-29-handgi-stability.md) can recover a brief interruption without crediting the gap as hold time. The [palm classifiers](verification/2026-12-29-handgi-networks.md) use hand geometry and thumb spacing. The [final replay](verification/2026-12-29-handgi-palm-continuity.md) preserved all previously successful labelled trials. In three sweeps, the four-direction test counted 17 extra actions across six schedules, down from 25. The 263 missing left-hand frames remain. Live camera performance on other people still needs independent testing.
 
 ## 1.14.1 · Several xaiht.org accounts at once · 28 December 2026
 
@@ -290,7 +294,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.14.1](releases/v1.14.1.md)**. The 0.3.3 documentation was
+Latest version: **[1.14.2](releases/v1.14.2.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -303,7 +307,7 @@ Manual services and Control Panel removal are carried forward. Their earlier
 package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.14.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.14.2. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -380,7 +384,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.14.1 feature inventory.
+historical list as the current 1.14.2 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 

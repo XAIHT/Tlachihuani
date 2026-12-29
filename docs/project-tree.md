@@ -1,6 +1,6 @@
-# Project files · 1.14.1
+# Project files · 1.14.2
 
-[**Tlachihuani 1.14.1**](releases/v1.14.1.md) was released on 28 December 2026. This inventory covers the source checkout on 28 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.14.2**](releases/v1.14.2.md) was released on 29 December 2026. This inventory covers the source checkout on 29 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -70,6 +70,7 @@ docs/releases/v1.12.0.md
 docs/releases/v1.13.0.md
 docs/releases/v1.14.0.md
 docs/releases/v1.14.1.md
+docs/releases/v1.14.2.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -136,6 +137,11 @@ docs/verification/2026-12-27-handgi-palm-retraining.md
 docs/verification/2026-12-27-handgi-side-hands.md
 docs/verification/2026-12-28-rc-old-data.md
 docs/verification/2026-12-28-several-accounts.md
+docs/verification/2026-12-29-handgi-flat-palms.md
+docs/verification/2026-12-29-handgi-networks.md
+docs/verification/2026-12-29-handgi-palm-continuity.md
+docs/verification/2026-12-29-handgi-six-recordings.md
+docs/verification/2026-12-29-handgi-stability.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -193,6 +199,9 @@ scripts/Trace-Script.ps1
 scripts/capture_handgi_settings.py
 scripts/release_version.py
 scripts/script_trace.py
+scripts/train_handgi_claw.py
+scripts/train_handgi_palms.py
+scripts/train_handgi_sweeps.py
 src/README.md
 src/Shared/TraceHttp.cs
 src/Shared/TraceLoggerProvider.cs
@@ -267,6 +276,7 @@ src/Tlachihuani.HandGI.Core/Vision/BackOfHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/ClawEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/CornerEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FistEvidence.cs
+src/Tlachihuani.HandGI.Core/Vision/FlatHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameLayout.cs
 src/Tlachihuani.HandGI.Core/Vision/FrameRoom.cs
 src/Tlachihuani.HandGI.Core/Vision/GestureGraphs.cs
@@ -277,6 +287,10 @@ src/Tlachihuani.HandGI.Core/Vision/ImpulseDenoiser.cs
 src/Tlachihuani.HandGI.Core/Vision/OpenPalmEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/PalmAnchors.cs
 src/Tlachihuani.HandGI.Core/Vision/PalmDirectionEvidence.cs
+src/Tlachihuani.HandGI.Core/Vision/PalmGap.g.cs
+src/Tlachihuani.HandGI.Core/Vision/PalmNetworks.cs
+src/Tlachihuani.HandGI.Core/Vision/PalmNetworks.g.cs
+src/Tlachihuani.HandGI.Core/Vision/PalmSweeps.g.cs
 src/Tlachihuani.HandGI.Core/Vision/SamplerGraph.cs
 src/Tlachihuani.HandGI.Core/Vision/SideHandEvidence.cs
 src/Tlachihuani.HandGI.Core/Vision/TiltEvidence.cs
@@ -505,6 +519,7 @@ tests/Tlachihuani.HandGI.Checks/ClawGrabChecks.cs
 tests/Tlachihuani.HandGI.Checks/ControlPipeChecks.cs
 tests/Tlachihuani.HandGI.Checks/CornerRetentionChecks.cs
 tests/Tlachihuani.HandGI.Checks/ExplorerGestureCloseChecks.cs
+tests/Tlachihuani.HandGI.Checks/FlatHandEvidenceChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureBannerLayoutChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureCandidateProbe.cs
 tests/Tlachihuani.HandGI.Checks/GestureCoordinatorChecks.cs
@@ -520,6 +535,7 @@ tests/Tlachihuani.HandGI.Checks/GestureNotificationChecks.cs
 tests/Tlachihuani.HandGI.Checks/GesturePracticeUiChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureRecordingSessionChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureRuntimeChecks.cs
+tests/Tlachihuani.HandGI.Checks/GestureStabilityChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStartIndexChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStateMachineChecks.cs
 tests/Tlachihuani.HandGI.Checks/GestureStateMachineUiChecks.cs

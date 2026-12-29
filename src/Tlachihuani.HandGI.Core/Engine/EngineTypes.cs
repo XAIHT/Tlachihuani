@@ -98,6 +98,7 @@ public sealed class HandFrame
     public string? SignName;
     public float Confidence;
     public float OpenPalmGeometrySupport;
+    internal bool PossiblePalmDown;
     /// <summary>All four fingers point up. Null on reports made without measuring the joints.</summary>
     public bool? Upright;
     /// <summary>The landmarks alone show an open hand (every digit straight). Never changes SignName.</summary>
@@ -154,6 +155,7 @@ public sealed class HandFrame
         TrackId = 0;
         SignName = null;
         Confidence = OpenPalmGeometrySupport = HandednessConfidence = Presence = CenterX = CenterY = 0;
+        PossiblePalmDown = false;
         Upright = null;
         OpenShape = FistShape = BackFacing = PalmFacing = false;
         PinchRatio = float.NaN;
@@ -175,6 +177,7 @@ public sealed class HandFrame
         destination.SignName = SignName;
         destination.Confidence = Confidence;
         destination.OpenPalmGeometrySupport = OpenPalmGeometrySupport;
+        destination.PossiblePalmDown = PossiblePalmDown;
         destination.Upright = Upright;
         destination.OpenShape = OpenShape;
         destination.FistShape = FistShape;
@@ -213,6 +216,7 @@ public sealed class HandFrame
         TrackId = observation.TrackId;
         HandednessConfidence = Math.Max(observation.Handedness, 1 - observation.Handedness);
         Presence = observation.Presence;
+        PossiblePalmDown = observation.PalmScores is { First: > 0, Second: > 0 };
         var center = TwoHandIdentityTracker.Center(observation);
         CenterX = Math.Clamp(center.X / Math.Max(1, width), 0, 1);
         CenterY = Math.Clamp(center.Y / Math.Max(1, height), 0, 1);
@@ -294,6 +298,12 @@ public sealed class HandFrame
         {
             SignName = tilt;
             Confidence = 1;
+            // Preserve the measured tilt. A side-on palm can briefly show
+            // its back during a sweep. It needs independent flat geometry
+            // and all three pairs before it can pause a prior palm's release.
+            PossiblePalmDown = observation.PalmScores.Strong && observation.SweepScores.Strong &&
+                FlatHandEvidence.PointsDown(observation, width, height, side) &&
+                PalmNetworks.OpenGap(observation, side).Strong;
             // The straight fingers and extended thumb also meet the open-claw
             // gap rule. Do not start a grab from a tilt or disturb a held grip.
             ClawOpen = false;
@@ -355,7 +365,40 @@ public sealed class HandFrame
         // to the other hand. In that case suppress the apparent open claw as well.
         int observed = TwoHandIdentityTracker.AnatomicalSide(observation.Handedness);
         int measuredSide = observed >= 0 ? observed : side;
-        if (PalmDirectionEvidence.Sign(observation, width, height, measuredSide) is not { } palm) return null;
+        string palm;
+        if (PalmDirectionEvidence.Measure(observation, width, height) is { } direction)
+        {
+            if (direction.Side != measuredSide) return null;
+            palm = direction.Name;
+        }
+        else
+        {
+            // Only resolve an otherwise unnamed open claw. Conflicting palm
+            // directions above and other supported poses keep their veto.
+            if (!FlatHandEvidence.PointsDown(observation, width, height, side) ||
+                !ClawEvidence.Measure(observation, width, height).Open) return null;
+            var pose = OpenPalmEvidence.Measure(observation, width, height);
+            if (pose.Upright || pose.Alignment <= 0 && FistEvidence.Shape(observation, width, height) ||
+                CornerEvidence.Measure(observation, width, height, side) is not
+                    { Framing: false, Held: WindowCorner.None, Shown: WindowCorner.None }) return null;
+            // A tilted axis without a visible face has no tilt sign. Only
+            // resolve that ambiguity when all three palm checks agree.
+            if (pose.Tilted && (BackOfHandEvidence.Facing(observation, side) != 0 ||
+                !FlatHandEvidence.ConfirmsOpenGap(observation, side)))
+                return null;
+            palm = side == 0 ? LeftPalmDown : RightPalmDown;
+        }
+        // A misleading crop can reverse both handedness and winding. Abstain
+        // without redirecting the sign or exposing a competing fist or claw.
+        if (palm is LeftPalmDown or RightPalmDown && observation.Ready[0] >= .70f &&
+            observation.PalmScores.Opposes(observation.Handedness))
+            return new HandShapeSignals(false, false, false) { UnassignedSideHand = true };
+        // A foreshortened palm can briefly acquire the other lane at a face
+        // crossing. Contradictory handedness is a veto only, never a swap.
+        if (palm is LeftPalmUp or RightPalmUp && measuredSide == side &&
+            observation.Ready[0] >= .90f && observation.SweepScores is { First: <= -2, Second: <= -2 } &&
+            PalmNetworks.Sweep(observation, side, reflect: true).Strong)
+            return new HandShapeSignals(false, false, false) { UnassignedSideHand = true };
         return new HandShapeSignals(false, false, false, PalmDirectionSign: measuredSide == side ? palm : null)
             { UnassignedSideHand = measuredSide != side };
     }

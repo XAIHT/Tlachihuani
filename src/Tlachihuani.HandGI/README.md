@@ -1,8 +1,10 @@
 # HandGI
 
-[Tlachihuani 1.14.1](../../docs/releases/v1.14.1.md) · Released 28 December 2026
+[Tlachihuani 1.14.2](../../docs/releases/v1.14.2.md) · Released 29 December 2026
 
 `Tlachihuani.HandGI.exe` runs in the signed-in Windows session. Its **Gestures** page maps static signs to sound controls, page keys and one-shot Tab shortcuts. **Dynamics** adds timed sequences for windows, Start, page keys and [holding Alt or Ctrl with one sign while another advances the selection](../../docs/handgi.md#cycle-through-applications-or-tabs). **Ctrl+Alt+H** toggles live hand control. Every locked **Move window** gesture places the active window's upper-left corner at the mapped hand position on the first locked frame. **Resize window** places two opposite corners at once. **Try it** lists every sign each hand shows. The [user guide](../../docs/handgi.md) covers presets, configuration, Practice and live use.
+
+The [gesture runtime](GestureRuntime.cs) checks the tracked hand before recovering a short interruption. Uncertain time never earns credit toward the hold. For a one-shot palm gesture, a brief compatible tilt on the same hand can leave the gesture active. See the [timing checks](../../docs/verification/2026-12-29-handgi-stability.md) and [repeat measurements](../../docs/verification/2026-12-29-handgi-palm-continuity.md).
 
 ## Sign recognition and keyboard actions
 
