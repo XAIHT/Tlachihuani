@@ -142,6 +142,7 @@ try
     await Check("Stop Services: stopped and missing services are left alone", ServiceStopChecks.AlreadyDown);
     await Check("Stop Services: a restart Windows makes is stopped again; a start in XT cancels the guard", ServiceStopChecks.Guards);
     await Check("User-session services: a record names one live process and is refused when stale, damaged or foreign", ServiceStopChecks.Records);
+    await Check("User-session services: a brief lock allows recovery and a persistent lock preserves the record", ServiceStopChecks.RecordReplacement);
     await Check("User-session services: Stop Services ends the recorded process at once and removes its record", ServiceStopChecks.EndsRecordedProcess);
     await Check("Stop reconciles a failed pending start without issuing a second control", async () =>
     {

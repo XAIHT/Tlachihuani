@@ -149,6 +149,48 @@ internal static class ServiceStopChecks
         return Task.CompletedTask;
     }
 
+    internal static async Task RecordReplacement()
+    {
+        string folder = TempFolder("record-replacement"), path = Path.Combine(folder, "service.json");
+        try
+        {
+            var original = UserProcessRecord.ForThisProcess("original");
+            var updated = original with { Detail = "updated" };
+            original.Publish(path);
+
+            // This reader denies rename until it closes. The first move must wait for it.
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task publishing;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                publishing = Task.Run(() =>
+                {
+                    started.SetResult();
+                    updated.Publish(path);
+                });
+                await started.Task;
+                await Task.Delay(60);
+            }
+            await publishing;
+            Require(UserProcessRecord.Read(path) == updated, "A short file lock prevented the record update");
+
+            // A persistent denial must reach the caller and leave the last good record intact.
+            byte[] previous = File.ReadAllBytes(path);
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try
+                {
+                    original.Publish(path);
+                    throw new InvalidOperationException("A permanently blocked record update reported success");
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
+            }
+            Require(File.ReadAllBytes(path).SequenceEqual(previous), "A failed update changed the prior record");
+            Require(!Directory.EnumerateFiles(folder, "*.part").Any(), "A failed update left a partial record");
+        }
+        finally { TryDelete(folder); }
+    }
+
     internal static async Task EndsRecordedProcess()
     {
         string folder = TempFolder("end"), path = Path.Combine(folder, "service.json");

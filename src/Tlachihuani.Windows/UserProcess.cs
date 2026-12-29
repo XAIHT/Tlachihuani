@@ -1,8 +1,6 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 // tlachihuani:trace-off (read on every refresh of the services panel; the callers log what they decide and do)
 using System.ComponentModel;
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Tlachihuani.Contracts;
 
@@ -26,18 +24,51 @@ public sealed record UserProcessRecord(int Pid, long Created, string Image, Date
     public void Publish(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string partial = path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".part";
-        File.WriteAllText(partial, JsonSerializer.Serialize(this, Protocol.Json), new UTF8Encoding(false));
-        File.Move(partial, path, overwrite: true);
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(this, Protocol.Json);
+        string partial = path + "." + Guid.NewGuid().ToString("N") + ".part";
+        var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (output) output.Write(json);
+
+            // Windows can briefly refuse a rename while another handle is open. Keep the
+            // complete old record visible and retry only the move, for 310 ms of backoff.
+            for (int delay = 10; ; delay *= 2)
+            {
+                try
+                {
+                    File.Move(partial, path, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when (delay <= 160 && IsReplaceConflict(ex))
+                {
+                    Thread.Sleep(delay);
+                }
+            }
+        }
+        catch
+        {
+            // Only this publisher owns the new file. Preserve the original write or move error.
+            try { File.Delete(partial); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
+
+    private static bool IsReplaceConflict(Exception error) =>
+        error is UnauthorizedAccessException ||
+        error is IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }; // Sharing or lock violation
 
     public static UserProcessRecord? Read(string path)
     {
         try
         {
-            var file = new FileInfo(path);
-            if (!file.Exists || file.Length is 0 or > MaxBytes) return null;
-            var record = JsonSerializer.Deserialize<UserProcessRecord>(File.ReadAllText(path), Protocol.Json);
+            if (!File.Exists(path)) return null;
+            // Check the size and read from the same file, even if a publisher replaces the path.
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (file.Length is 0 or > MaxBytes) return null;
+            using var reader = new StreamReader(file);
+            var record = JsonSerializer.Deserialize<UserProcessRecord>(reader.ReadToEnd(), Protocol.Json);
             return record is { Pid: > 0, Created: > 0 } && !string.IsNullOrWhiteSpace(record.Image) ? record : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
