@@ -23,7 +23,7 @@ internal sealed class StatusForm : StudioForm
         $"Version {Application.ProductVersion.Split('+')[0]}") // XT's own version: known also while every service is stopped
     {
         StartPosition = FormStartPosition.CenterScreen;
-        var services = Command("Services…", () => { using var panel = new ServicesForm(icon); panel.ShowDialog(this); });
+        var services = Command("Services…", () => ShowPage("services"));
         services.AccessibleName = "Manage Tlachihuani services"; HeaderCommands.Controls.Add(services);
 
         var content = Studio.Grid([-1], [25, 65, 8, 66, 15, 36, -1]);
@@ -59,6 +59,15 @@ internal sealed class StatusForm : StudioForm
         Commands.Controls.AddRange([close, Command("Refresh", () => Requested?.Invoke("status")), Command("Exit tray", () => ExitRequested?.Invoke())]);
         CancelButton = close;
         FormClosing += (_, e) => { if (!AllowExit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+    }
+
+    // The Services window at one of its pages, or the log. It waits until the person closes it.
+    internal void ShowPage(string page)
+    {
+        if (page == "log") { using var viewer = new LogViewerForm(Icon); viewer.ShowDialog(this); return; }
+        using var panel = new ServicesForm(Icon!);
+        if (page != "services") panel.Shown += (_, _) => panel.BeginInvoke(() => panel.ShowPage(page));
+        panel.ShowDialog(this);
     }
 
     protected override void WndProc(ref Message message)

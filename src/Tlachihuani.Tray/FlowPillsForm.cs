@@ -16,7 +16,7 @@ namespace Tlachihuani.Tray;
 // parameters, and the inspector. Middle: the drawing of the selected flow, colored by its run.
 // Bottom: every run, and the logs of the selected run, each one tailed on its own. Closing the
 // window while flows run asks whether they keep running (XT's tray menu brings it back) or stop.
-internal sealed class FlowPillsForm : StudioForm
+internal sealed partial class FlowPillsForm : StudioForm
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly Font Mono = new("Consolas", 9.5f);
@@ -289,6 +289,7 @@ internal sealed class FlowPillsForm : StudioForm
         Place(bottomSplit, 0.44, 320, 320);
         if (initialFiles.Count > 0) LoadFiles(initialFiles);
         LoadFiles(FlowPillsInbox.Take());
+        OpenPipe();
         refresh.Start();
         Tick();
     }

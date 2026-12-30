@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="../Tlachihuani.RC/Tlachihuani.RC.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Everything Tlamatini's Tlachihuani-Controller can ask for (docs/controller-door.md). -->
+    <EmbeddedResource Include="abilities.json" LogicalName="Tlachihuani.abilities.json" />
+  </ItemGroup>
 </Project>

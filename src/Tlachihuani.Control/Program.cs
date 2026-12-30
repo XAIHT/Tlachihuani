@@ -5,6 +5,13 @@ using Tlachihuani.Contracts;
 using Tlachihuani.Windows;
 
 LogPaths.UseUserLog("control");
+if (args is ["--api"])
+{
+    // The door of Tlamatini's agent Tlachihuani-Controller: one JSON line in, one JSON line out.
+    using var input = Console.OpenStandardInput();
+    using var output = Console.OpenStandardOutput();
+    return await Door.RunAsync(input, output, CancellationToken.None);
+}
 ControlReply result;
 var operation = args.FirstOrDefault() ?? "status";
 long cursor = 0;
@@ -12,7 +19,7 @@ var validArguments = args.Length <= 1 || (args.Length == 3 && operation == "even
 if (!validArguments)
 {
     result = new(Protocol.Major, Guid.NewGuid(), false, operation, "failed", DateTimeOffset.UtcNow, "installed", null, null,
-        Error: new("invalid_request", "Usage: Tlachihuani.Control.exe [status|events [--cursor N]|start|stop|restart]. No arbitrary names, paths, PIDs or shell commands are accepted."));
+        Error: new("invalid_request", "Usage: Tlachihuani.Control.exe [status|events [--cursor N]|start|stop|restart|--api]. No arbitrary names, paths, PIDs or shell commands are accepted."));
 }
 else
 {

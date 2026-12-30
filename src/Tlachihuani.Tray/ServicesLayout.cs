@@ -67,6 +67,15 @@ internal sealed partial class ServicesForm
         if (view == 2) PaintLink();
     }
 
+    // One of the pages Tlamatini can open: services, xaiht.org, connect, accounts or file erasure.
+    internal void ShowPage(string page)
+    {
+        ShowView(page switch { "xaiht.org" or "connect" or "accounts" => 2, "file erasure" => 1, _ => 0 });
+        if (page == "connect") ConnectLink();
+        else if (page == "accounts" && linkCards.Where(card => card.CanChoose).ToArray() is { Length: 1 } only) ChooseAccounts(only[0]);
+        else if (page == "file erasure") buttons["access.erasure"].Focus();
+    }
+
     // A button that runs one action through Run (one action at a time, then a fresh status).
     private StudioButton Act(string key, string caption, string purpose, Func<Task> action, ButtonTone tone = ButtonTone.Secondary)
         => Register(key, Command(caption, () => _ = Run(action, purpose), tone), purpose);

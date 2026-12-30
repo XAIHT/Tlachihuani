@@ -1,3 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup><ProjectReference Include="../Tlachihuani.Windows/Tlachihuani.Windows.csproj" /></ItemGroup>
+  <!-- The guides Tlamatini reads through the door, in both languages (docs/controller-door.md). -->
+  <ItemGroup><EmbeddedResource Include="guides\*\*.md" LogicalName="Tlachihuani.guides.$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)')))).%(Filename).md" /></ItemGroup>
 </Project>

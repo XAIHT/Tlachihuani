@@ -8,6 +8,7 @@ using HandGI.Core.Gestures;
 using HandGI.Core.Util;
 using Tlachihuani.Contracts;
 using Tlachihuani.Core;
+using Tlachihuani.Tray;
 using Tlachihuani.Windows;
 
 namespace HandGI.App;
@@ -25,6 +26,11 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     private readonly GestureOsd gestureOsd = new();
     private readonly System.Windows.Forms.Timer pump = new() { Interval = 33 };
     private readonly ControlPipe pipe;
+    private readonly AbilityDesk desk;
+    // What each hand showed last, for Tlamatini; the Try it page keeps its own list.
+    private const int SeenKept = 30;
+    private readonly HandSignWatch handSigns = new();
+    private readonly List<HandGIAbilities.Seen> seenSigns = [];
     private SettingsForm? settings;
     private MainForm? expert;
     private string problem = "";
@@ -100,7 +106,9 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         app.GestureReportReady += OnGestureReport;
         pump.Tick += (_, _) => Pump();
         pump.Start();
-        pipe = new ControlPipe(Answer, ui);
+        var abilities = new HandGIAbilities(this, OpenPractice, () => seenSigns.ToArray());
+        desk = new AbilityDesk(abilities.PrepareAsync, (question, wanted) => ApprovalForm.AskAsync(null, question, wanted));
+        pipe = new ControlPipe("HandGI", HandGIEndpoint.PipeName(), Answer, ui);
         UserProcessRecord.ForThisProcess(AppController.Version).Publish(HandGIEndpoint.RecordPath);
         Microsoft.Win32.SystemEvents.SessionEnded += OnSessionEnded;
         TraceLog.I($"HandGI is running in the background (pipe {HandGIEndpoint.PipeName()}); XT can reach it");
@@ -215,6 +223,18 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
         TraceLog.I($"HandGI shows its {page} window");
     }
 
+    // Practice is a window of its own that waits for the person, so it opens after the request is answered.
+    private void OpenPractice(Guid gesture)
+    {
+        Show("signs");
+        ui.Post(_ =>
+        {
+            if (exiting || settings is not { IsDisposed: false } owner) return;
+            try { app.ShowGesturePractice(owner, gesture); }
+            catch (InvalidOperationException ex) { TraceLog.W("HandGI could not open practice: " + ex.Message); }
+        }, null);
+    }
+
     public void ShowExpert()
     {
         if (expert is null || expert.IsDisposed)
@@ -237,6 +257,7 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     // XT's requests, answered on the window thread.
     private JsonObject Answer(JsonObject request)
     {
+        if (desk.Answer(request) is { } done) return done;
         string op = (string?)request["op"] ?? "";
         if (op != "status") TraceLog.I($"XT asks HandGI to {op}{(request["page"] is null ? "" : " " + (string?)request["page"])}");
         switch (op)
@@ -339,6 +360,11 @@ internal sealed class HandGIService : ApplicationContext, IHandGIHost
     private void Pump()
     {
         app.PumpGestures();
+        foreach (var change in handSigns.Observe(app.LatestGestureFrame))
+        {
+            if (seenSigns.Count >= SeenKept) seenSigns.RemoveAt(0);
+            seenSigns.Add(new(DateTime.Now, change.Hand, change.Shows));
+        }
         var engine = app.Engine;
         if (engine is null || !engine.IsRunning) return;
         engine.PreviewWanted = Watching(settings) || Watching(expert) || app.GesturePracticeVisible;

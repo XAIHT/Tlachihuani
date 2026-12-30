@@ -1,7 +1,8 @@
 # Verification plan
 
-Use this matrix with the **[1.14.2 release](releases/v1.14.2.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.15.0 release](releases/v1.15.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
 
+- [The door for Tlachihuani-Controller](verification/2026-12-29-controller-door.md) covers 1.15.0: the ability list, HandGI, Flow Pills and XT, and Tlamatini's chat in both languages. Never send `services.*` in a check. A phone from zero to **Online** and an installed package remain open.
 - [HandGI palm tracking and repeats](verification/2026-12-29-handgi-palm-continuity.md) covers 1.14.2. Compare tracking gaps, left-down and open-claw readings, and extra completions separately. Use the same capture times and sample offsets in both runs. Include intentional releases, both hands and an empty scene.
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
 - [Several xaiht.org accounts at once](verification/2026-12-28-several-accounts.md) covers two people online together with a local website and a simulated Remote-Controller. Two real accounts with an installed XT and a phone remain open.

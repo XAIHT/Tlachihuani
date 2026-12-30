@@ -1,11 +1,9 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
 using System.Diagnostics;
-using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Tlachihuani.Contracts;
-using Tlachihuani.Core;
 
 namespace Tlachihuani.Windows;
 
@@ -30,13 +28,7 @@ public static partial class HandGIEndpoint
 
     public static string SingletonName => @"Local\XAIHT.Tlachihuani.HandGI.v1" + Scope;
 
-    public static string PipeName()
-    {
-        using var user = WindowsIdentity.GetCurrent();
-        using var self = Process.GetCurrentProcess();
-        string sid = user.User?.Value ?? throw new InvalidOperationException("No Windows identity.");
-        return $"XAIHT.Tlachihuani.HandGI.v1{Scope}.{sid}.{self.SessionId}";
-    }
+    public static string PipeName() => UserPipe.HandGI.PipeName();
 
     // The pages of HandGI's settings window that XT can open.
     public static readonly IReadOnlyList<string> Pages = ["signs", "camera", "try", "expert"];
@@ -116,25 +108,8 @@ public static partial class HandGIEndpoint
     {
         if (op is not ("status" or "arm" or "disarm" or "show" or "stop")) throw new ArgumentException("Unknown HandGI request.", nameof(op));
         if (page is not null && !Pages.Contains(page)) throw new ArgumentException("Unknown HandGI page.", nameof(page));
-        var record = UserProcessRecord.Read(RecordPath) ?? throw new LifecycleException("not_running", "HandGI is not running.");
-        using (var process = record.OpenVerified(ExecutableName))
-            if (process is null) throw new LifecycleException("not_running", "HandGI is not running.");
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        try
-        {
-            using var pipe = await LocalPipe.ConnectAsync(PipeName(), deadline.Token);
-            using var server = LocalPipe.VerifyServer(pipe, record.Pid, record.Image);
-            var request = new JsonObject { ["op"] = op };
-            if (page is not null) request["page"] = page;
-            await Protocol.WriteAsync(pipe, request, deadline.Token);
-            var reply = await Protocol.ReadAsync<JsonObject>(pipe, deadline.Token);
-            await pipe.WriteAsync(new byte[] { 6 }, deadline.Token);
-            return reply;
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException("HandGI did not answer within 5 seconds.");
-        }
+        var request = new JsonObject { ["op"] = op };
+        if (page is not null) request["page"] = page;
+        return await UserPipe.HandGI.SendAsync(request, token);
     }
 }

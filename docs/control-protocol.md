@@ -1,8 +1,10 @@
 # Local control protocol v1
 
-In **[1.14.2](releases/v1.14.2.md)** the primary controller returns a synchronous JSON result. XT also implements verified shutdown of its services and session processes. The original proposal for a browser-requested elevated helper and durable lifecycle receipts is documented in [the integration design](tlamatini-integration.md).
+In **[1.15.0](releases/v1.15.0.md)** the primary controller returns a synchronous JSON result. XT also implements verified shutdown of its services and session processes. The original proposal for a browser-requested elevated helper and durable lifecycle receipts is documented in [the integration design](tlamatini-integration.md).
 
 Jobs, Remote-Controller and HandGI have their own native interfaces: XT manages Torrenter providers over the Jobs pipe ([Torrenter](torrenter.md)), `Tlachihuani.RC.Server.exe --control` serves trusted native adapters and XT over an installation-specific, ACL-protected pipe ([Remote-Controller](remote-controller.md#storage-and-native-control)), and XT drives HandGI over a pipe of the signed-in user ([HandGI's pipe](#scm-and-pipe-roles)). None accepts browser-supplied commands.
+
+`Tlachihuani.Control.exe --api` is a separate door for Tlamatini's agent Tlachihuani-Controller, new in 1.15.0. See [the door](controller-door.md).
 
 The primary service accepts local named-pipe connections. Windows SCM handles its lifecycle operations.
 

@@ -1,6 +1,6 @@
 # HandGI engine
 
-[Tlachihuani 1.14.2](../../docs/releases/v1.14.2.md) · Released 29 December 2026
+[Tlachihuani 1.15.0](../../docs/releases/v1.15.0.md) · Released 29 December 2026
 
 The [HandGI](../../docs/handgi.md) engine captures pictures and identifies each hand. The [signed-in-user application](../Tlachihuani.HandGI/README.md) evaluates the user’s gesture sequences from those observations and sends desktop actions.
 

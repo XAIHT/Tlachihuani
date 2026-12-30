@@ -20,6 +20,7 @@ internal sealed partial class ServicesForm
         internal XaihtLink? Link { get; private set; }
         internal Control View { get; }
         internal string Name => line.Title.Text;
+        internal bool CanChoose => Link is { Identity: not null, Status.State: "online" };
 
         internal LinkCard(ToolTip tips, Action<LinkCard> choose, Action<LinkCard> remove)
         {
@@ -41,7 +42,7 @@ internal sealed partial class ServicesForm
             if (link is null) return;
             var s = link.Status;
             if (link.Owner is { } known) owner = known.Email ?? known.Name;
-            var name = owner ?? (link.Identity is { } id ? $"Website user #{id.UserId}" : $"Computer key ending in {link.KeyHint}");
+            var name = owner ?? NameOf(link);
             line.Title.Text = View.AccessibleName = name;
             accounts.AccessibleName = "Accounts for " + name; disconnect.AccessibleName = "Disconnect " + name;
             line.Show(s.State switch
@@ -53,9 +54,12 @@ internal sealed partial class ServicesForm
             });
             detail.Text = s.State != "online" ? s.Detail : $"Last contact {s.LastContact?.LocalDateTime:HH:mm:ss}"
                 + (s.LastMessage is { } last ? $"   ·   {s.Received} messages, last at {last.LocalDateTime:HH:mm:ss}" : "");
-            accounts.Enabled = s.State == "online" && link.Identity is not null;
+            accounts.Enabled = CanChoose;
         }
     }
+
+    internal static string NameOf(XaihtLink link) => link.Owner?.Email ?? link.Owner?.Name
+        ?? (link.Identity is { } id ? $"Website user #{id.UserId}" : $"Computer key ending in {link.KeyHint}");
 
     // xaiht.org → Tlamatini-RC → Add a computer gives a key; Connect saves it here.
     private Control BuildLink()

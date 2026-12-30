@@ -76,6 +76,26 @@ public sealed record FlowPillsSettings(int? MaxRuns, long? ReserveBytes, string 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return Defaults; }
     }
 
+    // Writes one value and keeps the others; null removes it, which makes it automatic again.
+    // Flow Pills reads the file when it opens.
+    public static void Save(string key, JsonNode? value)
+    {
+        if (key is not ("max_runs" or "reserve_mb" or "python" or "agents_root")) throw new ArgumentException("Flow Pills has no such setting.", nameof(key));
+        JsonObject root = [];
+        if (File.Exists(FlowPillsPaths.SettingsFile))
+        {
+            // A damaged file is the person's to repair, not ours to replace.
+            try { root = JsonNode.Parse(File.ReadAllText(FlowPillsPaths.SettingsFile)) as JsonObject ?? throw new InvalidDataException("FlowPills\\settings.json does not hold settings. It was not changed."); }
+            catch (JsonException ex) { throw new InvalidDataException("FlowPills\\settings.json cannot be read. It was not changed.", ex); }
+        }
+        root.Remove(key);
+        if (value is not null) root[key] = value.DeepClone();
+        Directory.CreateDirectory(FlowPillsPaths.Root);
+        string partial = FlowPillsPaths.SettingsFile + ".part";
+        File.WriteAllText(partial, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+        File.Move(partial, FlowPillsPaths.SettingsFile, overwrite: true);
+    }
+
     private static long? Whole(JsonNode? node, long minimum, long maximum)
         => node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue(out double number)
             && number == Math.Floor(number) && number >= minimum && number <= maximum ? (long)number : null;

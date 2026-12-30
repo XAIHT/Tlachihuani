@@ -1,30 +1,31 @@
 // Tlachihuani — Angela López Mendoza · XAIHT
-// tlachihuani:trace-off (XT asks for HandGI's status every few seconds; the service writes every request that changes something)
+// tlachihuani:trace-off (XT asks for HandGI's status every few seconds; whoever answers writes every request that changes something)
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
 using Tlachihuani.Contracts;
-using Tlachihuani.Windows;
 
-namespace HandGI.App;
+namespace Tlachihuani.Windows;
 
-// The pipe XT talks to: one request, one reply, then XT's acknowledgement, like every Tlachihuani
-// pipe. Only the signed-in user (and SYSTEM and Administrators) can open it; a remote client is
-// refused by Windows. Requests are answered on the window thread, where the engine and the windows live.
-internal sealed class ControlPipe : IDisposable
+// The pipe a program of the signed-in user answers (HandGI, Flow Pills, XT): one request, one reply,
+// then the caller's acknowledgement, like every Tlachihuani pipe. Only that user (and SYSTEM and
+// Administrators) can open it; a remote client is refused by Windows. Requests are answered on the
+// window thread, where the engine and the windows live.
+public sealed class ControlPipe : IDisposable
 {
     private readonly CancellationTokenSource stop = new();
     private readonly List<NamedPipeServerStream> listeners = [];
     private readonly Func<JsonObject, JsonObject> answer;
     private readonly SynchronizationContext ui;
+    private readonly string owner = "";
 
-    internal ControlPipe(Func<JsonObject, JsonObject> answer, SynchronizationContext ui)
+    public ControlPipe(string owner, string name, Func<JsonObject, JsonObject> answer, SynchronizationContext ui)
     {
+        this.owner = owner;
         this.answer = answer;
         this.ui = ui;
         using var user = WindowsIdentity.GetCurrent();
         string sid = user.User?.Value ?? throw new InvalidOperationException("No Windows identity.");
-        string name = HandGIEndpoint.PipeName();
         for (int i = 0; i < 2; i++) listeners.Add(LocalPipe.CreateServer(name, sid, i == 0));
         foreach (var pipe in listeners) _ = Task.Run(() => ListenAsync(pipe, stop.Token));
     }
@@ -40,13 +41,13 @@ internal sealed class ControlPipe : IDisposable
                 deadline.CancelAfter(TimeSpan.FromSeconds(10));
                 var request = await Protocol.ReadAsync<JsonObject>(pipe, deadline.Token, tracePayload: false);
                 var reply = await OnWindowThreadAsync(request, deadline.Token);
-                await Protocol.WriteAsync(pipe, reply, deadline.Token, tracePayload: false);
+                await Protocol.WriteAsync(pipe, reply, deadline.Token, tracePayload: false, compactUtf8: true);
                 await pipe.ReadExactlyAsync(new byte[1], deadline.Token);
             }
             catch (Exception) when (token.IsCancellationRequested) { return; }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ProtocolException or InvalidOperationException or ObjectDisposedException)
             {
-                TraceLog.D($"A HandGI pipe request ended early ({ex.GetType().Name}: {ex.Message})");
+                TraceLog.D($"A {owner} pipe request ended early ({ex.GetType().Name}: {ex.Message})");
             }
             finally
             {
@@ -72,7 +73,7 @@ internal sealed class ControlPipe : IDisposable
             try { done.TrySetResult(answer(request)); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                TraceLog.E("HandGI could not answer XT", ex);
+                TraceLog.E($"{owner} could not answer a request", ex);
                 done.TrySetResult(new JsonObject { ["ok"] = false, ["error"] = ex.Message });
             }
         }, null);

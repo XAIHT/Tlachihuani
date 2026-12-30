@@ -2,7 +2,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
-using HandGI.App;
+using Tlachihuani.Windows;
 
 internal static class ControlPipeChecks
 {

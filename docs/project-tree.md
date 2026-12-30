@@ -1,6 +1,6 @@
-# Project files · 1.14.2
+# Project files · 1.15.0
 
-[**Tlachihuani 1.14.2**](releases/v1.14.2.md) was released on 29 December 2026. This inventory covers the source checkout on 29 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.15.0**](releases/v1.15.0.md) was released on 29 December 2026. This inventory covers the source checkout on 29 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -36,6 +36,7 @@ config/HandGI.ReleaseSettings.json
 config/README.md
 docs/architecture.md
 docs/control-protocol.md
+docs/controller-door.md
 docs/design/panel-concept.html
 docs/design/tlamatini-rc-internet-design.html
 docs/development-execution.md
@@ -71,6 +72,7 @@ docs/releases/v1.13.0.md
 docs/releases/v1.14.0.md
 docs/releases/v1.14.1.md
 docs/releases/v1.14.2.md
+docs/releases/v1.15.0.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md
@@ -137,6 +139,7 @@ docs/verification/2026-12-27-handgi-palm-retraining.md
 docs/verification/2026-12-27-handgi-side-hands.md
 docs/verification/2026-12-28-rc-old-data.md
 docs/verification/2026-12-28-several-accounts.md
+docs/verification/2026-12-29-controller-door.md
 docs/verification/2026-12-29-handgi-flat-palms.md
 docs/verification/2026-12-29-handgi-networks.md
 docs/verification/2026-12-29-handgi-palm-continuity.md
@@ -206,8 +209,31 @@ src/README.md
 src/Shared/TraceHttp.cs
 src/Shared/TraceLoggerProvider.cs
 src/Tlachihuani.Client/Controller.cs
+src/Tlachihuani.Client/Door.cs
 src/Tlachihuani.Client/README.md
 src/Tlachihuani.Client/Tlachihuani.Client.csproj
+src/Tlachihuani.Client/guides/en/camera.md
+src/Tlachihuani.Client/guides/en/downloads.md
+src/Tlachihuani.Client/guides/en/flows.md
+src/Tlachihuani.Client/guides/en/gestures.md
+src/Tlachihuani.Client/guides/en/new.md
+src/Tlachihuani.Client/guides/en/phone.md
+src/Tlachihuani.Client/guides/en/services.md
+src/Tlachihuani.Client/guides/en/signs.md
+src/Tlachihuani.Client/guides/en/start.md
+src/Tlachihuani.Client/guides/en/teach.md
+src/Tlachihuani.Client/guides/en/windows.md
+src/Tlachihuani.Client/guides/es/camera.md
+src/Tlachihuani.Client/guides/es/downloads.md
+src/Tlachihuani.Client/guides/es/flows.md
+src/Tlachihuani.Client/guides/es/gestures.md
+src/Tlachihuani.Client/guides/es/new.md
+src/Tlachihuani.Client/guides/es/phone.md
+src/Tlachihuani.Client/guides/es/services.md
+src/Tlachihuani.Client/guides/es/signs.md
+src/Tlachihuani.Client/guides/es/start.md
+src/Tlachihuani.Client/guides/es/teach.md
+src/Tlachihuani.Client/guides/es/windows.md
 src/Tlachihuani.Client/packages.lock.json
 src/Tlachihuani.Contracts/Protocol.cs
 src/Tlachihuani.Contracts/README.md
@@ -299,7 +325,6 @@ src/Tlachihuani.HandGI.Core/packages.lock.json
 src/Tlachihuani.HandGI/CameraReach.cs
 src/Tlachihuani.HandGI/CameraStartGate.cs
 src/Tlachihuani.HandGI/ConfirmForm.cs
-src/Tlachihuani.HandGI/ControlPipe.cs
 src/Tlachihuani.HandGI/CornerGrip.cs
 src/Tlachihuani.HandGI/Expert/AppController.cs
 src/Tlachihuani.HandGI/Expert/Controls/Charts.cs
@@ -329,6 +354,7 @@ src/Tlachihuani.HandGI/GestureTabKeys.cs
 src/Tlachihuani.HandGI/GlobalUsings.cs
 src/Tlachihuani.HandGI/GrabIndicator.cs
 src/Tlachihuani.HandGI/GripPhysics.cs
+src/Tlachihuani.HandGI/HandGIAbilities.cs
 src/Tlachihuani.HandGI/HandGIReleaseDefaults.cs
 src/Tlachihuani.HandGI/HandGIService.cs
 src/Tlachihuani.HandGI/HandSignWatch.cs
@@ -346,6 +372,7 @@ src/Tlachihuani.HandGI/ScaledWindow.cs
 src/Tlachihuani.HandGI/SettingsForm.cs
 src/Tlachihuani.HandGI/SignIcons.cs
 src/Tlachihuani.HandGI/SignLearning.cs
+src/Tlachihuani.HandGI/StaticSignFields.cs
 src/Tlachihuani.HandGI/StaticSignSettingsForm.cs
 src/Tlachihuani.HandGI/TeachForm.cs
 src/Tlachihuani.HandGI/Tlachihuani.HandGI.csproj
@@ -425,8 +452,10 @@ src/Tlachihuani.Service/README.md
 src/Tlachihuani.Service/ServiceWorker.cs
 src/Tlachihuani.Service/Tlachihuani.Service.csproj
 src/Tlachihuani.Service/packages.lock.json
+src/Tlachihuani.Tray/ApprovalForm.cs
 src/Tlachihuani.Tray/ExitTrayForm.cs
 src/Tlachihuani.Tray/FlowCanvas.cs
+src/Tlachihuani.Tray/FlowPillsAbilities.cs
 src/Tlachihuani.Tray/FlowPillsForm.cs
 src/Tlachihuani.Tray/FlowPillsHost.cs
 src/Tlachihuani.Tray/FlowPillsLauncher.cs
@@ -454,6 +483,7 @@ src/Tlachihuani.Tray/StatusForm.cs
 src/Tlachihuani.Tray/StudioForm.cs
 src/Tlachihuani.Tray/Tlachihuani.Tray.csproj
 src/Tlachihuani.Tray/TlachihuaniLog.cs
+src/Tlachihuani.Tray/TrayAbilities.cs
 src/Tlachihuani.Tray/TrayContext.cs
 src/Tlachihuani.Tray/TrayIcons.cs
 src/Tlachihuani.Tray/TrayMenu.cs
@@ -467,6 +497,9 @@ src/Tlachihuani.Tray/XaihtLink.cs
 src/Tlachihuani.Tray/XaihtLinkAccess.cs
 src/Tlachihuani.Tray/XaihtLinks.cs
 src/Tlachihuani.Tray/packages.lock.json
+src/Tlachihuani.Windows/Abilities.cs
+src/Tlachihuani.Windows/AbilityDesk.cs
+src/Tlachihuani.Windows/ControlPipe.cs
 src/Tlachihuani.Windows/DownloadDelivery.cs
 src/Tlachihuani.Windows/ForcedStop.cs
 src/Tlachihuani.Windows/HandGIEndpoint.cs
@@ -481,10 +514,13 @@ src/Tlachihuani.Windows/RcEndpoint.cs
 src/Tlachihuani.Windows/RcLifecycle.cs
 src/Tlachihuani.Windows/ScmBackend.cs
 src/Tlachihuani.Windows/Tlachihuani.Windows.csproj
+src/Tlachihuani.Windows/UserPipe.cs
 src/Tlachihuani.Windows/UserProcess.cs
+src/Tlachihuani.Windows/abilities.json
 src/Tlachihuani.Windows/packages.lock.json
 tests/README.md
 tests/Tlachihuani.Checks/CompilerLifetimeChecks.cs
+tests/Tlachihuani.Checks/ControllerCatalogChecks.cs
 tests/Tlachihuani.Checks/DesktopChecks.cs
 tests/Tlachihuani.Checks/DownloadAccessChecks.cs
 tests/Tlachihuani.Checks/FlowPillsChecks.cs

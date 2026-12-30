@@ -41,14 +41,14 @@ internal sealed class StaticSignSettingsForm : StudioForm
         defaults = profile.Clone();
         draft = (sign.Decision ?? profile).Clone();
         useProfile = sign.Decision is null;
-        bool pageKey = sign.Action is GestureAction.PageUp or GestureAction.PageDown;
+        bool pageKey = StaticSignFields.IsPageKey(sign.Action);
         recognition.Click += (_, _) => SelectPage(false);
 
         var body = Studio.Grid([-1, 14, 300], [-1, 8, 32]);
         var editor = Studio.Grid([-1], [38, 6, -1]);
         var tabs = Studio.Grid([-1, 100], [-1]);
         var categories = Studio.Actions(recognition);
-        if (pageKey || sign.Action is GestureAction.VolumeUp or GestureAction.VolumeDown or GestureAction.VolumeLever)
+        if (pageKey || StaticSignFields.IsVolumeStep(sign.Action) || sign.Action == GestureAction.VolumeLever)
         {
             action = new StudioButton(pageKey ? "Page keys" : "Volume", ButtonTone.Tab);
             action.Click += (_, _) => SelectPage(true);
@@ -66,39 +66,7 @@ internal sealed class StaticSignSettingsForm : StudioForm
         body.SetColumnSpan(validation, 3);
         BodyArea.Controls.Add(body);
 
-        Number("New sample weight", "Higher values react faster and smooth less.", "%", 5, 100, 1,
-            d => (decimal)d.Smoothing * 100, (d, v) => d.Smoothing = (float)(v / 100));
-        Number("Start confidence", "The score must reach this level to start.", "%", 0.1m, 100, 1,
-            d => (decimal)d.EnterThreshold * 100, (d, v) => d.EnterThreshold = (float)(v / 100));
-        Number("Release confidence", "A lower score ends the active sign.", "%", 0, 99.9m, 1,
-            d => (decimal)d.ExitThreshold * 100, (d, v) => d.ExitThreshold = (float)(v / 100));
-        Number("Confirmation", "Consecutive frames at or above the start level.", "frames", 1, 300, 0,
-            d => d.EnterFrames, (d, v) => d.EnterFrames = (int)v);
-        Number("Cooldown", "Wait after a sign ends before this one can start.", "ms", 0, 60000, 0,
-            d => d.CooldownMs, (d, v) => d.CooldownMs = (int)v);
-
-        bool steps = sign.Action is GestureAction.VolumeUp or GestureAction.VolumeDown;
-        if (steps)
-        {
-            Number("Volume step", "Volume change when the sign starts.", "pts", 0, 100, 1,
-                d => (decimal)d.Step * 100, (d, v) => d.Step = (float)(v / 100), true);
-            Number("Held step", "Volume change per repeat after the delay.", "pts", 0, 100, 1,
-                d => (decimal)d.AcceleratedStep * 100, (d, v) => d.AcceleratedStep = (float)(v / 100), true);
-        }
-        if (pageKey || steps)
-        {
-            Number("Repeat interval", "Time between repeats while you hold the sign.", "ms", 1, 60000, 0,
-                d => d.RepeatMs, (d, v) => d.RepeatMs = (int)v, true);
-            Number(pageKey ? "First repeat delay" : "Held step delay",
-                pageKey ? "Wait at least one repeat interval before repeating." : "When repeats switch to the held step.",
-                "ms", 0, 60000, 0, d => d.AccelerateAfterMs, (d, v) => d.AccelerateAfterMs = (int)v, true);
-        }
-        if (sign.Action == GestureAction.VolumeLever)
-            Number("Lever gain", "1× covers the volume range over one frame height.", "×", 0, 100, 2,
-                d => (decimal)Math.Min(100f, d.LeverGain), (d, v) => d.LeverGain = (float)v, true);
-        if (steps || sign.Action == GestureAction.VolumeLever)
-            Number("Volume ceiling", "Highest volume this sign can set.", "%", 0, 100, 1,
-                d => (decimal)d.MaxVolume * 100, (d, v) => d.MaxVolume = (float)(v / 100), true);
+        foreach (var field in StaticSignFields.For(sign.Action)) Number(field);
 
         accept = Command("Accept", () =>
         {
@@ -113,9 +81,9 @@ internal sealed class StaticSignSettingsForm : StudioForm
         RefreshPreview();
     }
 
-    private void Number(string title, string hint, string unit, decimal minimum, decimal maximum, int precision,
-        Func<DecisionSettings, decimal> read, Action<DecisionSettings, decimal> write, bool forAction = false)
+    private void Number(StaticSignField field)
     {
+        var (title, hint, unit, minimum, maximum, precision, read, write, forAction) = field;
         var input = new NumericUpDown
         {
             Minimum = minimum, Maximum = Math.Max(maximum, Math.Max(read(draft), read(defaults))),
@@ -217,7 +185,7 @@ internal sealed class StaticSignSettingsForm : StudioForm
         FooterNote.Text = useProfile ? "Using profile settings" : "Custom settings";
         FooterNote.ForeColor = useProfile ? Studio.Muted : Studio.AccentHover;
         validation.ForeColor = valid ? Studio.Body : Studio.Danger;
-        validation.Text = !valid ? "Release confidence must be lower than start confidence. Check the Recognition settings."
+        validation.Text = !valid ? StaticSignFields.Invalid + " Check the Recognition settings."
             : draft.ExitThreshold == 0 ? "With zero release confidence, a falling score alone cannot end this sign."
             : sign.Locked ? "Dynamics has locked this sign. These settings apply when it is available in Statics."
             : !sign.Enabled ? "This sign is off. Accept saves your settings and leaves it off."

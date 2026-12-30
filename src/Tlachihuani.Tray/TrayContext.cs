@@ -5,7 +5,7 @@ using Tlachihuani.Contracts;
 
 namespace Tlachihuani.Tray;
 
-internal sealed class TrayContext : ApplicationContext
+internal sealed partial class TrayContext : ApplicationContext
 {
     private readonly Controller controller = new();
     private readonly ITrayServices services;
@@ -62,6 +62,7 @@ internal sealed class TrayContext : ApplicationContext
         _ = RunAsync("status");
         TlachihuaniLog.Info("xt", $"XT started (version {Application.ProductVersion.Split('+')[0]}, Windows user {Environment.UserName}).");
         StartResidents();
+        if (serviceOverride is null) OpenPipe();
     }
 
     internal bool IconVisible => tray.Visible;
@@ -147,16 +148,19 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
-    internal Task RunAsync(string operation)
+    internal Task RunAsync(string operation) => RunAsync(operation, null);
+
+    // report receives a failure instead of XT's error window; Tlamatini tells it to the person.
+    private Task RunAsync(string operation, Action<Exception>? report)
     {
         if (ending || changing || closing.IsCancellationRequested) return Task.CompletedTask;
         if (operation == "status") return RunCoreAsync(operation, closing.Token);
         mutationCancellation?.Dispose();
         mutationCancellation = CancellationTokenSource.CreateLinkedTokenSource(closing.Token);
-        return currentMutation = RunCoreAsync(operation, mutationCancellation.Token);
+        return currentMutation = RunCoreAsync(operation, mutationCancellation.Token, report);
     }
 
-    private async Task RunCoreAsync(string operation, CancellationToken token)
+    private async Task RunCoreAsync(string operation, CancellationToken token, Action<Exception>? report = null)
     {
         // The status check every 3 seconds is written only when something it sees changes;
         // a Start/Stop the user asked for is always written in full.
@@ -217,7 +221,8 @@ internal sealed class TrayContext : ApplicationContext
             serial.Release();
             if (!token.IsCancellationRequested) Render();
         }
-        if (error is not null && !token.IsCancellationRequested && !ending && tray.Visible)
+        if (error is not null && report is not null) report(error);
+        else if (error is not null && !token.IsCancellationRequested && !ending && tray.Visible)
             ServiceDialogs.Failure(form, ServiceErrorReport.Create(operation, error, observation, startedAt));
     }
 
@@ -252,6 +257,7 @@ internal sealed class TrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        ClosePipe();
         closing.Cancel(); residents.Cancel(); timer.Stop(); tray.Visible = false; form.AllowExit = true; form.Close();
         logCopier.Dispose();
         TlachihuaniLog.Info("xt", "XT exited.");

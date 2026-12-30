@@ -20,6 +20,7 @@ namespace HandGI.App;
 //   Tlachihuani.HandGI.exe cameras                       cameras
 //   Tlachihuani.HandGI.exe formats [--camera N]          a camera's capture modes
 //   Tlachihuani.HandGI.exe inspect                       verify the models HandGI ships with
+//   Tlachihuani.HandGI.exe abilities FILE                write the signs, actions and settings this version has (docs/controller-door.md)
 //   Tlachihuani.HandGI.exe selftest [--gpu N | --cpu] [--no-training]
 //   Tlachihuani.HandGI.exe run [--camera N] [--format KEY|auto] [--gpu N | --cpu] [--shared]
 //                              [--profile PATH] [--armed] [--seconds S]
@@ -28,7 +29,7 @@ namespace HandGI.App;
 // The exit code is 0 for success, 1 for a failure and 3 when the camera or the graphics adapter asked for does not exist.
 internal static class Tools
 {
-    private static readonly string[] Commands = ["gpus", "cameras", "formats", "inspect", "selftest", "run", "help", "--help"];
+    private static readonly string[] Commands = ["gpus", "cameras", "formats", "inspect", "abilities", "selftest", "run", "help", "--help"];
 
     internal static bool Handles(string command) => Commands.Contains(command.ToLowerInvariant());
 
@@ -49,6 +50,7 @@ internal static class Tools
                 "cameras" => Cameras().GetAwaiter().GetResult(),
                 "formats" => Formats(args).GetAwaiter().GetResult(),
                 "inspect" => Inspect(),
+                "abilities" => Abilities(args),
                 "selftest" => SelfTest(args, log).GetAwaiter().GetResult(),
                 "run" => RunEngine(args, log).GetAwaiter().GetResult(),
                 _ => Help(),
@@ -64,6 +66,39 @@ internal static class Tools
         }
     }
 
+    // The lists of abilities.json, taken from the program itself. The check compares both, and a new
+    // sign, action or setting that is not in the list yet makes it fail.
+    private static int Abilities(string[] args)
+    {
+        if (args.Length != 2) { Print("Write the file to create: abilities FILE"); return 1; }
+        static object Bounds(StaticSignField field) => new { name = field.Title, how = field.Hint, unit = field.Unit, min = field.Minimum, max = field.Maximum };
+        var profile = GestureProfile.CreateDefault();
+        var lists = new
+        {
+            signs = ReadyGestures.All.Select(sign => new { name = sign.Name, how = sign.Hint, hand = GestureHandCondition.Suits(sign.Name, true) ? GestureHandCondition.Suits(sign.Name, false) ? "both" : "right" : "left",
+                default_action = sign.DefaultAction.ToString(), default_on = sign.DefaultEnabled }),
+            gesture_signs = GestureStateMachine.Signs,
+            conditions = GestureStateMachine.HandConditions.Except(GestureStateMachine.Signs),
+            gesture_actions = GestureLibrary.Actions.Select(action => action.ToString()),
+            static_actions = SettingsForm.Choices.Select(action => action.ToString()),
+            static_settings = SettingsForm.Choices.SelectMany(StaticSignFields.For).DistinctBy(field => field.Title).Select(Bounds),
+            motion_settings = GestureMotionSettings.Fields.Select(field => new { name = field.Label, group = field.Group, how = field.Hint, unit = field.Unit, min = field.Minimum, max = field.Maximum, step = field.Step }),
+            settings = HandGIAbilities.SettingNames,
+            pages = Tlachihuani.Windows.HandGIEndpoint.Pages,
+            limits = new
+            {
+                gestures = GestureLibrary.MaximumGestures, name_length = GestureLibrary.MaximumNameLength, stages = GestureStateMachine.MaxStates,
+                time_seconds = new[] { GestureStateMachine.MinimumSeconds, GestureStateMachine.MaximumSeconds }, time_seconds_default = new GestureStateMachine().TimeWindowSeconds,
+                hold_ms_default = GestureRuntime.DwellMilliseconds, confidence_default = Math.Round(GestureRuntime.DefaultMinimumConfidence * 100d),
+                lock_ms = new[] { 0, GestureStateMachine.MaximumLockMilliseconds }, lock_ms_default = GestureStateMachine.DefaultLockMilliseconds,
+            },
+        };
+        File.WriteAllText(args[1], System.Text.Json.JsonSerializer.Serialize(lists, new System.Text.Json.JsonSerializerOptions
+        { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Print($"Written: {args[1]} ({ReadyGestures.All.Count} signs, {profile.Classes.Count} in a new profile)");
+        return 0;
+    }
+
     private static int Help()
     {
         Print("""
@@ -77,6 +112,7 @@ internal static class Tools
               cameras                      list cameras
               formats [--camera N]         list a camera's capture modes
               inspect                      verify the models and print their structure
+              abilities FILE               write what this version can do, for Tlachihuani.Checks --controller-catalog
               selftest [--gpu N | --cpu] [--no-training]
                                            run the self-tests
               run [--camera N] [--format KEY|auto] [--gpu N | --cpu] [--shared]

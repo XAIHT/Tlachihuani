@@ -29,6 +29,7 @@
     <ProjectReference Include="../Tlachihuani.Windows/Tlachihuani.Windows.csproj" />
     <Compile Include="../Tlachihuani.Tray/StudioForm.cs" Link="Studio/StudioForm.cs" />
     <Compile Include="../Tlachihuani.Tray/UiTrace.cs" Link="Studio/UiTrace.cs" />
+    <Compile Include="../Tlachihuani.Tray/ApprovalForm.cs" Link="Studio/ApprovalForm.cs" />
     <EmbeddedResource Include="../../assets/branding/XT.ico" LogicalName="Tlachihuani.XT.ico" />
     <None Include="../../assets/handgi/models/*" Link="models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../packaging/handgi-preview/examples/alternatives/CloseActiveWindowRightHand.handgi.json"

@@ -7,6 +7,8 @@ using Tlachihuani.Contracts;
 using Tlachihuani.Core;
 using Tlachihuani.Windows;
 
+if (args is ["--api"]) return await ControllerCatalogChecks.InventedDoor();
+if (args is ["--controller-catalog", var catalogHandGI]) return ControllerCatalogChecks.Run(catalogHandGI);
 if (args is ["--flow-pills-sleeper"]) return FlowPillsChecks.Sleeper();
 if (args is ["--tray-maintenance-child", var maintenanceChildOutput, var maintenanceMode]) return TrayMaintenanceChecks.Child(maintenanceChildOutput, maintenanceMode);
 if (args is ["--tray-maintenance-checks", var maintenanceOutput]) return await TrayMaintenanceChecks.Run(maintenanceOutput);
