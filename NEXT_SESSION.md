@@ -4,7 +4,7 @@
 
 ## The door for Tlamatini · 1.15.0 · 29 December 2026
 
-`Tlachihuani.Control.exe --api` lets Tlamatini's agent Tlachihuani-Controller explain and control HandGI, Flow Pills, XT and the phone connection. It came with 1.15.0. An installed 1.15.0 has not been checked yet. Read [the door](docs/controller-door.md) and the [checks and limits](docs/verification/2026-12-29-controller-door.md). Still to do with a person: connect a phone from zero to **Online** with a test account, using the agent's guide.
+`Tlachihuani.Control.exe --api` lets Tlamatini's agent Tlachihuani-Controller explain and control HandGI, Flow Pills, XT and the phone connection. It came with 1.15.0. On 30 December the installed 1.15.0 answered the agent in real flows that only read. Changing a sign or running a flow has not been checked in the installed program. Read [the door](docs/controller-door.md) and the [checks and limits](docs/verification/2026-12-29-controller-door.md). Still to do with a person: connect a phone from zero to **Online** with a test account, using the agent's guide.
 
 ## HandGI palm recognition and release timing · 1.14.2 · 29 December 2026
 

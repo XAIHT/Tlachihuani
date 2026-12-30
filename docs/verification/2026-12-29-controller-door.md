@@ -50,3 +50,7 @@ The first version of the XT check sent `services.start_all` and `services.stop_a
 - Connecting a phone from zero to **Online**. It needs the real service, a test account and a person.
 - A real camera with a gesture made through the door.
 - An installed Tlachihuani that has the door.
+
+## 30 December 2026 · the installed 1.15.0
+
+Eight real flows, four with each Tlamatini 2.5.0, asked the installed door for a guide or a search. In six, Parametrizer gave the agent its text. In two, it carried the answer to another agent. Every one finished as `completed` with version `1.15.0` and catalog `f601e36a`, the ability list of this version. These flows only read. Changing a sign, running a flow, the services and the permission windows were not checked in the installed program.
