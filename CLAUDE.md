@@ -208,7 +208,7 @@ source; the installed 1.0.1 package has not been checked for it.
 
 ## HandGI
 
-Open **XT → Show panel → Services… → Runtime → HandGI → Signs…** for the **Gestures** tab. In 1.15.0, Statics offers 22 built-in signs. Thumb up, Thumb down and Peace and love start enabled for volume up, volume down and mute. The other 19 start off. Individual signs can control sound, press Page Up or Page Down or send Alt+Tab or Ctrl+Tab once. An enabled Dynamics gesture reserves its signs in Statics and keeps the user's saved choices.
+Open **XT → Show panel → Services… → Runtime → HandGI → Signs…** for the **Gestures** tab. In 1.15.0, Statics offers 22 built-in signs. The 1.15.0 package enables Right-Palm-Up Hand, Right-Palm-Down Hand and Peace and love for new users: volume up, volume down and mute. The other 19 start off. Without the release master, the built-in defaults are Thumb up, Thumb down and Peace and love. Individual signs can control sound, press Page Up or Page Down or send Alt+Tab or Ctrl+Tab once. An enabled Dynamics gesture reserves its signs in Statics and keeps the user's saved choices.
 
 Each hand in Dynamics offers 15 signs plus Present, Indifferent and Not present. Use one or both hands in timed stages. A completed sequence can control the active window, open Start, press page keys or switch applications and tabs. Close sends Alt+F4 to the visible foreground window at completion. Use **Lock** to move or resize a window, or **Alt** or **Ctrl** to hold the modifier for repeated Tab presses by the other hand. Practice shows the match without issuing the desktop action. See [HandGI](docs/handgi.md).
 

@@ -24,19 +24,21 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 
 Static actions appear separately as `<sign> · <action>` or, while paused, `<sign> · would do: <action> (hand control paused)`. A taught sign appears as `<sign> · seen`. The list shows the same action at most once every 2 seconds, even for repeating volume steps and page keys. **Alt+Tab** and **Ctrl+Tab** fire once per sign entry.
 
-**Statics** starts with 22 ready-made signs. Three are on by default. **Thumb up** turns the
-volume up, **Thumb down** turns it down and **Peace and love** (the V sign) mutes or unmutes.
-The other 19 start switched off. To use one, switch it on and choose its action.
+**Statics** starts with 22 ready-made signs. In a new installation of 1.15.0 three are on.
+**Right-Palm-Up Hand** turns the volume up, **Right-Palm-Down Hand** turns it down and
+**Peace and love** (the V sign) mutes or unmutes. The other 19 start switched off. To use one,
+switch it on and choose its action. **Thumb up** and **Thumb down** already have their volume
+actions. If you used HandGI before, your saved signs stay as they were.
 HandGI works only on this computer; it never saves or sends pictures of you. The expert view
 (from HandGI settings) opens the full engine tools and turns the camera on.
 
 | Sign in Statics | Starts | Action |
 |---|---|---|
-| **Thumb up** | On | Turns the volume up |
-| **Thumb down** | On | Turns the volume down |
+| **Thumb up** | Off | Turns the volume up |
+| **Thumb down** | Off | Turns the volume down |
 | **Peace and love** | On | Mutes or unmutes |
 | **Open hand** | Off | None |
-| **Back of the hand** | Off | None |
+| **Back of the hand** | Off | Sends Ctrl+Tab |
 | **Left tilted palm** | Off | None |
 | **Right tilted palm** | Off | None |
 | **Left tilted back of hand** | Off | None |
@@ -45,8 +47,8 @@ HandGI works only on this computer; it never saves or sends pictures of you. The
 | **Right-side Hand** | Off | None |
 | **Left-Palm-Up Hand** | Off | None |
 | **Left-Palm-Down Hand** | Off | None |
-| **Right-Palm-Up Hand** | Off | None |
-| **Right-Palm-Down Hand** | Off | None |
+| **Right-Palm-Up Hand** | On | Turns the volume up |
+| **Right-Palm-Down Hand** | On | Turns the volume down |
 | **Closed fist** | Off | None |
 | **Claw open** | Off | None |
 | **Claw closed** | Off | None |
@@ -112,7 +114,7 @@ Open your hand and hold it flat, with your fingers straight. Point them toward t
 
 **To repeat a palm-down shortcut in Dynamics**, try it in **Practice** first. After the first completion, relax the hand clearly for at least a quarter of a second, then show the sign again. A brief flicker during a hold may leave the first gesture active. A longer gap can still cause an extra completion.
 
-All four signs work without training and start switched off in **Statics**. To use one on its own, choose an action, switch the sign on and use **Settings…** to adjust its response. In **Dynamics**, select the sign under its own hand. Each stage has separate [sign settings](#sign-controls-in-dynamics). An enabled sequence reserves its signs in Statics.
+All four signs work without training. In a new installation of 1.15.0, the two right-hand signs change the volume in **Statics** and the two left-hand signs start switched off. To use one on its own, choose an action, switch the sign on and use **Settings…** to adjust its response. In **Dynamics**, select the sign under its own hand. Each stage has separate [sign settings](#sign-controls-in-dynamics). An enabled sequence reserves its signs in Statics.
 
 - **Turn a page.** Choose **Page Down** in Dynamics. Set **Right-Palm-Up Hand** as the start and **Right-Palm-Down Hand** as the finish. Choose **Indifferent** on the left in both stages. Connect the stages, choose **Accept** and try the wrist turn in **Practice**.
 - **Move a window.** Choose **Move window**. Make one stage both start and finish, with **Left-Palm-Up Hand** on the left and **Indifferent** on the right. Tick the left **Lock**. The window follows the center of your left hand. Turn your palm down to release it. **Resize window** still requires two [opposite hand frames](#move-and-resize-a-window-with-both-hands).
@@ -148,19 +150,19 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.15.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The versioned configuration updated on 16 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. Each one-hand gesture starts when the specified hand is **Present**, and the other hand is **Indifferent** throughout. Resize Window starts when both hands are **Present**.
+Tlachihuani 1.15.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 29 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. In a one-hand gesture the other hand is **Indifferent** throughout.
 
-| Gesture in Dynamics | Hand | Sequence after Present |
+| Gesture in Dynamics | Hand | Sequence |
 |---|---|---|
-| **Minimize Window** | Right | Open hand → Closed fist |
-| **Maximize-Window** | Right | Closed fist → Open hand |
-| **Open Start** | Left | Closed fist → Open hand |
+| **Minimize Window** | Right | Present → Open hand → Closed fist |
+| **Maximize-Window** | Right | Present → Closed fist → Open hand |
+| **Open Start** | Left | Present → Closed fist → Open hand |
 | **Move Window** | Right | Claw open → Claw closed, with **Lock** |
 | **Prev Page**, presses Page Up | Left | Back of the hand → Open hand |
 | **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
-| **Resize Window** | Both | Front Left Hand Frame and Back Right Hand Frame, both with **Lock** |
+| **Resize Window** | Both | Present → Front Left Hand Frame and Back Right Hand Frame, both with **Lock** |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, 100 ms holds on the right hand except 200 ms on Claw closed, and a 0.5-second time limit. Its **Lock** positions the active window at the mapped claw contact and follows it until release ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 100 ms holds on the participating hand except 200 ms on Open hand, and a 0.5-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; HandGI reads it as the action **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, a 50 ms hold on Claw open, a 75 ms hold on Claw closed and a 0.3-second time limit. Its **Lock** positions the active window at the mapped claw contact and follows it until release ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 50 ms holds on the participating hand and a 0.2-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; its action is **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). **Move Window 2**, which goes from Open hand to Claw closed, is included switched off. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 

@@ -2,8 +2,8 @@
   "FormatVersion": 1,
   "HandGI": {
     "Settings": {
-      "CameraGroupId": "\\\\?\\USB#VID_0BDA&PID_557C&MI_00#6&38b352a&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\Global",
-      "CameraSourceId": "Source#0@\\\\?\\USB#VID_0BDA&PID_557C&MI_00#6&38b352a&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\Global",
+      "CameraGroupId": "\\\\?\\USB#VID_5843&PID_7884&MI_00#6&1523672f&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\GLOBAL",
+      "CameraSourceId": "Source#0@\\\\?\\USB#VID_5843&PID_7884&MI_00#6&1523672f&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\GLOBAL",
       "CameraFormatKey": "NV12:1280x720@30/1",
       "SharedCamera": false,
       "Adapter": -2,
@@ -33,7 +33,7 @@
             "Hint": "Make a fist and point your thumb up.",
             "Source": "ReadyMade",
             "ReadyMadeId": "Thumb_Up",
-            "Enabled": true
+            "Enabled": false
           },
           {
             "Name": "Thumb down",
@@ -41,46 +41,166 @@
             "Hint": "Make a fist and point your thumb down.",
             "Source": "ReadyMade",
             "ReadyMadeId": "Thumb_Down",
+            "Enabled": false
+          },
+          {
+            "Name": "Peace and love",
+            "Action": "MuteToggle",
+            "Hint": "Index and middle fingers up in a V.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Peace_Sign",
             "Enabled": true
+          },
+          {
+            "Name": "Open hand",
+            "Action": "None",
+            "Hint": "Face your palm toward the camera and point your fingers straight up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Open_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Back of the hand",
+            "Action": "CtrlTab",
+            "Hint": "Show the back of your hand with your fingers pointing straight up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Back_Of_Hand",
+            "Enabled": false
           },
           {
             "Name": "Closed fist",
             "Action": "None",
-            "Hint": "Close all your fingers into a fist, facing the camera.",
+            "Hint": "Every finger folded into the palm.",
             "Source": "ReadyMade",
-            "ReadyMadeId": "Closed_Fist",
+            "ReadyMadeId": "Fist_Sign",
             "Enabled": false
           },
           {
-            "Name": "Open palm",
-            "Action": "MuteToggle",
-            "Hint": "Open all five fingers, palm facing the camera.",
+            "Name": "Claw open",
+            "Action": "None",
+            "Hint": "Thumb apart from the index fingertip, other fingers up.",
             "Source": "ReadyMade",
-            "ReadyMadeId": "Open_Palm",
+            "ReadyMadeId": "Claw_Open",
+            "Enabled": false
+          },
+          {
+            "Name": "Claw closed",
+            "Action": "None",
+            "Hint": "Thumb tip on the index fingertip, other fingers up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Claw_Closed",
+            "Enabled": false
+          },
+          {
+            "Name": "Front Left Hand Frame",
+            "Action": "None",
+            "Hint": "Left hand, palm to the camera: index pointing right, thumb down.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Front_Left_Hand_Frame",
+            "Enabled": false
+          },
+          {
+            "Name": "Back Left Hand Frame",
+            "Action": "None",
+            "Hint": "Left hand, its back to the camera: index pointing right, thumb up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Back_Left_Hand_Frame",
+            "Enabled": false
+          },
+          {
+            "Name": "Front Right Hand Frame",
+            "Action": "None",
+            "Hint": "Right hand, palm to the camera: index pointing left, thumb down.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Front_Right_Hand_Frame",
+            "Enabled": false
+          },
+          {
+            "Name": "Back Right Hand Frame",
+            "Action": "None",
+            "Hint": "Right hand, its back to the camera: index pointing left, thumb up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Back_Right_Hand_Frame",
+            "Enabled": false
+          },
+          {
+            "Name": "Left tilted palm",
+            "Action": "None",
+            "Hint": "Show your left palm. Extend your thumb and tilt your straight fingers to either side.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Left_Tilted_Palm",
+            "Enabled": false
+          },
+          {
+            "Name": "Right tilted palm",
+            "Action": "None",
+            "Hint": "Show your right palm. Extend your thumb and tilt your straight fingers to either side.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Right_Tilted_Palm",
+            "Enabled": false
+          },
+          {
+            "Name": "Left tilted back of hand",
+            "Action": "None",
+            "Hint": "Show the back of your left hand. Extend your thumb and tilt your straight fingers to either side.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Left_Tilted_Back_Of_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Right tilted back of hand",
+            "Action": "None",
+            "Hint": "Show the back of your right hand. Extend your thumb and tilt your straight fingers to either side.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Right_Tilted_Back_Of_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Left-side Hand",
+            "Action": "None",
+            "Hint": "Turn your left hand edge-on to the camera. Keep your fingers together and pointing up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Left_Side_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Right-side Hand",
+            "Action": "None",
+            "Hint": "Turn your right hand edge-on to the camera. Keep your fingers together and pointing up.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Right_Side_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Left-Palm-Up Hand",
+            "Action": "None",
+            "Hint": "Hold your left hand open and flat with your palm facing the ceiling.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Left_Palm_Up_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Left-Palm-Down Hand",
+            "Action": "None",
+            "Hint": "Hold your left hand open and flat with your palm facing the floor.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Left_Palm_Down_Hand",
+            "Enabled": false
+          },
+          {
+            "Name": "Right-Palm-Up Hand",
+            "Action": "VolumeUp",
+            "Hint": "Hold your right hand open and flat with your palm facing the ceiling.",
+            "Source": "ReadyMade",
+            "ReadyMadeId": "Right_Palm_Up_Hand",
             "Enabled": true
           },
           {
-            "Name": "Pointing up",
-            "Action": "None",
-            "Hint": "Only your index finger up, the others closed.",
+            "Name": "Right-Palm-Down Hand",
+            "Action": "VolumeDown",
+            "Hint": "Hold your right hand open and flat with your palm facing the floor.",
             "Source": "ReadyMade",
-            "ReadyMadeId": "Pointing_Up",
-            "Enabled": true
-          },
-          {
-            "Name": "Victory",
-            "Action": "None",
-            "Hint": "Index and middle fingers up in a V.",
-            "Source": "ReadyMade",
-            "ReadyMadeId": "Victory",
-            "Enabled": true
-          },
-          {
-            "Name": "I love you",
-            "Action": "None",
-            "Hint": "Thumb, index and little finger out; middle and ring fingers closed.",
-            "Source": "ReadyMade",
-            "ReadyMadeId": "ILoveYou",
+            "ReadyMadeId": "Right_Palm_Down_Hand",
             "Enabled": true
           }
         ],
@@ -123,7 +243,7 @@
           "LeverGain": 1.6,
           "MaxVolume": 1
         },
-        "ModifiedUtc": "2026-12-03T05:09:46.6101945Z"
+        "ModifiedUtc": "2026-12-29T05:21:23.6101002Z"
       }
     },
     "Gestures": [
@@ -303,27 +423,17 @@
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,
-          "TimeWindowSeconds": 0.5,
+          "TimeWindowSeconds": 0.3,
           "LockMilliseconds": 25,
           "WaitWhileOpeningPoseHeld": false,
-          "StartStateId": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
+          "StartStateId": "81fe698a-6da0-467e-9ac8-ff1c87444f6e",
           "States": [
-            {
-              "Id": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
-              "LeftSign": "Indifferent",
-              "RightSign": "Present",
-              "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 100,
-              "X": 0,
-              "Y": 23.999971,
-              "IsFinish": false
-            },
             {
               "Id": "81fe698a-6da0-467e-9ac8-ff1c87444f6e",
               "LeftSign": "Indifferent",
               "RightSign": "Claw open",
               "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 50,
               "X": 0,
               "Y": 125.333305,
               "IsFinish": false
@@ -333,7 +443,7 @@
               "LeftSign": "Indifferent",
               "RightSign": "Claw closed",
               "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 75,
               "X": 0,
               "Y": 239.99992,
               "IsFinish": true,
@@ -344,10 +454,6 @@
             {
               "From": "81fe698a-6da0-467e-9ac8-ff1c87444f6e",
               "To": "8ca984fd-7927-44bc-bf13-a189fda213bd"
-            },
-            {
-              "From": "14f83c5e-5b8a-4384-8cf9-15560a7bb3f2",
-              "To": "81fe698a-6da0-467e-9ac8-ff1c87444f6e"
             }
           ]
         }
@@ -360,27 +466,17 @@
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,
-          "TimeWindowSeconds": 0.5,
+          "TimeWindowSeconds": 0.2,
           "LockMilliseconds": 25,
           "WaitWhileOpeningPoseHeld": false,
-          "StartStateId": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
+          "StartStateId": "77d995e5-0d33-4b44-92bc-c431a3186503",
           "States": [
-            {
-              "Id": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
-              "LeftSign": "Indifferent",
-              "RightSign": "Present",
-              "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 100,
-              "X": 0,
-              "Y": 0,
-              "IsFinish": false
-            },
             {
               "Id": "77d995e5-0d33-4b44-92bc-c431a3186503",
               "LeftSign": "Indifferent",
               "RightSign": "Back of the hand",
               "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 100,
+              "RightHoldMilliseconds": 50,
               "X": 0,
               "Y": 112,
               "IsFinish": false
@@ -390,17 +486,13 @@
               "LeftSign": "Indifferent",
               "RightSign": "Open hand",
               "LeftHoldMilliseconds": 200,
-              "RightHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 50,
               "X": 0,
               "Y": 224,
               "IsFinish": true
             }
           ],
           "Transitions": [
-            {
-              "From": "23f24b08-ac04-4c25-a2c3-e50b7247c8e2",
-              "To": "77d995e5-0d33-4b44-92bc-c431a3186503"
-            },
             {
               "From": "77d995e5-0d33-4b44-92bc-c431a3186503",
               "To": "352247df-03cf-4f2c-b774-57a99fc3e45f"
@@ -416,26 +508,16 @@
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,
-          "TimeWindowSeconds": 0.5,
+          "TimeWindowSeconds": 0.2,
           "LockMilliseconds": 25,
           "WaitWhileOpeningPoseHeld": false,
-          "StartStateId": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
+          "StartStateId": "fd42b4fb-c2aa-4cf5-a579-354cac085056",
           "States": [
-            {
-              "Id": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
-              "LeftSign": "Present",
-              "RightSign": "Indifferent",
-              "LeftHoldMilliseconds": 100,
-              "RightHoldMilliseconds": 200,
-              "X": 0,
-              "Y": 0,
-              "IsFinish": false
-            },
             {
               "Id": "fd42b4fb-c2aa-4cf5-a579-354cac085056",
               "LeftSign": "Back of the hand",
               "RightSign": "Indifferent",
-              "LeftHoldMilliseconds": 100,
+              "LeftHoldMilliseconds": 50,
               "RightHoldMilliseconds": 200,
               "X": 0,
               "Y": 112,
@@ -445,7 +527,7 @@
               "Id": "be9f8393-6a12-417a-b359-e622c0f79c55",
               "LeftSign": "Open hand",
               "RightSign": "Indifferent",
-              "LeftHoldMilliseconds": 200,
+              "LeftHoldMilliseconds": 50,
               "RightHoldMilliseconds": 200,
               "X": 0,
               "Y": 224,
@@ -453,10 +535,6 @@
             }
           ],
           "Transitions": [
-            {
-              "From": "76395bd7-b49f-41a6-87f0-e31ce3f51de8",
-              "To": "fd42b4fb-c2aa-4cf5-a579-354cac085056"
-            },
             {
               "From": "fd42b4fb-c2aa-4cf5-a579-354cac085056",
               "To": "be9f8393-6a12-417a-b359-e622c0f79c55"
@@ -468,7 +546,7 @@
         "Id": "6a9e6bd2-fa82-4c6a-821d-e35e439ad645",
         "Name": "Resize Window",
         "Enabled": true,
-        "Action": 1,
+        "Action": 9,
         "MinimumConfidence": 0.55,
         "Sequence": {
           "FormatVersion": 2,
@@ -504,6 +582,49 @@
             {
               "From": "44489e2e-0f0a-447e-84c1-6ef300f961e4",
               "To": "f3d6c61e-ed80-49a5-bf51-6eef2a94a59e"
+            }
+          ]
+        }
+      },
+      {
+        "Id": "9ac26f72-3d35-4523-ab76-e859eb863409",
+        "Name": "Move Window 2",
+        "Enabled": false,
+        "Action": 1,
+        "MinimumConfidence": 0.55,
+        "Sequence": {
+          "FormatVersion": 2,
+          "TimeWindowSeconds": 0.2,
+          "LockMilliseconds": 25,
+          "WaitWhileOpeningPoseHeld": false,
+          "StartStateId": "19a9c069-3175-493b-a39c-934e991b756e",
+          "States": [
+            {
+              "Id": "19a9c069-3175-493b-a39c-934e991b756e",
+              "LeftSign": "Indifferent",
+              "RightSign": "Open hand",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 50,
+              "X": 0,
+              "Y": 0,
+              "IsFinish": false
+            },
+            {
+              "Id": "aedece54-3cd0-4993-a8b2-bef419caeb80",
+              "LeftSign": "Indifferent",
+              "RightSign": "Claw closed",
+              "LeftHoldMilliseconds": 200,
+              "RightHoldMilliseconds": 75,
+              "X": 0,
+              "Y": 112,
+              "IsFinish": true,
+              "RightLock": true
+            }
+          ],
+          "Transitions": [
+            {
+              "From": "19a9c069-3175-493b-a39c-934e991b756e",
+              "To": "aedece54-3cd0-4993-a8b2-bef419caeb80"
             }
           ]
         }
