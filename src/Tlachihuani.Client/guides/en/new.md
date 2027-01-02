@@ -1,5 +1,6 @@
 # What is new in Tlachihuani
 
+- **1.15.1** (1 January 2027) · Before erasing a download, check the full path and size of each copy in XT. Torrenter verifies the list and the actual delivery folder, including `content_generated`. The workspace reports the result.
 - **1.15.0** (29 December 2026): ask Tlamatini in the chat and she explains Tlachihuani and works it for you: signs, gestures, Flow Pills, the phone and XT.
 - **1.14.2** (29 December 2026): the palm-up and palm-down gestures are steadier, with fewer accidental repeats in the recorded tests.
 - **1.14.1** (28 December 2026): XT can keep up to eight xaiht.org accounts connected on the same PC.

@@ -1,6 +1,6 @@
 # Local control protocol v1
 
-In **[1.15.0](releases/v1.15.0.md)** the primary controller returns one JSON result for each invocation. XT also implements verified shutdown of its services and session processes. The original proposal for a browser-requested elevated helper and durable lifecycle receipts is documented in [the integration design](tlamatini-integration.md).
+In **[1.15.1](releases/v1.15.1.md)** the primary controller returns one JSON result for each invocation. XT also implements verified shutdown of its services and session processes. The original proposal for a browser-requested elevated helper and durable lifecycle receipts is documented in [the integration design](tlamatini-integration.md).
 
 Jobs and Remote-Controller provide separate native interfaces. XT calls [JobsEndpoint](../src/Tlachihuani.Windows/JobsEndpoint.cs) for [Torrenter](torrenter.md) and [RcEndpoint](../src/Tlachihuani.Windows/RcEndpoint.cs) for [Remote-Controller](remote-controller.md#storage-and-native-control). The installed service pipe names are `XAIHT.Tlachihuani.Jobs.v2.<installation-id>` and `XAIHT.Tlachihuani.RC.v1.<installation-id>`. Each uses its own installation ID. `Tlachihuani.Jobs.exe --control` and `Tlachihuani.RC.Server.exe --control` are command-line clients. Each reads one JSON request and forwards it to the appropriate running service. XT, Flow Pills and HandGI also expose [session pipes](#scm-and-pipe-roles).
 

@@ -1,6 +1,6 @@
 # Tlamatini integration
 
-In Tlachihuani **[1.15.0](releases/v1.15.0.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. **XT → Show panel → Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
+In Tlachihuani **[1.15.1](releases/v1.15.1.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. **XT → Show panel → Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
 
 **Tlachihuani-Controller** can request actions from the installed `Tlachihuani.Control.exe --api`. The [controller guide](controller-door.md) explains how XT, HandGI and Flow Pills handle requests, when they ask for permission, and which actions still require the person at the computer. See the [controller checks](verification/2026-12-29-controller-door.md).
 
@@ -64,7 +64,7 @@ Missing controller/service must not prevent Tlamatini startup or chat. Show **No
 
 Tlachihuani's installer will own a separate machine installation key, proposed `HKLM\Software\XAIHT\Tlachihuani`, with installation ID, binary paths, version and protocol major. Validate against SCM binary registration and administrator-owned files before execution. Read both registry views deliberately where required; no registry writes occur in this design.
 
-In 1.15.0 the XT menu has no Tlamatini link: the legacy **Open in Tlamatini** row is switched off. Open the workspace with **XT → Show panel → Services… → Runtime → REST workspace → Open**, or with **Panels → Torrenter Workspace** in Tlamatini. The proposed lifecycle panel would need additional discovery and navigation. [Tray menu](../src/Tlachihuani.Tray/TrayMenu.cs)
+In 1.15.1 the XT menu has no Tlamatini link: the legacy **Open in Tlamatini** row is switched off. Open the workspace with **XT → Show panel → Services… → Runtime → REST workspace → Open**, or with **Panels → Torrenter Workspace** in Tlamatini. The proposed lifecycle panel would need additional discovery and navigation. [Tray menu](../src/Tlachihuani.Tray/TrayMenu.cs)
 
 ## Deferred work boundary
 

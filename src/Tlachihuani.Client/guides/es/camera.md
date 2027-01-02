@@ -16,7 +16,7 @@
 - **Show the gesture and FPS banner**: un cuadro abajo a la izquierda dice qué hace cada mano. Verde: reconocido. Rojo: la acción no se pudo hacer. Ámbar: en pausa o corrigiendo. Azul: solo práctica.
 - **Turn hand control on as soon as HandGI starts** activa el control por gestos al iniciar.
 
-En la versión 1.15.0, los usuarios nuevos empiezan con el control en pausa y el indicador oculto.
+En la versión 1.15.1, los usuarios nuevos empiezan con el control en pausa y el indicador oculto.
 
 ## Si no funciona
 

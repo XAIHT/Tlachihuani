@@ -21,7 +21,7 @@ Fixed-name own-process SCM adapter, protected installation-manifest discovery, n
 - `LogPaths.UserFolder` is the per-user folder. `TLACHIHUANI_USER_DIR` moves it for tests and
   gives that folder its own window, event and pipe names (`LogPaths.UserScope`).
 
-## Controller requests in 1.15.0
+## Controller requests in 1.15.1
 
 [Abilities](Abilities.cs) reads and validates typed requests against [abilities.json](abilities.json). [AbilityDesk](AbilityDesk.cs) handles `do` and `result` on the application side. Pending requests can span multiple exchanges, and results are kept in process memory. See the [controller guide](../../docs/controller-door.md) and [wire protocol](../../docs/control-protocol.md#scm-and-pipe-roles).
 

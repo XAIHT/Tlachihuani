@@ -2,7 +2,7 @@
 
 HandGI controls sound, presses keys and moves windows using hand signs. You can [cycle through applications or tabs](#cycle-through-applications-or-tabs) by keeping one hand steady and repeating a sign with the other. A gesture is a timed sequence of left- and right-hand conditions. You can use either hand alone or coordinate both. HandGI runs in the signed-in Windows session where it can see the camera and the active window.
 
-[Tlachihuani 1.15.0](releases/v1.15.0.md) · Released 29 December 2026
+[Tlachihuani 1.15.1](releases/v1.15.1.md) · Released 1 January 2027
 
 HandGI recognizes four [palm up and palm down signs](#palm-up-and-palm-down). You can turn either hand over to change signs without moving it across the picture. HandGI also [filters picture noise](#picture-noise) automatically during recognition. The preview stays unchanged.
 
@@ -24,7 +24,7 @@ XT → **Show panel** → **Services…** → **Runtime** → **HandGI**:
 
 Static actions appear separately as `<sign> · <action>` or, while paused, `<sign> · would do: <action> (hand control paused)`. A taught sign appears as `<sign> · seen`. The list shows the same action at most once every 2 seconds, even for repeating volume steps and page keys. **Alt+Tab** and **Ctrl+Tab** fire once per sign entry.
 
-**Statics** starts with 22 ready-made signs. In a new installation of 1.15.0 three are on.
+**Statics** starts with 22 ready-made signs. In a new installation of 1.15.1 three are on.
 **Right-Palm-Up Hand** turns the volume up, **Right-Palm-Down Hand** turns it down and
 **Peace and love** (the V sign) mutes or unmutes. The other 19 start switched off. To use one,
 switch it on and choose its action. **Thumb up** and **Thumb down** already have their volume
@@ -114,7 +114,7 @@ Open your hand and hold it flat, with your fingers straight. Point them toward t
 
 **To repeat a palm-down shortcut in Dynamics**, try it in **Practice** first. After the first completion, relax the hand clearly for at least a quarter of a second, then show the sign again. A brief flicker during a hold may leave the first gesture active. A longer gap can still cause an extra completion.
 
-All four signs work without training. In a new installation of 1.15.0, the two right-hand signs change the volume in **Statics** and the two left-hand signs start switched off. To use one on its own, choose an action, switch the sign on and use **Settings…** to adjust its response. In **Dynamics**, select the sign under its own hand. Each stage has separate [sign settings](#sign-controls-in-dynamics). An enabled sequence reserves its signs in Statics.
+All four signs work without training. In a new installation of 1.15.1, the two right-hand signs change the volume in **Statics** and the two left-hand signs start switched off. To use one on its own, choose an action, switch the sign on and use **Settings…** to adjust its response. In **Dynamics**, select the sign under its own hand. Each stage has separate [sign settings](#sign-controls-in-dynamics). An enabled sequence reserves its signs in Statics.
 
 - **Turn a page.** Choose **Page Down** in Dynamics. Set **Right-Palm-Up Hand** as the start and **Right-Palm-Down Hand** as the finish. Choose **Indifferent** on the left in both stages. Connect the stages, choose **Accept** and try the wrist turn in **Practice**.
 - **Move a window.** Choose **Move window**. Make one stage both start and finish, with **Left-Palm-Up Hand** on the left and **Indifferent** on the right. Tick the left **Lock**. The window follows the center of your left hand. Turn your palm down to release it. **Resize window** still requires two [opposite hand frames](#move-and-resize-a-window-with-both-hands).
@@ -150,7 +150,7 @@ HandGI; **End everything and exit** ends it and its resident threads.
 
 ## Gestures on first use
 
-Tlachihuani 1.15.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 29 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. In a one-hand gesture the other hand is **Indifferent** throughout.
+Tlachihuani 1.15.1 installs the HandGI master at `Setup/HandGI.ReleaseSettings.json`. The configuration captured on 29 December 2026 enables the following seven gestures for a new Windows user. The Tab shortcuts and key holds are optional. In a one-hand gesture the other hand is **Indifferent** throughout.
 
 | Gesture in Dynamics | Hand | Sequence |
 |---|---|---|
@@ -177,7 +177,7 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.15.0 user already has **Minimize Window** switched on. It starts with **Present**, then shares the right-hand
+A new 1.15.1 user already has **Minimize Window** switched on. It starts with **Present**, then shares the right-hand
 Open hand → Closed fist ending with the preset. Switch **Minimize Window** **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
@@ -862,7 +862,7 @@ The camera-off checks include `--tilt-checks` for orientation and key delivery, 
 
 `--claw-grab-regressions OUTPUT` includes checks for unclear pictures and returning hands. `--resize-video-noise BGRA TIMESTAMPS SETTINGS OUTPUT FIRST COUNT` and `--resize-video-live BGRA TIMESTAMPS SETTINGS OUTPUT` replay decoded pixels and timestamps through the tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
 
-The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. Tlachihuani 1.15.0 includes the right-hand Close preset directly in the Dynamics menu.
+The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. Tlachihuani 1.15.1 includes the right-hand Close preset directly in the Dynamics menu.
 
 `tests\desktop\HandGIGestureSequences.ps1` runs the camera-off sequence suite from a
 verified visible PowerShell console. It performs a locked restore/build, library,

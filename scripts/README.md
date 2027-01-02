@@ -8,7 +8,7 @@
 
 [Assert-Visible.ps1](Assert-Visible.ps1) checks the foreground console or selected Windows Terminal tab. If the check needs you to bring PowerShell forward, it waits up to 90 seconds by default. Keep the console open and monitor long checks every 5–15 seconds.
 
-For a complete 1.15.0 distribution, use [Build-Release.cmd](../Build-Release.cmd) as described in the [release build guide](../docs/release-building.md). `Build-Setup.ps1` builds the MSI, Installer.exe and Uninstaller.exe from published outputs and writes the offline bundle and ZIP under `artifacts/setup/<version>/`. Use `Build-Release.cmd` for tag selection and package verification. The setup script's `-PublishDirectory`, `-WorkDirectory` and `-OutputDirectory` override the default `artifacts/publish`, `artifacts/setup-build` and `artifacts/setup` folders.
+For a complete 1.15.1 distribution, use [Build-Release.cmd](../Build-Release.cmd) as described in the [release build guide](../docs/release-building.md). `Build-Setup.ps1` builds the MSI, Installer.exe and Uninstaller.exe from published outputs and writes the offline bundle and ZIP under `artifacts/setup/<version>/`. Use `Build-Release.cmd` for tag selection and package verification. The setup script's `-PublishDirectory`, `-WorkDirectory` and `-OutputDirectory` override the default `artifacts/publish`, `artifacts/setup-build` and `artifacts/setup` folders.
 
 All [Test-Setup.ps1](Test-Setup.ps1) modes require both wizard executables under `artifacts/setup/<version>/windows-x64`. The default opens the production wizards for a visible Review and Cancel check. The [setup guide](../packaging/setup/README.md) describes the separate `-Isolated` and `-WindowsSandbox` modes.
 
@@ -18,7 +18,7 @@ All [Test-Setup.ps1](Test-Setup.ps1) modes require both wizard executables under
 
 `python scripts/release_version.py` reports the highest numeric stable local tag, its version, the checkout commit and whether the working tree has changes. The tag must be an ancestor of the checkout. `--stamp` writes the version to the product's version fields. `--root` selects the repository root.
 
-[Build-HandGI-Preview.ps1](Build-HandGI-Preview.ps1) is for a matching standalone prerelease checkout. Its example validator accepts action numbers 0–6 and rejects the current two-hand resize example (9). Use the release launcher for 1.15.0.
+[Build-HandGI-Preview.ps1](Build-HandGI-Preview.ps1) is for a matching standalone prerelease checkout. Its example validator accepts action numbers 0–6 and rejects the current two-hand resize example (9). Use the release launcher for 1.15.1.
 
 See the [hosted development guide](../docs/hosted-development.md) for [Test-HostedDevelopment.ps1](Test-HostedDevelopment.ps1). The [foreground policy](../docs/development-execution.md) covers development work. Installed services keep their normal Windows hosting model.
 

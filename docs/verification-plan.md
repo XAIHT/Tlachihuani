@@ -1,9 +1,10 @@
 # Verification plan
 
-Use this matrix with the **[1.15.0 release](releases/v1.15.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records list paths to logs, screenshots and videos in a Local evidence section. Those machine-local archives are excluded from Git. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.15.1 release](releases/v1.15.1.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records list paths to logs, screenshots and videos in a Local evidence section. Those machine-local archives are excluded from Git. The dated Markdown reports contain the recorded results.
 
 The [1 January documentation audit](verification/2027-01-01-documentation-audit.md) compares this checkout with its instructions and distinguishes recorded results from tests still needed.
 
+- [Torrenter erasure checks](verification/2027-01-01-documentation-audit.md#torrenter-erasure-follow-up) cover disposable copies, changed files and partial failures. In a separate installed test, compare each displayed path and byte count with a dedicated test job. Confirm that a same-named file outside the approved list survives and that the workspace reports the final outcome.
 - [Controller checks](verification/2026-12-29-controller-door.md) cover the development builds and eight read-only guide and search flows with the installed 1.15.0. Installed changes and permission prompts, a controller-created gesture on a real camera and first-time phone setup through **Online** still need separate checks. Never send `services.*` from an automated test.
 - [HandGI palm tracking and repeats](verification/2026-12-29-handgi-palm-continuity.md) covers 1.14.2. Compare tracking gaps, left-down and open-claw readings, and extra completions separately. Use the same capture times and sample offsets in both runs. Include intentional releases, both hands and an empty scene.
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.

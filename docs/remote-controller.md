@@ -1,6 +1,6 @@
-# Tlachihuani-RC Server · 1.15.0
+# Tlachihuani-RC Server · 1.15.1
 
-Latest version: **[1.15.0](releases/v1.15.0.md)**, released 29 December 2026; [1.0.0](releases/v1.0.0.md) was the first official release.
+Latest version: **[1.15.1](releases/v1.15.1.md)**, released 1 January 2027; [1.0.0](releases/v1.0.0.md) was the first official release.
 
 Created for Angela López Mendoza · XAIHT.
 

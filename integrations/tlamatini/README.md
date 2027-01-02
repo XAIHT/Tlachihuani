@@ -1,6 +1,6 @@
 # Tlamatini integration
 
-In 1.15.0, the installed [Tlachihuani-Controller interface](../../docs/controller-door.md) accepts one JSON request through `Tlachihuani.Control.exe --api`. Tlamatini's Panels menu also opens **Tlachihuani · Remote-Controller**.
+In 1.15.1, the installed [Tlachihuani-Controller interface](../../docs/controller-door.md) accepts one JSON request through `Tlachihuani.Control.exe --api`. Tlamatini's Panels menu also opens **Tlachihuani · Remote-Controller**.
 
 The future adapter contract in this folder covers only the proposed Tlachihuani lifecycle panel. The Torrenter workspace, Torrenter Sources panel, API proxy and wrapped Torrenter agent already exist in Tlamatini.
 

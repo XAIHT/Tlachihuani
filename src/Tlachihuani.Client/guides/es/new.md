@@ -1,5 +1,6 @@
 # Qué hay de nuevo en Tlachihuani
 
+- **1.15.1** (1 de enero de 2027) · Antes de borrar una descarga, revisa en XT la ruta completa y el tamaño de cada copia. Torrenter comprueba la lista y la carpeta de entrega, incluso si usó `content_generated`. El espacio de descargas muestra el resultado.
 - **1.15.0** (29 de diciembre de 2026): pídeselo a Tlamatini en el chat y ella explica Tlachihuani y lo maneja por ti: señas, gestos, Flow Pills, el teléfono y XT.
 - **1.14.2** (29 de diciembre de 2026): los gestos de palma hacia arriba y hacia abajo son más estables y tuvieron menos repeticiones involuntarias en las pruebas con videos.
 - **1.14.1** (28 de diciembre de 2026): XT mantiene conectadas hasta ocho cuentas de xaiht.org en la misma computadora.

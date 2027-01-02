@@ -12,7 +12,7 @@ The review indexed the C# syntax trees and searched the text corpus for document
 
 | Area | What was corrected | Evidence |
 |---|---|---|
-| Release history | Nineteen older pages pointed to 1.9.0 as latest. The preview pointed readers to 1.8.0. Navigation now leads to 1.15.0. Older package names, dates and measurements remain historical. | [Release records](../releases) and [version properties](../../Directory.Build.props) |
+| Release history | Nineteen older pages pointed to 1.9.0 as latest. The preview pointed readers to 1.8.0. The audit corrected navigation to 1.15.0, the release at that checkpoint. The 1.15.1 update preserved the older package names, dates and measurements. | [Release records](../releases) and [version properties](../../Directory.Build.props) |
 | Installed controller | The 29 December development checks and the 30 December installed checks had been conflated. All eight installed read-only guide and search flows passed across both Tlamatini editions. Installed changes and approvals still need separate evidence. | [Dated checks](2026-12-29-controller-door.md) |
 | Tlachihuani-Controller | Documented the separate `--api` route, one JSON request and reply, which requests reach each process, approval rules and restrictions by origin. Of 69 entries, 38 are marked for the door and 31 for other paths. The example now explains why the packaged fist can return a locked result. A check of `flows.run` can open Flow Pills. Starting services can start the camera. | [Door](../../src/Tlachihuani.Client/Door.cs), [catalog](../../src/Tlachihuani.Windows/abilities.json), [permissions](../../src/Tlachihuani.Windows/Abilities.cs) |
 | HandGI defaults | The installation profile has eight sequences, seven on. **Move Window 2** is off. The saved sequences use 55% confidence and 25 ms lock time. Right palm up and down control volume, **Peace and love** toggles mute, both thumbs are off and hand control starts paused. Built-in fallback values and saved personal libraries are separate cases. | [Installation profile](../../config/HandGI.ReleaseSettings.json) and [configuration](../../config/README.md) |
@@ -43,9 +43,15 @@ Roslyn indexed all 330 C# files. Syntax and data checks parsed 51 Python files, 
 
 The Spanish manual has 1,498 pages and 206 outline entries. All 7,242 internal links were checked for valid destinations. All 118 indexed source hashes and the installation profile hash matched the working files. The cover, palm instructions, first-use table and source index were also inspected visually. A valid destination establishes that the page exists. A file hash establishes which bytes the index describes.
 
-The SHA-256 of the revised Spanish manual is `a77b6596550f7a12f2df0f0715ed2b9e8cf4d4613f33c0f294d0a6696b7b1d94`.
+The Spanish manual at the 1.15.0 audit checkpoint had SHA-256 `a77b6596550f7a12f2df0f0715ed2b9e8cf4d4613f33c0f294d0a6696b7b1d94`.
 
 No new installer or release was built. The review did not run a live camera, control installed services, connect a phone, alter existing accounts, replay private recordings or test a clean Windows install. No external release assets or private evidence files were required to identify 1.15.0. The [verification plan](../verification-plan.md) records the remaining acceptance scenarios.
+
+## Release documentation for 1.15.1
+
+[Tlachihuani 1.15.1](../releases/v1.15.1.md) was released on 1 January 2027. MSBuild evaluated all 20 projects at 1.15.1. The 56 internal dependency ranges in 12 lockfiles changed with the product version. A comparison of the lockfiles confirmed that external dependencies stayed the same. The four version tests and the Remote-Controller documentation contract test passed. The English and Spanish guides each contain the same 11 topics.
+
+The [Spanish HandGI manual](../../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf) for 1.15.1 has SHA-256 `b44ac12f0be4d4b38a9e29ba1af12ef80045c77aeedb43aeba2939781ce464be`. All 1,498 pages carry the current version. Checks covered 7,242 internal links, 206 outline entries, 118 source hashes and the installation profile hash. This digest identifies the PDF only. Use the [download checksum](../releases/v1.15.1.md#download-checksum) for the Windows ZIP.
 
 ## Torrenter erasure follow-up
 

@@ -16,7 +16,7 @@ Open it: **XT → Show panel → Services… → Runtime → HandGI → Camera�
 - **Show the gesture and FPS banner**: a small box at the bottom left says what each hand is doing. Green: recognized. Red: the action could not be done. Amber: paused or being corrected. Blue: only practice.
 - **Turn hand control on as soon as HandGI starts**.
 
-For a new user in 1.15.0, hand control starts paused and the banner starts hidden.
+For a new user in 1.15.1, hand control starts paused and the banner starts hidden.
 
 ## If it does not work
 

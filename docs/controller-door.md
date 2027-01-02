@@ -1,6 +1,6 @@
 # The door for Tlachihuani-Controller
 
-Tlamatini's agent **Tlachihuani-Controller** explains and controls Tlachihuani. It can send requests to `Tlachihuani.Control.exe --api`, called **the door** here. The 1.15.0 catalog lists 69 abilities. It marks 38 as `door: true` and 31 as `door: false` for handling through other paths. Check that flag before constructing a door request. The approved design is `docs/tlachihuani-controller-design.md` in the Tlamatini checkout.
+Tlamatini's agent **Tlachihuani-Controller** explains and controls Tlachihuani. It can send requests to `Tlachihuani.Control.exe --api`, called **the door** here. The 1.15.1 catalog lists 69 abilities. It marks 38 as `door: true` and 31 as `door: false` for handling through other paths. Check that flag before constructing a door request. The approved design is `docs/tlachihuani-controller-design.md` in the Tlamatini checkout.
 
 The door came with 1.15.0. With 1.14.2 or earlier the agent uses its own guides, `Tlachihuani.Control.exe`, the services and the files that Tlachihuani writes, and says which requests need a newer Tlachihuani.
 
@@ -15,7 +15,7 @@ This example **changes a saved sign**. The sample reply assumes that HandGI is r
 ```
 
 ```json
-{"api":1,"request_id":"0123456789abcdef","ok":true,"changed":true,"result":{"message":"Closed fist: Page Down (Av Pág) · on.","state":"on"},"tlachihuani":"1.15.0","catalog":"f601e36a"}
+{"api":1,"request_id":"0123456789abcdef","ok":true,"changed":true,"result":{"message":"Closed fist: Page Down (Av Pág) · on.","state":"on"},"tlachihuani":"1.15.1","catalog":"f601e36a"}
 ```
 
 | Field | Meaning |

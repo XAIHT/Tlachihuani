@@ -1,13 +1,13 @@
 # Verification
 
-Latest version: **[1.15.0](../docs/releases/v1.15.0.md)**, released 29 December 2026; 1.0.0 was the first official release. The documentation incorporates
+Latest version: **[1.15.1](../docs/releases/v1.15.1.md)**, released 1 January 2027; 1.0.0 was the first official release. The documentation incorporates
 the [10 November source recovery results](../docs/verification/2026-11-10-torrenter-recovery.md):
 64 automated checks and 48 visible browser checks. Those dated results are not
 certification of a newly built installer.
 
 `Tlachihuani.Checks` is an executable suite that references the Tray and Jobs projects. The visible `scripts/Build.ps1 -Mode Check` invokes it with a console-mode service host. It covers invalid frames, protocol bounds, event retention, lifecycle ordering and timeouts, repeated requests, startup races, native local IPC, server-image rejection, 32 concurrent status calls, heartbeat, correlated version refusal and graceful console shutdown.
 
-Run the [1.15.0 controller catalog check](../docs/verification/2026-12-29-controller-door.md) separately from the repository root after a Release build. Use a separate `TLACHIHUANI_USER_DIR` under repository artifacts and keep the camera off.
+Run the [controller catalog check](../docs/verification/2026-12-29-controller-door.md) for 1.15.1 separately from the repository root after a Release build. Use a separate `TLACHIHUANI_USER_DIR` under repository artifacts and keep the camera off.
 
 ```powershell
 .\tests\Tlachihuani.Checks\bin\Release\net10.0-windows\Tlachihuani.Checks.exe --controller-catalog .\src\Tlachihuani.HandGI\bin\Release\net10.0-windows10.0.19041.0\Tlachihuani.HandGI.exe

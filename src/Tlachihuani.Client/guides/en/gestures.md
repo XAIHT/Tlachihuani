@@ -3,7 +3,7 @@
 A **gesture** has 1 to 100 stages. It can close, minimize, maximize, restore, move or resize the active window, open Start, press **Page Up** or **Page Down**, or send **Alt+Tab** or **Ctrl+Tab**.
 Open it: **XT → Show panel → Services… → Runtime → HandGI → Signs…**; **Dynamics** is the second half of the page.
 
-## Gestures included in 1.15.0
+## Gestures included in 1.15.1
 
 Seven gestures start enabled for a new user. Hand control starts paused. In a one-hand sequence the other hand is **Indifferent**.
 

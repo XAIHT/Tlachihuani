@@ -1,6 +1,6 @@
 # Operating Torrenter
 
-Latest version: **[1.15.0](releases/v1.15.0.md)**. See the
+Latest version: **[1.15.1](releases/v1.15.1.md)**. See the
 [dated recovery verification](verification/2026-11-10-torrenter-recovery.md) for
 source results and installed-audit limits.
 
@@ -101,7 +101,7 @@ Trusted application enrollment uses native `{"op":"issue","gateway":true,"profil
 
 ### A busy engine
 
-In [1.15.0](releases/v1.15.0.md), the engine listens for storage, error, status and
+In [1.15.1](releases/v1.15.1.md), the engine listens for storage, error, status and
 tracker notifications. It processes every disk-pause and checkpoint acknowledgement.
 With tracing enabled, each batch logs up to four examples of each alert type per
 account and counts the rest. A background writer formats the trace. When the queue
@@ -196,7 +196,7 @@ account's manifest distinguishes `download_verified` from the delivered
 `verified` result. Use `delivery_state: saved` and `verified: true` to confirm delivery. `output_root` can describe the intended location even while copying is pending or failed. `service_output_root` identifies the working copy after verification. Removing a record keeps
 both copies. [Erase files…](#erase-files) requires approval in XT and uses the recorded delivery location. When there is no registered destination or preparation error, `service_store` means only the working copy was verified. In this case the manifest can return `verified: true` without a copy in Downloads.
 
-In 1.15.0 a `tlm-` profile with a valid GUID uses that GUID without separators as its account folder. Other profiles use the lowercase SHA-256 of the Windows SID, a slash and the profile. The [delivery worker](../workers/torrent/delivery.py) can fall back to `content_generated\Torrenter\<account folder>\<job ID>` if a fallback is registered and Windows Downloads is unavailable or a copy raises an I/O error. Check `delivery_location` and `downloads_error`. A conflicting file with different content is preserved and reported. Failed copy attempts with a destination can retry after 60 seconds. A previously successful delivery whose files changed is reported for review.
+In 1.15.1 a `tlm-` profile with a valid GUID uses that GUID without separators as its account folder. Other profiles use the lowercase SHA-256 of the Windows SID, a slash and the profile. The [delivery worker](../workers/torrent/delivery.py) can fall back to `content_generated\Torrenter\<account folder>\<job ID>` if a fallback is registered and Windows Downloads is unavailable or a copy raises an I/O error. Check `delivery_location` and `downloads_error`. A conflicting file with different content is preserved and reported. Failed copy attempts with a destination can retry after 60 seconds. A previously successful delivery whose files changed is reported for review.
 
 The browser uses the full viewport, anchors its footer at the bottom and allocates
 remaining space to the transfer list. The selected detail pane has a configurable

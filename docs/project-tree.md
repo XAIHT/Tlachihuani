@@ -1,6 +1,6 @@
-# Project files · 1.15.0
+# Project files · 1.15.1
 
-[**Tlachihuani 1.15.0**](releases/v1.15.0.md) was released on 29 December 2026. This inventory covers the source checkout on 1 January 2027, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.15.1**](releases/v1.15.1.md) was released on 1 January 2027. This inventory covers the source checkout on 1 January 2027, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -73,6 +73,7 @@ docs/releases/v1.14.0.md
 docs/releases/v1.14.1.md
 docs/releases/v1.14.2.md
 docs/releases/v1.15.0.md
+docs/releases/v1.15.1.md
 docs/releases/v1.2.0.md
 docs/releases/v1.2.1.md
 docs/releases/v1.3.0-preview.1.md

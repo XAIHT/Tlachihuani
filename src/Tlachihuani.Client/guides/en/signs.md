@@ -3,7 +3,7 @@
 A **sign** is one shape of your hand. In HandGI, **Statics** gives each sign one action.
 Open it: **XT → Show panel → Services… → Runtime → HandGI → Signs…**. The page is **Gestures**; **Statics** is the first half.
 
-## Three signs start switched on for new users in 1.15.0
+## Three signs start switched on for new users in 1.15.1
 
 - **Right-Palm-Up Hand** turns the volume up.
 - **Right-Palm-Down Hand** turns the volume down.

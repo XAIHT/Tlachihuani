@@ -3,7 +3,7 @@
 Un **gesto** tiene de 1 a 100 etapas. Puede cerrar, minimizar, maximizar, restaurar, mover o cambiar el tamaño de la ventana activa, abrir Inicio, presionar **Page Up** o **Page Down**, o enviar **Alt+Tab** o **Ctrl+Tab**.
 Ábrelo: **XT → Show panel → Services… → Runtime → HandGI → Signs…**; **Dynamics** es la segunda mitad de la página.
 
-## Gestos incluidos en la versión 1.15.0
+## Gestos incluidos en la versión 1.15.1
 
 Los usuarios nuevos empiezan con siete gestos encendidos y el control en pausa. En cada secuencia de una mano, la otra queda en **Indifferent**.
 

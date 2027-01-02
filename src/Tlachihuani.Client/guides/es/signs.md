@@ -3,7 +3,7 @@
 Una **seña** es una forma de tu mano. En HandGI, **Statics** le da una acción a cada seña.
 Ábrelo: **XT → Show panel → Services… → Runtime → HandGI → Signs…**. La página es **Gestures**; **Statics** es la primera mitad.
 
-## Tres señas vienen encendidas para usuarios nuevos de la versión 1.15.0
+## Tres señas vienen encendidas para usuarios nuevos de la versión 1.15.1
 
 - **Right-Palm-Up Hand** (palma derecha hacia arriba) sube el volumen.
 - **Right-Palm-Down Hand** (palma derecha hacia abajo) baja el volumen.

@@ -1,6 +1,10 @@
-# Implementation status · 1.15.0
+# Implementation status · 1.15.1
 
-Latest version: **[1.15.0](releases/v1.15.0.md)**, released 29 December 2026; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+Latest version: **[1.15.1](releases/v1.15.1.md)**, released 1 January 2027; 1.0.0 was the first official release after several pre-releases. Dated sections keep the versions they tested.
+
+## 1.15.1 · Torrenter checks each copy before erasure · 1 January 2027
+
+[XT shows the full paths](torrenter.md#erase-files) for the selected working files and the copies Torrenter can prove it delivered. The worker checks the recorded destination, including the fallback folder, and verifies the approved files before requesting deletion through the same open Windows handles. The workspace follows the receipt. The [31 dummy-file tests](verification/2027-01-01-documentation-audit.md#torrenter-erasure-follow-up) passed in ten consecutive runs. A simulated failure to undo a partial erasure showed why the remaining files must be reviewed after an interruption.
 
 ## 1.15.0 · Tlamatini explains and controls Tlachihuani · 29 December 2026
 
@@ -298,7 +302,7 @@ Exact evidence paths and scope are in the linked verification record.
 
 ## Previous implementation evidence
 
-Latest version: **[1.15.0](releases/v1.15.0.md)**. The 0.3.3 documentation was
+Latest version: **[1.15.1](releases/v1.15.1.md)**. The 0.3.3 documentation was
 updated 11 November 2026; its source evidence is the
 [10 November Torrenter recovery record](verification/2026-11-10-torrenter-recovery.md):
 64 automated checks, 48 headed-browser checks across both controller editions,
@@ -311,7 +315,7 @@ Manual services and Control Panel removal are carried forward. Their earlier
 package tests below retain the versions actually tested. For package and installed-service acceptance, refer to the version identified in each test record.
 
 The active checkout is `C:\Development\XAIHT\repo\Tlachihuani`. Its product
-metadata declares 1.15.0. The [11 November documentation check](verification/2026-11-11-documentation.md)
+metadata declares 1.15.1. The [11 November documentation check](verification/2026-11-11-documentation.md)
 records the path correction and documentation-only validation separately from
 the historical runtime tests below.
 
@@ -388,7 +392,7 @@ The following entries are the historical October 11 foundation record.
 
 The following foundation inventory and limitations describe the 11 October
 baseline. Later Jobs and installer evidence appears above; do not read this
-historical list as the current 1.15.0 feature inventory.
+historical list as the current 1.15.1 feature inventory.
 
 This page distinguishes working code from the broader design. No SCM service, registry startup entry, local Git repository or GitHub repository was created. Tlamatini remains a separate, read-only checkout at `C:\Development\XAIHT\Tlamatini`, https://github.com/XAIHT/Tlamatini.
 
