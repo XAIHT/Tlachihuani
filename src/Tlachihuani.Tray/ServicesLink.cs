@@ -73,8 +73,8 @@ internal sealed partial class ServicesForm
         // Of controls docked to the top, the last one added is the highest.
         foreach (var card in linkCards.Reverse()) list.Controls.Add(card.View);
         page.Controls.Add(list, 0, 2);
-        var note = Studio.Label("Each person connects their own xaiht.org account, and all of them stay connected together. "
-            + "Accounts… chooses which Tlamatini accounts that person may use. XT only asks xaiht.org over HTTPS; this computer opens no port, and prompts and answers are not written to the log.", Studio.Small, Studio.Muted);
+        var note = Studio.Label("Connect up to eight xaiht.org accounts. Use Accounts… to choose which Tlamatini accounts each person may use. "
+            + "XT uses outgoing HTTPS. The link opens no inbound port and keeps prompt and answer text out of its log.", Studio.Small, Studio.Muted);
         note.AutoEllipsis = false; note.Padding = new Padding(4, 6, 4, 0); note.TextAlign = ContentAlignment.TopLeft;
         page.Controls.Add(note, 0, 3);
         return page;

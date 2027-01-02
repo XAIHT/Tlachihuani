@@ -46,7 +46,7 @@ their authorized source editions. No dependency was added for these corrections.
 
 ## Installed walkthrough evidence
 
-Evidence is under [artifacts/rc-walkthrough](../../artifacts/rc-walkthrough/).
+Evidence is under [artifacts/rc-walkthrough](#local-evidence-1).
 
 1. Start the installed RC service using XT and observe Running/ready.
 2. Sign in to the existing QA account in installed English Tlamatini, follow the
@@ -68,12 +68,12 @@ Evidence is under [artifacts/rc-walkthrough](../../artifacts/rc-walkthrough/).
 
 Primary evidence:
 
-- [Full fingerprint comparison](../../artifacts/rc-walkthrough/fingerprint-comparison.json)
-- [First real model reply](../../artifacts/rc-walkthrough/browser/real-chat-answer.json)
-- [Cold-account real model reply](../../artifacts/rc-walkthrough/browser/cold-start-real-chat-answer.json)
-- [Final connected browser](../../artifacts/rc-walkthrough/browser/final-installed-connected.json)
-- [Repeated installed shortcut results](../../artifacts/rc-walkthrough/launcher-results.json)
-- [Final consistency/state checks](../../artifacts/rc-walkthrough/final-verification.json)
+- [Full fingerprint comparison](#local-evidence-2)
+- [First real model reply](#local-evidence-3)
+- [Cold-account real model reply](#local-evidence-4)
+- [Final connected browser](#local-evidence-5)
+- [Repeated installed shortcut results](#local-evidence-6)
+- [Final consistency/state checks](#local-evidence-7)
 
 ## Checks and their scope
 
@@ -95,9 +95,9 @@ separate evidence. This session did not repeat the previous 100-request bilingua
 batch or certify exhaustive coverage.
 
 Detailed results:
-[core](../../artifacts/rc-checks/results.json),
-[recovery](../../artifacts/rc-connection-recovery/1794676809737/results.json),
-[players](../../artifacts/rc-walkthrough/tutorial-player-results.json).
+[core](#local-evidence-8),
+[recovery](#local-evidence-9),
+[players](#local-evidence-10).
 Root whitespace checks and both touched main template checks passed. A whole-tree
 Spanish whitespace check detected existing unrelated issues; those were preserved.
 The standalone canonical RC asset directory is not a Git checkout; hash equality
@@ -112,7 +112,7 @@ RCServer/Tray runtime scope. Primary Service, Jobs and Control runtimes and prot
 ProgramData identity data were not updated. Backup files, hashes and ACL information
 are retained in the timestamped overlay directories.
 
-Latest [overlay record](../../artifacts/rc-walkthrough/overlay-result.json):
+Latest [overlay record](#local-evidence-11):
 finished 2026-11-14 17:43:42 UTC; rollback directory
 artifacts/rc-walkthrough/overlay-20261114-174328-295e2cea.
 The earlier successful backup is
@@ -148,8 +148,8 @@ Welcome/setup page. XT and RC were not fully translated by this tutorial task.
 
 | Language | Duration | Video | Chapter player | Shareable ZIP |
 | --- | --- | --- | --- | --- |
-| Español | 7m 33s | [MP4](../../artifacts/rc-video-tutorial/es/Tlamatini-RC-conexion-es.mp4) | [Ver tutorial](../../artifacts/rc-video-tutorial/es/Ver-tutorial.html) | [ZIP](../../artifacts/rc-video-tutorial/es/Tlamatini-RC-tutorial-es.zip) |
-| English | 7m 27s | [MP4](../../artifacts/rc-video-tutorial/en-verified/Tlamatini-RC-connection-verified.mp4) | [Watch tutorial](../../artifacts/rc-video-tutorial/en-verified/Watch-tutorial.html) | [ZIP](../../artifacts/rc-video-tutorial/en-verified/Tlamatini-RC-tutorial-verified.zip) |
+| Español | 7m 33s | [MP4](#local-evidence-12) | [Ver tutorial](#local-evidence-13) | [ZIP](#local-evidence-14) |
+| English | 7m 27s | [MP4](#local-evidence-15) | [Watch tutorial](#local-evidence-16) | [ZIP](#local-evidence-17) |
 
 Each video has 24 chapters, narrated instructions, visible captions and a separate
 SRT, at 1920×1080 H.264/AAC. Full video decode, non-silent narration, exported audio
@@ -170,3 +170,41 @@ make that a one-click flow. Reconnection reuses the approved browser. The instal
 walkthrough and recovery fixes do not replace clean packaging, signing, reboot,
 long-running or full security qualification. No commit, push, tag or publication
 was performed.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. artifacts/rc-walkthrough · `../../artifacts/rc-walkthrough/`
+
+<a id="local-evidence-2"></a>2. Full fingerprint comparison · `../../artifacts/rc-walkthrough/fingerprint-comparison.json`
+
+<a id="local-evidence-3"></a>3. First real model reply · `../../artifacts/rc-walkthrough/browser/real-chat-answer.json`
+
+<a id="local-evidence-4"></a>4. Cold-account real model reply · `../../artifacts/rc-walkthrough/browser/cold-start-real-chat-answer.json`
+
+<a id="local-evidence-5"></a>5. Final connected browser · `../../artifacts/rc-walkthrough/browser/final-installed-connected.json`
+
+<a id="local-evidence-6"></a>6. Repeated installed shortcut results · `../../artifacts/rc-walkthrough/launcher-results.json`
+
+<a id="local-evidence-7"></a>7. Final consistency/state checks · `../../artifacts/rc-walkthrough/final-verification.json`
+
+<a id="local-evidence-8"></a>8. core · `../../artifacts/rc-checks/results.json`
+
+<a id="local-evidence-9"></a>9. recovery · `../../artifacts/rc-connection-recovery/1794676809737/results.json`
+
+<a id="local-evidence-10"></a>10. players · `../../artifacts/rc-walkthrough/tutorial-player-results.json`
+
+<a id="local-evidence-11"></a>11. overlay record · `../../artifacts/rc-walkthrough/overlay-result.json`
+
+<a id="local-evidence-12"></a>12. MP4 · `../../artifacts/rc-video-tutorial/es/Tlamatini-RC-conexion-es.mp4`
+
+<a id="local-evidence-13"></a>13. Ver tutorial · `../../artifacts/rc-video-tutorial/es/Ver-tutorial.html`
+
+<a id="local-evidence-14"></a>14. ZIP · `../../artifacts/rc-video-tutorial/es/Tlamatini-RC-tutorial-es.zip`
+
+<a id="local-evidence-15"></a>15. MP4 · `../../artifacts/rc-video-tutorial/en-verified/Tlamatini-RC-connection-verified.mp4`
+
+<a id="local-evidence-16"></a>16. Watch tutorial · `../../artifacts/rc-video-tutorial/en-verified/Watch-tutorial.html`
+
+<a id="local-evidence-17"></a>17. ZIP · `../../artifacts/rc-video-tutorial/en-verified/Tlamatini-RC-tutorial-verified.zip`

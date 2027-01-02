@@ -21,28 +21,30 @@ existing version identifiers and installed services remain unchanged.
 
 ## Identities
 
-The three Windows services each run under their own virtual account, registered Manual: `NT SERVICE\Tlachihuani`, `NT SERVICE\Tlachihuani.Jobs` and `NT SERVICE\Tlachihuani.RemoteController`. Remote-Controller listens only on loopback (`127.0.0.1:12481` by default), uses P-256 device proofs and short-lived in-memory sessions, and keeps its installation manifest protected from service and operator writes. See [Remote-Controller storage and native control](remote-controller.md#storage-and-native-control).
+Setup registers the three Windows services for manual startup under separate virtual accounts, `NT SERVICE\Tlachihuani`, `NT SERVICE\Tlachihuani.Jobs` and `NT SERVICE\Tlachihuani.RemoteController`. Each has a protected installation manifest. The service and operator can read it. Jobs and Remote-Controller have separate service-writable `state` folders. Remote-Controller also has an operator-readable `settings` folder. See [setup ownership](../packaging/setup/Ownership.cs).
+
+Remote-Controller listens only on loopback (`127.0.0.1:12481` by default). Its local browser access uses P-256 device proofs and in-memory sessions. [The default configuration](../src/Tlachihuani.RC/Contract.cs) allows 16 sessions in total and four per account, with a 15-minute lifetime. See [Remote-Controller storage and native control](remote-controller.md#storage-and-native-control).
 
 The interactive tray runs unelevated as the signed-in user. So does HandGI (`Tlachihuani.HandGI.exe`), one per Windows session, because camera, audio and keyboard actions belong to that user. HandGI never runs in Session 0. Setup grants control rights to the operator selected in the unelevated review. An administrator who supplies UAC credentials does not replace that operator.
 
-Named-pipe DACLs explicitly allow the appropriate service or user identities, administrators and the configured operator. Reject network clients; the default pipe DACL is insufficient. Use precise rights that do not accidentally grant pipe-instance creation to clients. See [Microsoft's named-pipe security reference](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights).
+[LocalPipe](../src/Tlachihuani.Windows/LocalPipe.cs) rejects remote clients. SYSTEM, Administrators and the pipe server’s own account receive full access. For a service pipe, the operator receives client rights that exclude creating new pipe instances. For a session pipe, the user running the application is also its server account. See [local control](control-protocol.md#scm-and-pipe-roles) and [Microsoft’s named-pipe security reference](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights).
 
 ## Force termination
 
-**Implemented in the current source: XT's Stop Services.** Each Windows service grants
-the configured operator the right to end its own process when it starts
-(`OperatorProcessAccess.AllowOperatorStop`: query, terminate and wait only; no right to
-read or change the process). **Stop Services** asks every service to stop.
+Each installed Windows service grants
+the configured operator limited query, termination and synchronization rights on its process
+through [OperatorProcessAccess.AllowOperatorStop](../src/Tlachihuani.Windows/OperatorProcessAccess.cs).
+This grant excludes reading and writing process memory. **Stop Services** asks the three services to stop.
 [Shutdown deadlines](lifecycle.md#deadlines-and-recovery) give Jobs extra time to save
 progress while stopping. XT can end a service only through a held handle to the process
-named by Windows after verifying its executable against the installation. A service started from a binary older than this change has
-not granted that right, so XT waits for it and names it; installing Tlachihuani again
-allows it. Per-user processes (HandGI and Flow Pills) are ended through the record each
+named by Windows after verifying its executable against the installation. If the service process
+cannot be opened for termination, XT waits longer and reports the result. Earlier binaries may lack
+the process grant. For **Stop Services**, XT ends HandGI and Flow Pills through the record each
 one published, whose PID, creation time and executable must all still match
 ([ForcedStop.cs](../src/Tlachihuani.Windows/ForcedStop.cs),
-[UserProcess.cs](../src/Tlachihuani.Windows/UserProcess.cs)). HandGI's control pipe is
-created for that user and session only, and XT accepts a reply only when the pipe's
-server is the process HandGI's record names. A separate administrator consent helper for a proposed Tlamatini lifecycle panel remains an [integration design](tlamatini-integration.md).
+[UserProcess.cs](../src/Tlachihuani.Windows/UserProcess.cs)). The [session pipes](control-protocol.md#scm-and-pipe-roles) include the user and Windows session in the name.
+The client verifies the server PID and image against the process record before
+sending a request. A separate administrator consent helper for a proposed Tlamatini lifecycle panel remains an [integration design](tlamatini-integration.md).
 
 ## Installation, removal and reinstall
 
@@ -60,7 +62,13 @@ HandGI requests key release on loss of the holding hand, a pause or an interrupt
 
 ## Storage and diagnostics
 
-XT writes `Tlachihuani.log` (256 MB per file; the current file plus up to 40 older files, about 10 GB) in `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each Windows user; Services → See log shows it. Since 0.38.0 each service also writes a trace log under `%ProgramData%\XAIHT\<service>\logs`, which setup makes writable by the service and readable by the operator; XT copies those lines into Tlachihuani.log, and keys, tokens and passwords are masked. Each service log also rotates at 256 MB and keeps 4 older files; the full copy is in Tlachihuani.log. Since 0.37.0 XT can be connected to xaiht.org: it makes outgoing HTTPS requests only, with no listening port or firewall rule, and keeps its computer keys in `xaiht-link.json`, each protected with Windows DPAPI for that user. Since 1.14.1 it can keep [one key for each of up to eight website accounts](xaiht-link.md#several-people-on-one-pc). xaiht.org stores only each key's SHA-256. Diagnostic messages are logged and never executed. The separate typed prompt channel additionally requires explicit local account approval; its durable grants and receipts are in the RC service's ProgramData state. Since 1.14.0 that service [erases revoked permissions and replaced accounts](xaiht-link.md#old-connections-and-accounts) with their prompts, answers and schedules. This cannot be undone. Prompts, answers and RC native frame contents are not written to XT's log. The website is a trusted HTTPS intermediary, not an end-to-end or PQ transport. See the [xaiht.org link](xaiht-link.md).
+XT writes `Tlachihuani.log` in `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each Windows user. **Services → See log** opens it. The [rotation settings](../src/Tlachihuani.Windows/LogPaths.cs) allow 256 MiB per file, with the current user log and up to 40 older files (about 10 GiB). Service trace logs rotate at 256 MiB and retain up to four older files per log.
+
+Since 0.38.0, each service normally writes under `%ProgramData%\XAIHT\<service>\logs`. Setup gives the service write access and the operator read access. Jobs and Remote-Controller can also use `state\logs` under their service folders. [XT’s log copier](../src/Tlachihuani.Tray/ServiceLogCopier.cs) also reads `script-logs` in the user folder. It records offsets in `log-copy.json` and can finish the immediately preceding rotated file when its creation time matches. If several rotations occur between reads, the combined log may have gaps. [TraceLog](../src/Tlachihuani.Contracts/TraceLog.cs) masks recognized secret fields and patterns.
+
+Since 0.37.0, XT can connect to xaiht.org over outgoing HTTPS. The website connection requires no listening port or firewall rule on the PC. XT stores computer keys in `xaiht-link.json`, each protected with Windows DPAPI for the current user. Since 1.14.1, XT supports [up to eight website accounts](xaiht-link.md#several-people-on-one-pc). The [website integration guide](xaiht-link.md) describes server-side key hashing and the limits of the trusted HTTPS relay.
+
+Diagnostic messages are logged and never executed. The separate typed prompt channel requires explicit local account approval. The RC service stores durable grants and receipts under ProgramData. Since 1.14.0, [cleanup of revoked permissions and replaced accounts](xaiht-link.md#old-connections-and-accounts) can permanently remove associated prompts, answers and schedules. The RC native pipe disables frame logging. The website acts as a trusted intermediary and does not provide end-to-end encryption or post-quantum transport.
 
 ### HandGI user files
 

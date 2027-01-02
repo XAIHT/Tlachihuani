@@ -58,9 +58,9 @@
       <h3>Remote-Controller &amp; Phone Prompts</h3>
       <p>Host <b>Tlamatini-RC</b> locally as an independent service and connect your computer to <b>xaiht.org</b> with zero open ports or firewall rules.</p>
       <ul>
-        <li><b>Outgoing-only HTTPS</b> long polling (25 s) reaches your PC behind any home router, office firewall or hotspot.</li>
+        <li>XT connects to xaiht.org over <b>outgoing HTTPS</b>. The first poll requests an immediate reply. While online, each poll can wait up to 25 seconds. Your network must allow this connection.</li>
         <li>Send real prompts to an explicitly approved English or Spanish Tlamatini account from a phone, with synchronized <b>Ask Execs</b> approvals, cancellation and reload-safe receipts.</li>
-        <li>Bilingual EN/ES mobile PWA workspace, P-256 browser enrollment, rich HTML replies, verified file downloads and schedules.</li>
+        <li>The separate <a href="docs/remote-controller.md">local browser client</a> supports English and Spanish, P-256 enrollment, rich replies, file downloads and schedules.</li>
       </ul>
       <p><a href="docs/xaiht-link.md">xaiht.org link →</a> · <a href="docs/remote-controller.md">Remote-Controller →</a></p>
     </td>
@@ -80,8 +80,8 @@
       <h3>XT Tray &amp; Unified Diagnostics</h3>
       <p>Operate three least-privilege virtual-account Windows services from a single unelevated system tray companion.</p>
       <ul>
-        <li>All services install <b>Manual / Stopped</b> and stay stopped after reboot until you select <b>Start Services</b>.</li>
-        <li>Compile-time Roslyn <b>TraceWeaver</b> instruments every process into secret-masked trace logs while staying quiet when idle (one line per loop every 10 minutes).</li>
+        <li>The graphical installer leaves the three Windows services <b>Manual / Stopped</b>. Start them together in XT or choose an individual service in <b>Runtime</b>.</li>
+        <li>Roslyn <b>TraceWeaver</b> adds diagnostics to eligible C# code. The logger masks recognized secrets and summarizes repeated polling activity.</li>
         <li>Rotation-safe <b>See log</b> viewer (256 KiB paging, 4-worker parallel search across the current log and up to 40 retained files) plus copyable <code>Last-service-error.txt</code> failure reports.</li>
       </ul>
       <p><a href="docs/log-viewer.md">Log viewer →</a> · <a href="docs/panel-and-tray.md">Panel &amp; tray →</a></p>
@@ -92,15 +92,15 @@
       <h3>HandGI gestures</h3>
       <p>Control sound, turn pages, switch applications or move through tabs with hand signs. Build a sequence to move, resize, close, minimize, maximize or restore the active window, or open Start. Camera images are processed on your PC.</p>
       <ul>
-        <li>HandGI offers 22 built-in signs in <b>Statics</b> and 15 signs per hand in <b>Dynamics</b>. In a new installation, three start enabled in Statics: <b>Right-Palm-Up Hand</b> and <b>Right-Palm-Down Hand</b> change the volume and <b>Peace and love</b> mutes it.</li>
+        <li>HandGI offers 22 built-in signs in <b>Statics</b> and 15 named choices per hand in <b>Dynamics</b>. With the packaged defaults, <b>Right-Palm-Up Hand</b> raises the volume, <b>Right-Palm-Down Hand</b> lowers it and <b>Peace and love</b> toggles mute.</li>
         <li>For <b>Open hand</b>, face your palm toward the camera and point your fingers straight up. With your fingers tilted, show either the palm or the back of your hand. For <a href="docs/handgi.md#side-hands">Left-side Hand or Right-side Hand</a>, keep the fingers upright and together with the little-finger edge toward the camera.</li>
         <li>For the four <a href="docs/handgi.md#palm-up-and-palm-down">palm up and palm down signs</a>, hold either hand flat at any height in view. Face your palm toward the ceiling or floor. Check both directions in <b>Try it → Last signs</b> before assigning an action. An adaptive filter reduces isolated bright and dark specks when they appear across the picture. <a href="docs/verification/2026-12-27-handgi-palm-retraining.md">Recognition checks and limits</a></li>
         <li>For <a href="docs/handgi.md#cycle-through-applications-or-tabs">Alt+Tab or Ctrl+Tab</a>, hold Alt or Ctrl with one hand and repeat a sign with the other. Teach your own sign by showing it three times. Use <b>Settings…</b> on a static sign to tune its response. A lock marks signs reserved by enabled sequences.</li>
-        <li>In <b>Gestures → Dynamics</b>, choose a sign or hand condition for each side at each stage. Practice on a sample window, then turn on the gesture and hand control.</li>
+        <li><b>Dynamics</b> includes eight saved sequences. Seven start enabled. <b>Move Window 2</b> starts off. You can practice a disabled gesture on a sample window before enabling it. Hand control starts paused in the packaged profile.</li>
         <li><b>Move window</b> places the window’s upper-left corner at your hand on the first lock. <b>Resize window</b> maps opposite hands to opposite corners. Bring them close to shrink the window or spread them to fill the screen in one hold. The mouse stays free.</li>
         <li>Choose a stage, then <b>Left settings…</b> or <b>Right settings…</b> to tune recognition and movement for that sign. <b>Try it</b> shows what each hand is doing.</li>
         <li>A per-user process in the signed-in session (never Session 0); <code>Ctrl+Alt+H</code> pauses or resumes hand control from any program.</li>
-        <li>No special graphics card needed: HandGI uses an NVIDIA card (GTX 1060 or newer) when there is one, otherwise another DirectX 12 graphics chip or the processor.</li>
+        <li>HandGI can run on the CPU. Automatic selection considers compatible graphics adapters and can use the CPU when GPU inference is unavailable.</li>
       </ul>
       <p><a href="docs/handgi.md">Read the HandGI guide →</a></p>
     </td>
@@ -114,7 +114,7 @@
 Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 0 background services. Each Windows service runs as its own virtual account (`NT SERVICE\*`), and remote phone prompts travel exclusively over XT's outgoing HTTPS connection.
 
 <p align="center">
-  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.15.0 architecture diagram: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera and DirectML hand models for sound, Tab shortcuts and active-window gestures, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI, and isolated ProgramData state." width="1280" />
+  <img src="assets/branding/readme-architecture.svg" alt="Tlachihuani 1.15.0 architecture diagram: outgoing HTTPS link to xaiht.org without opening an inbound internet port, unelevated Windows User Session (XT System Tray, HandGI camera and DirectML hand models for sound, Tab shortcuts and active-window gestures, Local Browser and Tlamatini Panels, Flow Pills Window), three Session 0 virtual-account Windows services (Tlachihuani, Tlachihuani.Jobs on 127.0.0.1:12064, Tlachihuani.RemoteController on 127.0.0.1:12481), Installed Tlamatini (English and Spanish), plus unified trace logging, native Control CLI and Tlachihuani-Controller API, and isolated ProgramData state." width="1280" />
 </p>
 
 <details>
@@ -124,8 +124,8 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
   ╭──────────────────────────╮                      ┌──────────────────────────────────────────────────────────────────────────────┐
   │ ANY NETWORK · INTERNET   │                      │ WINDOWS USER SESSION · UNELEVATED                                            │
   │                          │                      │                                                                              │
-  │  xaiht.org · TlamatiniRC │◄── 25s HTTPS poll ───┤  XT System Tray & Control CLI         Local Browser & Tlamatini Panels       │
-  │  Phone & browser prompts │    (outgoing only ·  │  Tlachihuani.Tray.exe · Control.exe   Panels → Torrenter · Tlamatini-RC PWA  │
+  │  xaiht.org · TlamatiniRC │◄── HTTPS polling  ───┤  XT System Tray & Control CLI         Local Browser & Tlamatini Panels       │
+  │  Phone & browser prompts │    (outgoing only ·  │  Tlachihuani.Tray.exe · Control --api Panels → Torrenter · Tlamatini-RC PWA  │
   │  HTTPS relay · not E2EE  │     no open port)    │  Services · RC · See log · DPAPI      12-col workspace · P-256 browser keys  │
   ╰──────────────────────────╯                      │     │                                                                        │
                                                     │     ├── per-user pipe ──►  HandGI · Tlachihuani.HandGI.exe                   │
@@ -149,7 +149,7 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
                     ┆ (copied into Tlachihuani.log by XT)    ▼                                             ▼
   ┌─────────────────┴───────────────┐     ┌─────────────────────────────────────┐     ┌─────────────────────────────────────────┐
   │ Unified Diagnostics & Logs      │     │ Private Torrenter Worker  [SHA-256] │     │ Installed Tlamatini           [EN & ES] │
-  │ Tlachihuani.log (256 MB × 40)   │     │ CPython 3.12.10 · libtorrent 2.1.1  │     │ HKCU\Software\XAIHT\Tlamatini           │
+  │ Tlachihuani.log (256 MiB × 41)  │     │ CPython 3.12.10 · libtorrent 2.1.1  │     │ HKCU\Software\XAIHT\Tlamatini           │
   │ Roslyn TraceWeaver · masked     │     │ SQLite WAL · 4-slot FIFO magnets    │     │  • Chat engine, Ask Execs & cancel      │
   │ Quiet idle · 4-worker See log   │     │ 180s stall rotation → Downloads\... │     │  • Panels: Torrenter & Remote-Control   │
   └─────────────────────────────────┘     └─────────────────────────────────────┘     │  • Agent templates & Python (.flw)      │
@@ -171,14 +171,14 @@ Tlachihuani separates the user session (XT, Flow Pills and HandGI) from Session 
 | **XT companion** | `Tray/Tlachihuani.Tray.exe` | Signed-in Windows user · Unelevated | System tray, Services & RC panels, unified `Tlachihuani.log`, launch broker and outgoing `xaiht.org` link | [Panel & tray](docs/panel-and-tray.md) |
 | **Flow Pills** | `Tray/Tlachihuani.Tray.exe --flow-pills` | Signed-in Windows user · Separate process | Visual `.flw` / `.fpmt` runner (256 concurrent runs by default, configurable 1–4096), isolated Windows jobs and live log tails | [Flow Pills](docs/flow-pills.md) |
 | **HandGI** | `HandGI/Tlachihuani.HandGI.exe --service` | Signed-in Windows user · Separate process | Static signs for sound, page keys and Tab shortcuts, plus one- or two-hand sequences for Windows actions. Includes practice and on-screen feedback | [HandGI](docs/handgi.md) |
-| **Native CLI** | `Control/Tlachihuani.Control.exe` | Caller session · Transient | Synchronous JSON/SCM controller (`status`, `events`, `start`, `stop`, `restart`) | [Control protocol](docs/control-protocol.md) |
+| **Native CLI** | `Control/Tlachihuani.Control.exe` | Caller session · Transient | Primary-service lifecycle and events, or one JSON request from Tlachihuani-Controller through `--api` | [Control protocol](docs/control-protocol.md) · [Controller](docs/controller-door.md) |
 
 ---
 
 ## Quick start
 
 > [!TIP]
-> **Already installed?** Right-click the gray **XT** icon beside the clock and choose **Start Services**. When XT turns color, [http://127.0.0.1:12064/api/v1/health](http://127.0.0.1:12064/api/v1/health) returns `{"api_version":1,"engine":"ready"}` and **Panels → Torrenter Workspace** is ready in Tlamatini.
+> **Already installed?** Right-click **XT** beside the clock. **Start Services** also starts HandGI and can turn on the camera. To start only Jobs for downloads, use **Show panel → Services… → Runtime → Torrent engine → Start**. The [Jobs health endpoint](http://127.0.0.1:12064/api/v1/health) reports engine readiness. XT turns color when the primary service, Jobs API and Remote-Controller are ready. Check HandGI and Flow Pills separately.
 
 ### Run Flow Pills
 
@@ -195,8 +195,8 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 
 1. **Start Tlamatini and Remote-Controller on the PC.** Sign in to your English or Spanish Tlamatini account and enable it in **Panels → Tlachihuani · Remote-Controller**. Start **Remote-Controller** from XT.
 2. **Connect this PC once.** Sign in at **xaiht.org → Tlamatini-RC**, add your computer to generate an `xrc_` key (shown only once; XT keeps it as this computer's saved credential), then paste it in **XT → Show panel → Services… → xaiht.org → Connect…**.
-3. **Approve the exact account.** Open **XT → Show panel → Services… → xaiht.org → Accounts…** (enabled once the xaiht.org tab shows **Online**), check the English or Spanish account you want to expose, and save. Nothing is selected automatically. The account that says **ready** is the one open now; **Erase old accounts…** clears the closed ones.
-4. **Chat from your phone.** Open **xaiht.org → Tlamatini-RC**, choose your computer and approved account, and send a prompt. Refresh keeps the existing conversation; full answers larger than 8 MB are refused with a named reason (`response_too_large`).
+3. **Approve the exact account.** On the **xaiht.org** tab, choose **Accounts…** for the connection marked **Online**. Check the English or Spanish Tlamatini account you intend to share and press **Save account access**. **Erase old accounts…** is a separate, irreversible operation. Review [which connections and data it affects](docs/xaiht-link.md#old-connections-and-accounts) first.
+4. **Chat from your phone.** Open **xaiht.org → Tlamatini-RC**, choose your computer and approved account, and send a prompt. Refresh keeps the existing conversation; full answers larger than 8 MiB are refused with a named reason (`response_too_large`).
 
 **Ask Execs** requests approval for selected protected actions (such as Executer), not every tool; Monitor Netstat is a read-only exemption. See [setup and privacy](docs/xaiht-link.md) and the [actual phone acceptance record](docs/verification/2026-11-23-hosted-prompts.md).
 
@@ -205,10 +205,10 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 1. **Open your workspace.** Choose **Panels → Torrenter Workspace** in Tlamatini, or **XT → Show panel → Services… → Runtime → REST workspace → Open**. XT opens a launcher page that finds the running Tlamatini, then its login page, so the queue shown belongs strictly to the account that signs in—even if the browser was signed in elsewhere. When both editions are running, choose one, then sign in. Tlamatini must be running.
 2. **Inspect metadata.** Select **Add torrent**, paste a magnet URI or choose a `.torrent` file, then select **Inspect metadata**. Jobs resolves up to four magnets at once; additional magnets queue in FIFO order and start their 180-second peer timeout only when a slot opens.
 3. **Start the transfer.** Pick the files you want and choose **Download selected files**. You can close the browser or Tlamatini while `Tlachihuani.Jobs` continues downloading.
-4. **Verify your files.** Select a completed transfer and open **Verified output** for its saved folder and per-file SHA-256 checksums. Files are delivered atomically to **Downloads → Torrenter** (or the application's `content_generated` fallback if Windows refuses delivery there).
+4. **Verify your files.** Open the completed transfer’s **Verified output** tab for the actual output folder and per-file SHA-256 checksums. The normal destination is **Downloads → Torrenter**. A registered, usable Tlamatini `content_generated` folder can serve as a fallback.
 
 > [!NOTE]
-> **Remove record** keeps downloaded files on disk. To delete files permanently, choose **Erase files…**, review the exact file list, and approve it in XT (**Show panel → Services… → Access → File erasure → Review erasure**) within about two minutes.
+> **Remove record** keeps downloaded files. [**Erase files…**](docs/torrenter.md#erase-files) lists the selected working files and copies Torrenter can prove it created in the recorded delivery folder. In **XT → Show panel → Services… → Access → File erasure → Review erasure**, check each full path and size in bytes. Approve only if you want to delete every listed copy. The preview expires after two minutes.
 
 ---
 
@@ -225,7 +225,7 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | Configure sound, shortcut and window gestures | **XT → Show panel → Services… → Runtime → HandGI** | Start, Stop, Pause or Turn on hand control (or press `Ctrl+Alt+H`); **Signs…** opens HandGI’s **Gestures** tab. Use **Statics** for single signs or **Dynamics** to create, practice and enable a gesture with a key or window lock. **Camera…** and **Try it…** open the corresponding pages. See [HandGI](docs/handgi.md). |
 | Manage Tlamatini-RC locally | **XT → Remote-Controller…** | Start/stop/restart RC, invite & approve browsers by fingerprint, edit permissions and open the local RC client. |
 | Connect to xaiht.org | **XT → Show panel → Services… → xaiht.org → Connect…** | Saves your `xrc_` key (DPAPI-protected) and opens the outgoing HTTPS link. Since 1.14.1, [several people](docs/xaiht-link.md#several-people-on-one-pc) can connect their own accounts, all at the same time. See [xaiht.org guide](docs/xaiht-link.md). |
-| Allow phone prompts | **XT → Show panel → Services… → xaiht.org → Accounts…** (enabled once the tab shows **Online**) | Explicitly approve an English or Spanish Tlamatini account for real answers, approvals and cancellation, or erase old accounts nobody has open. See [account setup](docs/xaiht-link.md#allow-an-account-and-send-a-real-prompt). |
+| Allow phone prompts | **XT → Show panel → Services… → xaiht.org → Accounts…** on the selected online connection | Grant access to a specific English or Spanish Tlamatini account. See [account setup](docs/xaiht-link.md#allow-an-account-and-send-a-real-prompt). |
 | Inspect unified logs | **XT → Show panel → Services… → See log** | Opens `Tlachihuani.log` inside XT, pauses on scroll/select, and searches across all retained log files in parallel. See [log viewer guide](docs/log-viewer.md). |
 | Stop background work | **XT → Stop Services** | Ends HandGI and Flow Pills at once and asks the three Windows services to stop together. Jobs gets extra time to save progress while stopping. XT verifies shutdown and stays available. |
 | Hide only the icon | **XT → Exit Tray… → Hide XT and keep running** | Keeps services, flows and XT's remote connections running. Open either shortcut to restore the same icon. |
@@ -244,6 +244,7 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | `Tlachihuani.Tray.exe --flow-pills [files…]` | Opens the Flow Pills window and loads any supplied `.flw` / `.fpmt` files without executing them. |
 | `Tlachihuani.HandGI.exe [--service] [--camera-off] [--show PAGE]` | Starts HandGI for the signed-in user, or hands over to the one already running. `--service` opens no window; `--show` opens `signs`, `camera`, `try` or `expert`; no arguments opens the Gestures tab. `--camera-off` starts without the camera. |
 | `Tlachihuani.Control.exe [status \| events [--cursor N] \| start \| stop \| restart]` | Runs a single synchronous JSON/SCM control command against the primary service. |
+| `Tlachihuani.Control.exe --api` | Reads one JSON request on standard input and writes one JSON reply. See the [controller guide](docs/controller-door.md) for supported operations, permission prompts and limits. |
 
 #### Keyboard shortcuts
 
@@ -261,10 +262,10 @@ See [Flow Pills](docs/flow-pills.md) for limits, admission rules and agent disco
 | :--- | :--- | :--- |
 | **Service privilege & startup** | Three separate own-process virtual accounts (`NT SERVICE\*`), Manual/stopped on install and reboot with the graphical installer; the developer scripts in `packaging/windows` register the primary and Jobs services as Automatic (Delayed Start). Optional login shortcut starts XT only—never services or downloads. | Clean-Windows installation and reboot acceptance of the 1.15.0 package remain open gates ([1.15.0 notes](docs/releases/v1.15.0.md)). |
 | **Closed operation surface** | ACL-protected local named pipes and loopback-only HTTP (`Host`, `Origin`, `Sec-Fetch-Site`, CSP, `no-store`, rate limiting). Never executes arbitrary commands, executable paths, or browser-supplied PIDs. XT's **Stop Services** ends a service only through the process Windows names for it, after checking its executable against the installation. | `Tlachihuani.Elevated` force-stop helper and the separate **Panels → Tlachihuani** lifecycle modal remain planned design targets. |
-| **xaiht.org phone prompts** | Outgoing-only HTTPS long polling (no open ports/firewall rules), DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). Since 1.2.0 a key waiting for website approval keeps its local grants, and a revoked or removed key withdraws them ([xaiht.org link](docs/xaiht-link.md)). Since 1.14.0 revoked permissions and replaced accounts are erased from this PC. Since 1.14.1 up to eight website accounts stay connected at the same time, each with its own key and permissions. | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
+| **xaiht.org phone prompts** | XT uses outgoing HTTPS polling without opening an inbound port for the website link, DPAPI-protected computer keys, explicit per-account immutable bindings, durable idempotency and secret-masked logs (prompt/answer bodies excluded from XT logs). Since 1.2.0 a key waiting for website approval keeps its local grants, and a revoked or removed key withdraws them ([xaiht.org link](docs/xaiht-link.md)). Remote-Controller periodically removes revoked grants and eligible inactive accounts. Since 1.14.1 up to eight website accounts stay connected at the same time, each with its own key and permissions. | Uses ordinary authenticated HTTPS where **xaiht.org is trusted with plaintext**—not end-to-end or post-quantum encrypted. Real-phone denial/no-execution and cancellation were not completed before tests stopped; the wording-only website candidate was built but not promoted ([23 Nov evidence](docs/verification/2026-11-23-hosted-prompts.md)). |
 | **Local Remote-Controller** | Loopback-only (`127.0.0.1:12481`), P-256 non-exportable browser signing keys, 5-minute single-use invitations with full fingerprint comparison, DOMPurify HTML sanitization, `outcome_unknown` on disconnect instead of replay. | Direct LAN/VPN/Internet transport, ML-KEM-1024 / ML-DSA-87 post-quantum profile (`post-quantum-required` fails closed) and phone audio capture remain disabled ([Remote-Controller](docs/remote-controller.md)). |
-| **Flow Pills & Torrenter** | Flow Pills uses only the installed Tlamatini's agents/Python/models and terminates processes solely via per-run Windows Job Objects. Torrenter rejects (HTTP 422) torrents with symlinks, non-UTF-8 names or unsafe paths, verifies SHA-256 after the disk-complete pause, and requires native XT approval to erase files. | Flow Pills passed visible source runs with installed Tlamatini agents; a real Ollama-answered pill and Terminater steps are not yet verified ([Flow Pills](docs/flow-pills.md#verification--25-november-2026)). Torrenter accepts inbound peers on a random port on all interfaces (DHT, UPnP/NAT-PMP) and refuses LAN/private addresses; the developer install scripts add inbound firewall rules, the graphical installer adds none. |
-| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent, and the camera map draws only shapes from the hand's joints, never the camera's picture. | [Tilt and shortcut tests](docs/verification/2026-12-22-handgi-tilt-tab.md) covered CPU and GPU photo replay and simulated key delivery. [Recorded tests in 1.9.0](docs/verification/2026-12-22-handgi-absolute-lock.md) measured four full-screen resize cycles under one lock. The 1.5.0 claw grab and **Try it** list passed camera-off checks on 11–12 December ([evidence](docs/verification/2026-12-11-handgi-claw-grab.md)); live use with a camera, and clean-Windows installation and reboot acceptance, remain open. The 6–7 December record still covers the Close sequence: 500 optical replays of five recorded right-hand Close gestures, 735 timing variations and five resident runs that closed a disposable File Explorer window ([evidence and scope](docs/verification/2026-12-06-handgi-recorded-close.md)). |
+| **Flow Pills & Torrenter** | Flow Pills normally discovers agents, Python and models through the installed Tlamatini. Explicit agent or interpreter overrides require review. Runs own their processes through Windows Job Objects. Torrenter rejects (HTTP 422) torrents with symlinks, non-UTF-8 names or unsafe paths, verifies SHA-256 after the disk-complete pause, and requires native XT approval to erase files. | Flow Pills passed visible source runs with installed Tlamatini agents; a real Ollama-answered pill and Terminater steps are not yet verified ([Flow Pills](docs/flow-pills.md#verification--25-november-2026)). In public mode Torrenter listens on an ephemeral port on all IPv4 interfaces (DHT, UPnP/NAT-PMP) and refuses LAN/private addresses; the developer install scripts add inbound firewall rules, the graphical installer adds none. |
+| **HandGI** | Runs only in the signed-in user's session. XT reaches it through a pipe only that user can open, whose server must be the process `service.json` names, and ends it only after checking that record's PID, start time and executable. Camera pictures are never saved or sent, and the camera map draws only shapes from the hand's joints, never the camera's picture. | [Tilt and shortcut tests](docs/verification/2026-12-22-handgi-tilt-tab.md) covered CPU and GPU photo replay and simulated key delivery. [Recorded tests in 1.9.0](docs/verification/2026-12-22-handgi-absolute-lock.md) measured four full-screen resize cycles under one lock. The 1.5.0 claw grab and **Try it** list passed camera-off checks on 11–12 December ([evidence](docs/verification/2026-12-11-handgi-claw-grab.md)); the [25-video comparison](docs/verification/2026-12-29-handgi-palm-continuity.md) still found missed frames and repeated activations. Live camera checks for these changes and clean-Windows installation and reboot acceptance remain open. The 6–7 December record still covers the Close sequence: 500 optical replays of five recorded right-hand Close gestures, 735 timing variations and five resident runs that closed a disposable File Explorer window ([evidence and scope](docs/verification/2026-12-06-handgi-recorded-close.md)). |
 | **Packaging & verification** | Self-contained offline ZIP with `manifest.json`, `SHA256SUMS.txt` and `.zip.sha256`; MSI cabinet payloads are verified byte-for-byte against published files. | Current builds are **unsigned**; Authenticode signing requires a publisher certificate. |
 
 ---
@@ -311,7 +312,7 @@ Create the complete, verified offline distributable from a visible Command Promp
 Build-Release.cmd
 ```
 
-Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` tag (for 1.15.0, `v1.15.0`; suffixed tags like `v1.15.0-rc.1` are ignored; the tag must be an ancestor of the current checkout, and uncommitted changes are built and recorded in `source.json`), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
+Or run `.\Build-Release.cmd` in a visible foreground PowerShell console (see [visible development execution](docs/development-execution.md)). Each run selects the highest numeric local `vX.Y.Z` or `X.Y.Z` tag (for 1.15.0, `v1.15.0`; suffixed tags like `v1.15.0-rc.1` are ignored; the tag must be an ancestor of the current checkout, and uncommitted changes are built and recorded in `source.json`), stamps product metadata and numeric internal project dependency ranges, runs checks, publishes the **six** self-contained x64 components (`Service`, `Control`, `Tray`, `Jobs`, `RCServer`, `HandGI`) into fresh staging, builds and verifies the WiX MSI and ZIP allowlist, and writes:
 
 * `dist\Tlachihuani_Release_v<version>_Win11x64.zip`
 * `dist\Tlachihuani_Release_v<version>_Win11x64.zip.sha256`
@@ -360,7 +361,7 @@ This development profile does not enable Internet access, modify installed appli
 
 ## What's new in 1.15.0
 
-Released 29 December 2026, [**1.15.0**](docs/releases/v1.15.0.md) lets you ask Tlamatini to explain Tlachihuani and work it for you. With [Tlamatini 2.5.0](https://github.com/XAIHT/Tlamatini/blob/main/docs/changes/2026-12-29-v2.5.0.md), ask her how to connect your phone, make a hand sign or write a flow pill. She answers with the real button names and does the parts that a program may do. A new gesture is saved switched off, and what cannot be undone waits for your answer in Tlachihuani's own window. [How it works](docs/controller-door.md) · [Checks and limits](docs/verification/2026-12-29-controller-door.md)
+Released 29 December 2026, [**1.15.0**](docs/releases/v1.15.0.md) adds support for **Tlachihuani-Controller** in [Tlamatini 2.5.0](https://github.com/XAIHT/Tlamatini/blob/main/docs/changes/2026-12-29-v2.5.0.md). Ask for help in English or Spanish with a phone connection, hand sign or Flow Pill. A new gesture created through the controller starts disabled. Deleting one requires confirmation on the PC. On 30 December the installed 1.15.0 passed eight read-only guide and search flows across both editions. Installed changes and approvals still need separate checks. [How it works](docs/controller-door.md) · [Checks and limits](docs/verification/2026-12-29-controller-door.md)
 
 ### 1.14.2 · Steadier palm gestures
 
@@ -374,7 +375,7 @@ Released 28 December 2026, [**1.14.1**](docs/releases/v1.14.1.md) keeps several 
 
 ### 1.14.0 · Old accounts and connections
 
-Released 28 December 2026, [**1.14.0**](docs/releases/v1.14.0.md) keeps old accounts and connections off your lists. Remote-Controller erases revoked permissions within the hour. It also erases an account that nobody opened for seven days once a newer one with the same name and edition is in use, as happens after reinstalling Tlamatini. In **XT → Show panel → Services… → xaiht.org → Accounts…** the account that is ready comes first, and **Erase old accounts…** clears the closed ones after you confirm the list. Erasing cannot be undone. Your Tlamatini chats are not touched. [What is erased and when](docs/xaiht-link.md#old-connections-and-accounts) · [Checks and limits](docs/verification/2026-12-28-rc-old-data.md)
+Released 28 December 2026, [**1.14.0**](docs/releases/v1.14.0.md) adds hourly checks for revoked permissions and eligible inactive accounts while Remote-Controller is running. Replaced accounts must match the name, edition and Windows user and have been unused for seven days. Unfinished work can delay cleanup. **Accounts… → Erase old accounts…** asks for confirmation. Removing an account affects its remote data across connections and leaves Tlamatini’s own chats intact. [What is erased and when](docs/xaiht-link.md#old-connections-and-accounts) · [Checks and limits](docs/verification/2026-12-28-rc-old-data.md)
 
 ### 1.13.0 · Palm up and palm down
 
@@ -485,8 +486,8 @@ Tlachihuani **1.0.0** is the first official release after pre-releases `0.1.0` t
 <summary><b>Pre-release milestones carried forward (0.3.3 – 0.38.0)</b></summary>
 
 #### 0.38.0 · Unified trace logging & quiet idle loops
-* Every process—XT, the three services, the Torrenter engine, setup and scripts—writes secret-masked statement-level traces merged into `Tlachihuani.log`.
-* Polling loops run inside `TraceLog.Pass` / `tracing.pass_scope`, suppressing identical passes so an idle system writes one line per loop every ten minutes. See [0.38.0 notes](docs/releases/v0.38.0.md).
+* XT combines the user's log with available service, worker and script records. The logger masks recognized secret fields and patterns. Keep logs private.
+* `TraceLog.Pass` and `tracing.pass_scope` can suppress repeated passes. The .NET logger reports a summary after ten minutes of continued repetition. See [0.38.0 notes](docs/releases/v0.38.0.md).
 
 #### 0.37.0 · xaiht.org link & `Tlachihuani.log`
 * Connect this PC to **xaiht.org → Tlamatini-RC** from **Services → xaiht.org** over outgoing HTTPS with no open ports; diagnostic messages arrive as JSON in `Tlachihuani.log`. See [0.37.0 notes](docs/releases/v0.37.0.md) and [xaiht.org link guide](docs/xaiht-link.md).

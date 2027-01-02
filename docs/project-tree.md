@@ -1,6 +1,6 @@
 # Project files · 1.15.0
 
-[**Tlachihuani 1.15.0**](releases/v1.15.0.md) was released on 29 December 2026. This inventory covers the source checkout on 29 December 2026, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
+[**Tlachihuani 1.15.0**](releases/v1.15.0.md) was released on 29 December 2026. This inventory covers the source checkout on 1 January 2027, including tracked files present on disk and non-ignored additions. Generated installers and local test artifacts are excluded.
 
 ~~~text
 .editorconfig
@@ -145,6 +145,7 @@ docs/verification/2026-12-29-handgi-networks.md
 docs/verification/2026-12-29-handgi-palm-continuity.md
 docs/verification/2026-12-29-handgi-six-recordings.md
 docs/verification/2026-12-29-handgi-stability.md
+docs/verification/2027-01-01-documentation-audit.md
 docs/xaiht-link.md
 global.json
 integrations/tlamatini/README.md
@@ -688,6 +689,7 @@ tests/integration/rc_server.mjs
 tests/integration/rc_shoter_photo.py
 tests/integration/rc_source_checks.py
 tests/integration/test_delivery.py
+tests/integration/test_erasure.py
 tests/integration/test_handgi_release_build.py
 tests/integration/test_handgi_settings_capture.py
 tests/integration/test_magnet_queue.py
@@ -718,6 +720,7 @@ workers/flowpills/flowpills_compile.py
 workers/torrent/api.py
 workers/torrent/delivery.py
 workers/torrent/engine.py
+workers/torrent/erasure.py
 workers/torrent/storage.py
 workers/torrent/tracing.py
 workers/torrent/worker.py

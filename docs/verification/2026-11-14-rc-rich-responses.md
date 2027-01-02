@@ -89,14 +89,14 @@ delivery integrity; they are not Office/PDF editor acceptance tests.
 
 ### Evidence
 
-- [40-case browser results](../../artifacts/rc-rich-responses/1794698673422/results.json)
-- [12-case final mobile results](../../artifacts/rc-rich-responses/workspace-1794699482402/results.json)
-- [English main results](../../artifacts/rc-rich-responses/main-en-verified.json)
-- [Spanish main results](../../artifacts/rc-rich-responses/main-es-verified.json)
-- [Asset SHA-256 inventory](../../artifacts/rc-rich-responses/asset-parity.json)
-- [Visible execution transcript](../../artifacts/rc-rich-responses/visible.log)
-- [English visual fixture](../../artifacts/rc-rich-responses/workspace-1794699482402/en-main-gradient-and-save.png)
-- [Spanish visual fixture](../../artifacts/rc-rich-responses/workspace-1794699482402/es-main-gradient-and-save.png)
+- [40-case browser results](#local-evidence-1)
+- [12-case final mobile results](#local-evidence-2)
+- [English main results](#local-evidence-3)
+- [Spanish main results](#local-evidence-4)
+- [Asset SHA-256 inventory](#local-evidence-5)
+- [Visible execution transcript](#local-evidence-6)
+- [English visual fixture](#local-evidence-7)
+- [Spanish visual fixture](#local-evidence-8)
 
 Earlier failed runs remain preserved. They exposed UTF-8 input decoded with the
 Windows code page (fixed in the native control entry point), a test reset race,
@@ -119,3 +119,23 @@ The retained PowerShell console is idle. Existing user applications were untouch
 
 This record does not certify a rebuilt installed release, a real phone, LAN access
 or new live model responses. Those remain distinct from these development checks.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. 40-case browser results · `../../artifacts/rc-rich-responses/1794698673422/results.json`
+
+<a id="local-evidence-2"></a>2. 12-case final mobile results · `../../artifacts/rc-rich-responses/workspace-1794699482402/results.json`
+
+<a id="local-evidence-3"></a>3. English main results · `../../artifacts/rc-rich-responses/main-en-verified.json`
+
+<a id="local-evidence-4"></a>4. Spanish main results · `../../artifacts/rc-rich-responses/main-es-verified.json`
+
+<a id="local-evidence-5"></a>5. Asset SHA-256 inventory · `../../artifacts/rc-rich-responses/asset-parity.json`
+
+<a id="local-evidence-6"></a>6. Visible execution transcript · `../../artifacts/rc-rich-responses/visible.log`
+
+<a id="local-evidence-7"></a>7. English visual fixture · `../../artifacts/rc-rich-responses/workspace-1794699482402/en-main-gradient-and-save.png`
+
+<a id="local-evidence-8"></a>8. Spanish visual fixture · `../../artifacts/rc-rich-responses/workspace-1794699482402/es-main-gradient-and-save.png`

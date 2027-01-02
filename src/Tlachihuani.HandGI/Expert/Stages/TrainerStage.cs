@@ -49,7 +49,7 @@ internal sealed class TrainerStage : StageBase
     private readonly CancellationTokenSource _lifetime = new();
 
     public TrainerStage(AppController app, PreviewView preview)
-        : base(app, "Trainer", "Thumb up and Thumb down work at once: choose what each one does, switch it off, or replace it with your own. You can also teach HandGI new gestures of your own (★). Only 63 numbers per frame are stored for them (the shape of the hand), never images, and learning takes a few seconds.")
+        : base(app, "Trainer", "Check Gestures → Statics to see which signs are on and what each one does. Here you can replace a built-in sign or teach HandGI your own (★). It saves the shape of your hand as 63 numbers per frame. It does not save camera images.")
     {
         _preview = preview;
 

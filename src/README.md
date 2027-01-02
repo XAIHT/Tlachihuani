@@ -9,9 +9,9 @@ The [1.15.0](../docs/releases/v1.15.0.md) [solution](../Tlachihuani.slnx) includ
 | RC.Server | Remote-Controller SCM service for local pairing and approved Tlamatini account access. It also [erases old accounts and permissions](../docs/xaiht-link.md#old-connections-and-accounts). |
 | Tray (XT) | Signed-in-user service overview, aggregate Start/Stop, website link and launch broker. XT also hosts Flow Pills in its own process. |
 | HandGI | Camera capture in the signed-in session, 22 built-in signs including [four palm directions](../docs/handgi.md#palm-up-and-palm-down) and [both side hands](../docs/handgi.md#side-hands), sound and page controls, one-shot Tab shortcuts and [gesture sequences with per-hand key and window locks](../docs/handgi.md). |
-| Control | Fixed-service JSON command line for status, events, start, stop and restart. |
+| Control | Primary-service status, events, start, stop and restart. The separate [`--api` mode](../docs/controller-door.md) accepts one JSON request from Tlachihuani-Controller and returns one JSON reply. |
 
-Contracts, Core, Client and Windows implement the shared protocol and lifecycle. FlowPills, HandGI.Core and RC supply their respective runtime libraries. RC.Cloud is a separate loopback development host. Tlachihuani.Elevated is a design placeholder for a lifecycle helper. The installer uses its own maintenance helper. [Implementation status](../docs/implementation-status.md)
+Contracts, Core, Client and Windows implement the shared protocol and lifecycle. Windows contains the [ability catalog](Tlachihuani.Windows/abilities.json). Client embeds the [English and Spanish guides](Tlachihuani.Client/guides) and routes controller requests. FlowPills, HandGI.Core and RC supply their respective runtime libraries. RC.Cloud is a separate loopback development host. Tlachihuani.Elevated is a design placeholder for a lifecycle helper. The installer uses its own maintenance helper. [Implementation status](../docs/implementation-status.md)
 
 ## Hosted prompt integration · 23 November review
 

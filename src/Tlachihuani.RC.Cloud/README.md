@@ -9,9 +9,10 @@ execution boundary; Torrenter is independent.
 
 ## Explicit boundary
 
-Only --development <absolute-config.json>, optionally followed by
---parent-stdin for a harness-owned lifetime, is accepted. The configuration must
-select development-loopback, an exact HTTPS loopback-IP origin and an explicit
+The host accepts `--development <configuration.json>`, optionally followed by
+`--parent-stdin` for a harness-owned lifetime. Use an absolute configuration
+path outside user profiles to avoid depending on the working directory. The configuration must
+select `development-loopback`, an exact HTTPS loopback-IP origin and an explicit
 PFX certificate. Both listeners and peers must be loopback. There is no HTTP,
 public bind, cloud password fallback or default account. Optional OIDC uses a
 separately pinned HTTPS loopback identity provider and never falls back to
@@ -27,7 +28,8 @@ are lost on process restart; persisted link denials remain denied.
 
 ## Configuration contract
 
-Schema 1 JSON has these fields (the computer list may be empty):
+The [schema 1 configuration reader](CloudConfiguration.cs) accepts at most
+256 KiB of JSON, uses snake_case names and rejects unknown fields.
 
 - authentication_mode: fixture (default for the explicit development launch)
   or oidc; never an automatic fallback.
@@ -35,18 +37,23 @@ Schema 1 JSON has these fields (the computer list may be empty):
   the supplied configuration path plus .state.json.
 
 - schema: 1; security_profile: development-loopback.
-- origin: for example https://127.0.0.1:12490, with no path/trailing slash.
+- `origin` must be an HTTPS loopback IP with port 1024–65535 and no path or
+  trailing slash, for example `https://127.0.0.1:12490`.
 - certificate_path: absolute PFX path outside Windows user profiles;
   certificate_password: the supplied isolated certificate password.
-- users: {id,username,password_salt,password_hash} records. IDs are 32
-  lowercase hex digits. Password salt is base64 (16–64 bytes), and password hash
-  is base64 PBKDF2-HMAC-SHA256, 210,000 iterations, 32 output bytes. These two
-  password fields apply only in fixture mode. In OIDC mode each user instead
-  requires oidc_issuer and oidc_subject, unique as an exact pair.
-- computers: {installation_id,name,connector_token,accounts} records.
-  Connector credentials are independent 64-character lowercase hex secrets.
-  Account records are {binding_id,owner_id,edition,display_name}; edition is
-  english or spanish, and immutable IDs use the same 32-hex format.
+- `users` holds 1–100 records. Each requires a unique `id` and a `username`
+  unique without regard to case. Fixture users also require `password_salt`
+  (base64, 16–64 bytes) and `password_hash` (base64 PBKDF2-HMAC-SHA256,
+  210,000 iterations, 32 output bytes). OIDC users instead need `oidc_issuer`
+  matching the authority and `oidc_subject`, unique as an exact pair.
+- `computers` holds 0–100 records with `installation_id`, `name`, `connector_token`
+  and `accounts`. Each installation ID and each 64-character lowercase hex
+  connector token must be unique.
+- Each computer requires 1–100 accounts with `binding_id` unique on that computer,
+  `owner_id` matching a configured user, `edition` (`english` or `spanish`) and
+  `display_name`. All IDs use 32 lowercase hex digits. Usernames, computer names
+  and account display names must be nonblank, contain no control characters
+  and fit in 80 UTF-16 code units.
 
 The harness must generate its own random credentials/certificate under the
 application-owned artifacts tree. It pins that certificate explicitly; nothing
@@ -91,16 +98,16 @@ policy; the fixture password limit does not throttle /auth/login.
 
 All three WebSockets require subprotocol tlachihuani.relay.v1.
 
-1. PC control: /relay/connector, Authorization: Bearer <connector_token> and
-   X-Installation-Id. One active control connection per configured computer.
+1. PC control uses `/relay/connector`, `Authorization: Bearer <connector_token>`
+   and `X-Installation-Id`. Each configured computer can have one control connection.
    PC sends {type:"heartbeat"} every 15 seconds (the cloud also accepts ping). Cloud answers
    {type:"pong"}. The lease expires after 60 seconds without a heartbeat.
 2. Browser: /relay/client, authenticated session cookie and exact Origin.
    First text message must be {ticket} within three seconds. The relay emits
    {type:"open",channel_id,ticket,binding_id,device_public_key} to the PC; this
    ticket is a new PC-only credential, not the browser routing ticket.
-3. PC data: /relay/connector/session, Authorization: Bearer <PC-only ticket>
-   and X-Installation-Id. Ticket is single-use and pairing must finish within
+3. PC data uses `/relay/connector/session`, `Authorization: Bearer <PC-only ticket>`
+   and `X-Installation-Id`. The ticket is single-use and pairing must finish within
    ten seconds. A second socket avoids multiplexing or arbitrary destination
    routing. Browser then receives {type:"ready",binding_id,profile}.
 4. After ready, the relay transfers opaque complete binary/text messages with
@@ -194,7 +201,7 @@ or by a successful website login.
 
 ## Parent-owned development lifetime
 
-A test harness may append --parent-stdin after --development <config.json>.
+A test harness may append `--parent-stdin` after `--development <configuration.json>`.
 This optional switch requires redirected stdin and is available only in the
 explicit development launch. The exact line stop, or EOF from the owning
 parent, requests normal host shutdown and certificate disposal. Other lines

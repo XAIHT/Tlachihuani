@@ -10,9 +10,9 @@ import time
 from urllib.parse import urlsplit
 
 from engine import endpoint, inspect
-from delivery import plain_path
+import erasure
 import libtorrent as lt
-from storage import Problem, digest, io_path, new_id, packed, require, safe_file
+from storage import Problem, digest, new_id, packed, require
 
 SCOPES = "read submit control remove erase"
 
@@ -20,6 +20,7 @@ SCOPES = "read submit control remove erase"
 class Api:
     def __init__(self, journal, engine):
         self.j, self.e = journal, engine
+        self.deletion_checks = {}
 
     def native(self, req):
         op, owner = req["op"], req["owner"]
@@ -91,7 +92,7 @@ class Api:
             return {
                 "job_id": row["job"],
                 "manifest_digest": digest(row["manifest"]),
-                "files": json.loads(row["manifest"]),
+                "files": erasure.preview_files(json.loads(row["manifest"])),
             }
         if op == "approve-delete":
             row = self.j.db.execute(
@@ -572,16 +573,11 @@ class Api:
             scope("erase")
             row = self.j.job(owner, b.get("job_id"))
             self.revision(row, req)
+            entries = self.manifest(row)
+            manifest = packed(entries)
+            preview = erasure.preview_files(entries)
             require(
-                row["id"] not in self.e.handles
-                and row["id"] not in self.e.delivery.pending
-                and (row["desired"] in ("stopped", "cancelled") or row["completed"]),
-                409,
-                "Stop this job before deleting files.",
-            )
-            manifest = packed(self.manifest(row))
-            require(
-                len(manifest) < 60000,
+                len(packed(preview)) < 60000,
                 413,
                 "Manifest exceeds the native approval limit.",
             )
@@ -600,7 +596,7 @@ class Api:
             return 201, {
                 "preview_id": ident,
                 "manifest_digest": digest(manifest),
-                "files": json.loads(manifest),
+                "files": preview,
                 "revision": row["revision"],
             }
         if method == "POST" and path == "content-deletions":
@@ -620,8 +616,7 @@ class Api:
                 self.revision(row, req)
                 require(
                     row["revision"] == preview["revision"]
-                    and packed(self.manifest(row)) == preview["manifest"]
-                    and row["id"] not in self.e.handles,
+                    and packed(self.manifest(row)) == preview["manifest"],
                     409,
                     "Files or job changed.",
                 )
@@ -631,10 +626,15 @@ class Api:
                 )
                 self.j.db.execute("DELETE FROM previews WHERE id=?", (preview["id"],))
                 self.j.db.execute(
-                    "UPDATE jobs SET revision=revision+1,desired='stopped',completed=NULL,resume=NULL WHERE id=?",
+                    "UPDATE jobs SET revision=revision+1 WHERE id=?",
                     (row["id"],),
                 )
-                return {"job_id": row["id"], "revision": row["revision"] + 1}
+                self.j.db.execute(
+                    "UPDATE deliveries SET revision=revision+1 WHERE job=? AND revision=?",
+                    (row["id"], row["revision"]),
+                )
+                return {"job_id": row["id"], "revision": row["revision"] + 1,
+                        "manifest_digest": digest(preview["manifest"])}
 
             return self.j.mutate(req, cred, erase)
         if parts[0] == "torrents" and len(parts) in (2, 3):
@@ -1007,28 +1007,22 @@ class Api:
             "desired_state": state,
         }
 
+    def require_idle(self, row, pending=False):
+        ident = row["id"]
+        require(ident not in self.e.handles and ident not in self.e.delivery.pending
+                and (row["desired"] in ("stopped", "cancelled") or row["completed"])
+                and not self.j.db.execute("SELECT 1 FROM moves WHERE job=?", (ident,)).fetchone()
+                and (pending or not self.j.db.execute(
+                    "SELECT 1 FROM deletions WHERE job=?", (ident,)).fetchone()),
+                409, "Wait for file operations to finish and stop this job before erasing files.")
+
     def manifest(self, row):
+        self.require_idle(row)
         _, files = inspect(row["metainfo"])
-        result = []
-        roots = [("service", self.j.files_root(row))]
-        delivered = self.e.delivery.status(row).get("saved_to")
-        if delivered:
-            roots.append(("downloads", plain_path(delivered)))
-        for location, root in roots:
-            for file in files:
-                path = safe_file(root, file["path"])
-                if io_path(path).is_file():
-                    st = io_path(path).stat()
-                    require(st.st_nlink == 1, 409, "Shared file cannot be erased.")
-                    result.append(
-                        {
-                            "path": file["path"], "location": location, "absolute_path": str(path),
-                            "bytes": st.st_size,
-                            "mtime_ns": str(st.st_mtime_ns),
-                            "file_id": str(st.st_ino),
-                        }
-                    )
-        return result
+        try:
+            return erasure.review(self.j, self.e.delivery, row, files)
+        except OSError as exc:
+            raise Problem(409, "Cannot verify every file for erasure: " + str(exc)) from exc
 
     @staticmethod
     def source(metainfo, original):
@@ -1180,46 +1174,60 @@ class Api:
 
     def reconcile_deletions(self):
         for pending in self.j.db.execute("SELECT * FROM deletions").fetchall():
-            row = self.j.job(pending["owner"], pending["job"])
-            result = json.loads(
-                self.j.db.execute(
-                    "SELECT result FROM operations WHERE id=?", (pending["op"],)
-                ).fetchone()[0]
-            )
+            op = pending["op"]
+            receipt = self.j.db.execute(
+                "SELECT * FROM operations WHERE id=?", (op,)).fetchone()
+            check = self.deletion_checks.get(op)
+            if check and not check.done():
+                continue
+            self.deletion_checks.pop(op, None)
+            result = {"operation_id": op, "job_id": pending["job"]}
             try:
-                for entry in json.loads(pending["manifest"]):
-                    root = self.j.files_root(row)
-                    if entry.get("location") == "downloads":
-                        delivered = self.e.delivery.status(row).get("saved_to")
-                        require(delivered, 409, "The delivery destination changed after approval.")
-                        root = plain_path(delivered)
-                    path = safe_file(root, entry["path"])
-                    require(entry.get("absolute_path", str(path)) == str(path), 409, "The reviewed path changed.")
-                    if not io_path(path).exists():
-                        continue
-                    st = io_path(path).stat()
-                    require(
-                        st.st_nlink == 1
-                        and [st.st_size, str(st.st_mtime_ns), str(st.st_ino)]
-                        == [entry["bytes"], entry["mtime_ns"], entry["file_id"]],
-                        409,
-                        "File changed since preview.",
-                    )
-                    io_path(path).unlink()
+                require(receipt and receipt["owner"] == pending["owner"] and not receipt["outcome"],
+                        409, "Missing or invalid erasure receipt.")
+                accepted = json.loads(receipt["result"])
+                require(isinstance(accepted, dict), 409, "Invalid erasure receipt.")
+                result = accepted
+                row = self.j.job(pending["owner"], pending["job"])
+                self.require_idle(row, pending=True)
+                require(result.get("operation_id") == op and result.get("job_id") == row["id"]
+                        and result.get("revision") == row["revision"]
+                        and result.get("manifest_digest") == digest(pending["manifest"]),
+                        409, "Stale erasure request. Review the files again.")
+                snap = json.loads(row["snapshot"])
+                require(isinstance(snap, dict), 409, "Invalid job state.")
+                _, files = inspect(row["metainfo"])
+                if check is None:
+                    current = erasure.review(self.j, self.e.delivery, row, files)
+                    require(packed(current) == pending["manifest"], 409, "Files changed after approval.")
+                    self.deletion_checks[op] = self.e.delivery.executor.submit(
+                        erasure.verify_contents, current, self.e.delivery.closing)
+                    continue
+                check.result()
+                erasure.erase(self.j, self.e.delivery, row, files, pending["manifest"])
                 result["phase"] = "succeeded"
                 self.j.db.execute("DELETE FROM published WHERE job=?", (row["id"],))
                 self.j.db.execute("DELETE FROM deliveries WHERE job=?", (row["id"],))
                 self.j.db.execute("DELETE FROM delivery_locations WHERE job=?", (row["id"],))
-                snap = json.loads(row["snapshot"])
                 snap["verified_bytes"] = 0
                 self.j.db.execute(
-                    "UPDATE jobs SET snapshot=? WHERE id=?", (packed(snap), row["id"])
+                    "UPDATE jobs SET snapshot=?,desired='stopped',completed=NULL,resume=NULL WHERE id=?",
+                    (packed(snap), row["id"]),
                 )
-            except (OSError, Problem) as exc:
+            except erasure.PartialErasure as exc:
+                # A working copy may already be gone. Don't resume, seed, or
+                # re-deliver uncertain content. Keep provenance for a new review.
+                snap["verified_bytes"] = 0
+                self.j.db.execute(
+                    "UPDATE jobs SET snapshot=?,desired='stopped',completed=NULL,resume=NULL WHERE id=?",
+                    (packed(snap), row["id"]),
+                )
+                result.update(phase="failed", error=str(exc))
+            except (OSError, Problem, ValueError, KeyError, TypeError, RuntimeError) as exc:
                 result.update(phase="failed", error=str(exc))
             self.j.db.execute(
-                "UPDATE operations SET outcome=? WHERE id=?",
-                (packed(result), pending["op"]),
+                "UPDATE operations SET outcome=? WHERE id=? AND owner=? AND outcome IS NULL",
+                (packed(result), op, pending["owner"]),
             )
             self.j.db.execute("DELETE FROM deletions WHERE op=?", (pending["op"],))
-            self.j.event(row["owner"], row["id"], "content_deletion_" + result["phase"])
+            self.j.event(pending["owner"], pending["job"], "content_deletion_" + result["phase"])

@@ -28,24 +28,38 @@ output. No main English or Spanish application rebuild is required for this fix.
 Verification:
 
 - Development RC server build passed.
-- [49/49 headed browser checks](../../artifacts/rc-connection-recovery/1794696858453/results.json)
+- [49/49 headed browser checks](#local-evidence-1)
   passed against the real isolated RC host, using an explicit account/broker fixture.
   This includes ready/loading, queued/running Start, polling, duplicate dispatch,
   failed Start retry, successful Start, separate Stop permission, cancelled Stop,
   pending/failed Stop, reconnect, revocation and offline-cache recovery.
-- The [ready-state screenshot](../../artifacts/rc-connection-recovery/1794696858453/ready-start-disabled.png)
+- The [ready-state screenshot](#local-evidence-2)
   shows disabled Start and available Stop. Layout was visually reviewed.
 - Source whitespace and SHA-256 equality for remote.js, remote.html, remote.css and
   remote-sw.js across canonical source, server source and built output passed.
 - The first 49-check run passed its browser cases but its final asset audit could
   not invoke Get-FileHash in this PowerShell environment. The final runner uses
   .NET SHA-256; the complete run was repeated after the late-response guard.
-- [Final run](../../artifacts/rc-lifecycle-buttons/final-visible.log),
-  [successful audit marker](../../artifacts/rc-lifecycle-buttons/final-checks.result),
-  [owned-process cleanup](../../artifacts/rc-lifecycle-buttons/final-cleanup.json).
+- [Final run](#local-evidence-3),
+  [successful audit marker](#local-evidence-4),
+  [owned-process cleanup](#local-evidence-5).
 
 This is a development-source correction. No installed files, product services,
 existing browser permissions or main application processes were changed. Angela
 will rebuild/reinstall Tlachihuani, then reload the RC page. Test browsers, isolated
 hosts and compiler servers were shut down; no helper queue was restarted. No commit,
 push, tag or publication was performed.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. 49/49 headed browser checks · `../../artifacts/rc-connection-recovery/1794696858453/results.json`
+
+<a id="local-evidence-2"></a>2. ready-state screenshot · `../../artifacts/rc-connection-recovery/1794696858453/ready-start-disabled.png`
+
+<a id="local-evidence-3"></a>3. Final run · `../../artifacts/rc-lifecycle-buttons/final-visible.log`
+
+<a id="local-evidence-4"></a>4. successful audit marker · `../../artifacts/rc-lifecycle-buttons/final-checks.result`
+
+<a id="local-evidence-5"></a>5. owned-process cleanup · `../../artifacts/rc-lifecycle-buttons/final-cleanup.json`

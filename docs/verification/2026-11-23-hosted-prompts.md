@@ -115,9 +115,9 @@ stale delivery authority; transactional prompt/discovery/control capacity;
 queued cancellation racing delivery; active cancellation identity retention;
 and dispatch expiry plus computer-revocation cleanup.
 
-The [MySQL run and cleanup result](../../../../artifacts/rc-rollout-20261123/mysql-latest-result.json)
+The [MySQL run and cleanup result](#local-evidence-1)
 records exit code zero, successful server shutdown and **no remaining test
-schemas**. The [Vitest assertion report](../../../../artifacts/rc-rollout-20261123/mysql-qa-3b0058db/vitest.json)
+schemas**. The [Vitest assertion report](#local-evidence-2)
 records seven passed assertions. Evidence files remain in the artifact directory;
 the production database and installed services were not used by this SQL test.
 The earlier source/browser evidence remains unchanged.
@@ -150,7 +150,7 @@ image and public HTTPS HTML matched the accepted candidate. An anonymous
 **Cache-Control: no-store**. These are production deployment and authentication-
 boundary observations. They do not prove an authenticated production prompt.
 
-The [production rollout receipt](../../../../artifacts/rc-rollout-20261123/website-rollout.json)
+The [production rollout receipt](#local-evidence-3)
 records `PRODUCTION_VERIFIED`, the previous running/registry image identities,
 candidate cleanup and public checks. The existing previous image is the recorded
 rollback target; `rollback-website.ps1` restores it through the existing service
@@ -166,7 +166,7 @@ the intended SHA-256 values; the published bundle contained the typed remote-cha
 and complete-answer controls. The result endpoint rejected anonymous access with
 401/Bearer/no-store; the Google authentication route returned its expected 302
 without following login. No uncaught page JavaScript errors were observed.
-See [the production browser result](../../../../artifacts/rc-rollout-20261123/website-visible-01/results.json).
+See [the production browser result](#local-evidence-4).
 This run accessed no user cookies, performed no Google sign-in, and tested no
 authenticated account, real prompt/tool execution or physical cellphone. It is
 separate from the earlier 76-check source harness with live model calls.
@@ -177,8 +177,8 @@ Release/win-x64 payloads retained the already declared **0.39.0** product versio
 Every installed file matched the fresh SHA-256 manifest after the elevated update
 and again in the verification pass. The generation was
 `9f9f76a3ddfc486da1a62d4b81128959`; see
-[the apply receipt](../../../../artifacts/rc-rollout-20261123/native-update-result.json)
-and [the payload verification](../../../../artifacts/rc-rollout-20261123/native-verify-result.json).
+[the apply receipt](#local-evidence-5)
+and [the payload verification](#local-evidence-6).
 
 Installation identities and the existing RC state, including account bindings,
 were preserved. Jobs, its queue/downloads, Windows registration and the saved
@@ -203,14 +203,14 @@ The main and Jobs services remained Stopped / Manual. All **11 preserved account
 bindings** were returned, but their application adapters were **offline** because
 the corresponding Tlamatini sessions were not running yet. The encrypted website
 key file's SHA-256 remained identical to the prelaunch observation. See
-[installed RC health](../../../../artifacts/rc-rollout-20261123/installed-rc-health.json).
+[installed RC health](#local-evidence-7).
 After Angela opened the installed English Tlamatini chat, the subsequent
 **02:53:35 UTC** native observation reported **angela / English ready**. The other
 ten preserved bindings remained offline, RC remained ready, and the saved website
 key was unchanged. Account readiness was established before the subsequent
 website-account selection and phone tests below.
 
-The [rollout audit](../../../../artifacts/rc-rollout-20261123/final-rollout-audit.json)
+The [rollout audit](#local-evidence-8)
 records unchanged Git HEADs and zero whitespace-check exits in all four examined
 repositories: website, Tlachihuani, English Tlamatini and Spanish Tlamatini.
 It also records successful MySQL cleanup, native deployment, production website
@@ -289,3 +289,23 @@ across all four repositories. Existing version values, private configurations,
 runtime sources and Git history are preserved; no functional tests are resumed
 by that documentation work. A later release/version operation needs her separate
 instruction.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. MySQL run and cleanup result · `../../../../artifacts/rc-rollout-20261123/mysql-latest-result.json`
+
+<a id="local-evidence-2"></a>2. Vitest assertion report · `../../../../artifacts/rc-rollout-20261123/mysql-qa-3b0058db/vitest.json`
+
+<a id="local-evidence-3"></a>3. production rollout receipt · `../../../../artifacts/rc-rollout-20261123/website-rollout.json`
+
+<a id="local-evidence-4"></a>4. the production browser result · `../../../../artifacts/rc-rollout-20261123/website-visible-01/results.json`
+
+<a id="local-evidence-5"></a>5. the apply receipt · `../../../../artifacts/rc-rollout-20261123/native-update-result.json`
+
+<a id="local-evidence-6"></a>6. the payload verification · `../../../../artifacts/rc-rollout-20261123/native-verify-result.json`
+
+<a id="local-evidence-7"></a>7. installed RC health · `../../../../artifacts/rc-rollout-20261123/installed-rc-health.json`
+
+<a id="local-evidence-8"></a>8. rollout audit · `../../../../artifacts/rc-rollout-20261123/final-rollout-audit.json`

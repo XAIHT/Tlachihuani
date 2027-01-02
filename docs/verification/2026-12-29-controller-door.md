@@ -1,6 +1,6 @@
 # The door for Tlachihuani-Controller · checks and limits · 29 December 2026
 
-These checks used development builds of the source after 1.14.2, a separate `TLACHIHUANI_USER_DIR`, and HandGI with the camera off. The 1.14.2 installer does not have the door. No installed package was tested with it.
+The 29 December checks used development builds of the source after 1.14.2, a separate `TLACHIHUANI_USER_DIR`, and HandGI with the camera off. The 1.14.2 installer does not have the door. The installed 1.15.0 was checked separately on 30 December, as recorded below.
 
 ## Checks
 
@@ -45,7 +45,7 @@ The door kept every finished request for five minutes and counted it as work, so
 
 The first version of the XT check sent `services.start_all` and `services.stop_all`. Those requests reach the installed Windows services: they ran for about six seconds, from 16:14:56 to 16:15:02, and were stopped again. Remote-Controller's hourly clean-up ran in that time and erased nothing. The check no longer sends `services.*`, and the visible chat check blocks it. Starting and stopping the services through the door was therefore seen once, by accident, and is not part of the repeatable checks.
 
-## Not tested
+## Not tested on 29 December
 
 - Connecting a phone from zero to **Online**. It needs the real service, a test account and a person.
 - A real camera with a gesture made through the door.

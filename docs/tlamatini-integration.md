@@ -2,6 +2,8 @@
 
 In Tlachihuani **[1.15.0](releases/v1.15.0.md)**, the English and Spanish editions of Tlamatini expose **Panels → Torrenter Workspace**, **Panels → Torrenter Sources** and **Panels → Tlachihuani · Remote-Controller**. The last entry opens the account's Remote-Controller page. **XT → Show panel → Services… → Runtime → REST workspace → Open** opens the edition's sign-in flow. Start or stop the installed Windows services from XT. See [Torrenter](torrenter.md) and [Remote-Controller](remote-controller.md).
 
+**Tlachihuani-Controller** can request actions from the installed `Tlachihuani.Control.exe --api`. The [controller guide](controller-door.md) explains how XT, HandGI and Flow Pills handle requests, when they ask for permission, and which actions still require the person at the computer. See the [controller checks](verification/2026-12-29-controller-door.md).
+
 The October design notes below describe a separate, proposed Windows service lifecycle dialog. Its proposed routes, filenames and UI controls are design references. The companion source checkout is `C:\Development\XAIHT\Tlamatini`.
 
 ## Hosted prompt integration · 23 November review
@@ -66,4 +68,4 @@ In 1.15.0 the XT menu has no Tlamatini link: the legacy **Open in Tlamatini** ro
 
 ## Deferred work boundary
 
-No DB migration, MCP, ACP canvas node, wrapped LLM tool, skill registration, Compact gate, or prompt catalog entry is needed for this panel. If Angela later asks for model-driven service tools, separately register those in `tools.tool_gate_table()` and apply the full tool/permission/Exec Report contracts. Do not infer that feature from this request.
+No DB migration, MCP, ACP canvas node, wrapped LLM tool, skill registration, Compact gate, or prompt catalog entry is needed for this panel. The shipped Tlachihuani-Controller integration has its own request and approval paths. The proposed browser routes above remain design references.

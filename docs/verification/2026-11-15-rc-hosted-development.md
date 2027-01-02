@@ -42,12 +42,12 @@ endpoint is explicitly rejected as a relay destination.
 
 | Campaign | Passed | Evidence |
 |---|---:|---|
-| Relay/API and authorization | 51 | [results](../../artifacts/rc-hosted-validation/20261115-111926-7a0442dd/relay-and-browser/results.json) |
-| Hosted headed browser (15 English + 15 Spanish + 4 shared) | 34 | [results](../../artifacts/rc-hosted-validation/20261115-111926-7a0442dd/relay-and-browser/browser/results.json) |
-| Real Keycloak/OIDC | 25 | [results](../../artifacts/rc-hosted-implementation/oidc-final/results.json) |
-| Linux HTTPS/BFF container | 8 | [results](../../artifacts/rc-hosted-implementation/container-final/results.json) |
-| Existing RC core | 285 | [results](../../artifacts/rc-hosted-implementation/core-regressions/results.json) |
-| Final local rich responses (20 English + 20 Spanish) | 40 | [results](../../artifacts/rc-rich-responses/1794763700687/results.json) |
+| Relay/API and authorization | 51 | [results](#local-evidence-1) |
+| Hosted headed browser (15 English + 15 Spanish + 4 shared) | 34 | [results](#local-evidence-2) |
+| Real Keycloak/OIDC | 25 | [results](#local-evidence-3) |
+| Linux HTTPS/BFF container | 8 | [results](#local-evidence-4) |
+| Existing RC core | 285 | [results](#local-evidence-5) |
+| Final local rich responses (20 English + 20 Spanish) | 40 | [results](#local-evidence-6) |
 
 **443 distinct checks passed; zero failed checks in the final campaign records.**
 
@@ -58,7 +58,7 @@ source in the existing console with the authorized focus helper before each stag
 The original failure record remains preserved; it is not relabeled as a pass.
 An earlier all-options run also completed successfully before the final race fixes.
 
-The combined evidence is [the retained verification summary](../../artifacts/rc-hosted-implementation/verification-summary.json).
+The combined evidence is [the retained verification summary](#local-evidence-7).
 The [English guide](../hosted-development.md) and
 [Spanish guide](../hosted-development.es.md) explain reproduction:
 
@@ -121,12 +121,12 @@ and acceptance work, not merely permission to flip a deployment switch.
 All 18 packaged assets match byte-for-byte across the canonical
 client, RC.Server mirror, built RC server and built cloud host. JavaScript syntax
 checks passed for 10 client scripts and 5 harnesses. See
-[asset hashes](../../artifacts/rc-hosted-implementation/asset-verification.json) and
-[tested runtime/source hashes](../../artifacts/rc-hosted-implementation/tested-source-hashes.json).
+[asset hashes](#local-evidence-8) and
+[tested runtime/source hashes](#local-evidence-9).
 
 Every final campaign cleanup record reports its owned processes/sockets/browser
-closed. The final [process, container and port inventory](../../artifacts/rc-hosted-implementation/final-cleanup.json)
-and [visible transcript](../../artifacts/rc-hosted-implementation/visible.log) record cleanup and compiler-server
+closed. The final [process, container and port inventory](#local-evidence-10)
+and [visible transcript](#local-evidence-11) record cleanup and compiler-server
 shutdown. The development console is retained for inspection; its command queue
 is ended. Existing applications and Docker Desktop are left alone.
 
@@ -141,3 +141,29 @@ References: [approved design](../design/tlamatini-rc-internet-design.html),
 [ASP.NET Core WebSockets and HTTP/2 CONNECT](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/websockets?view=aspnetcore-10.0),
 [Keycloak container documentation](https://www.keycloak.org/server/containers),
 [Windows ephemeral certificate/SslStream issue](https://github.com/dotnet/runtime/issues/23749).
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. results · `../../artifacts/rc-hosted-validation/20261115-111926-7a0442dd/relay-and-browser/results.json`
+
+<a id="local-evidence-2"></a>2. results · `../../artifacts/rc-hosted-validation/20261115-111926-7a0442dd/relay-and-browser/browser/results.json`
+
+<a id="local-evidence-3"></a>3. results · `../../artifacts/rc-hosted-implementation/oidc-final/results.json`
+
+<a id="local-evidence-4"></a>4. results · `../../artifacts/rc-hosted-implementation/container-final/results.json`
+
+<a id="local-evidence-5"></a>5. results · `../../artifacts/rc-hosted-implementation/core-regressions/results.json`
+
+<a id="local-evidence-6"></a>6. results · `../../artifacts/rc-rich-responses/1794763700687/results.json`
+
+<a id="local-evidence-7"></a>7. the retained verification summary · `../../artifacts/rc-hosted-implementation/verification-summary.json`
+
+<a id="local-evidence-8"></a>8. asset hashes · `../../artifacts/rc-hosted-implementation/asset-verification.json`
+
+<a id="local-evidence-9"></a>9. tested runtime/source hashes · `../../artifacts/rc-hosted-implementation/tested-source-hashes.json`
+
+<a id="local-evidence-10"></a>10. process, container and port inventory · `../../artifacts/rc-hosted-implementation/final-cleanup.json`
+
+<a id="local-evidence-11"></a>11. visible transcript · `../../artifacts/rc-hosted-implementation/visible.log`

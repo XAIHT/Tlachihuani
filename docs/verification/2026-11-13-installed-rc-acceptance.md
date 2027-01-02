@@ -2,7 +2,7 @@
 
 **Completed local acceptance:** 100 real requests, **99/100 exact-answer checks**, **170/170 mobile checks**, and independent remote restart/final stop for English and Spanish. Final state verification passed at 23:28 local. Tlachihuani remains **0.3.3 pre-release**; both main editions remain **1.93.5**.
 
-[Machine-readable final summary](../../artifacts/rc-final-acceptance/20261114-051121/summary.json). Artifact directory names use UTC timestamps. No commit, push, tag or publication was performed.
+[Machine-readable final summary](#local-evidence-1). Artifact directory names use UTC timestamps. No commit, push, tag or publication was performed.
 
 ## Final results
 
@@ -27,14 +27,14 @@ The remaining failed answer is **ES050**: the expected answer was only `lluvia`,
 - Main runtime installation preserved database and configuration bytes. These were non-destructive runtime updates, not full main-application installers. The destructive main `build.py` release entry point was not run.
 - Eight live RC/mobile assets matched across canonical `Tlamatini-RC/public`, the repository server mirror and the installed server.
 
-English evidence originates in `20261114-043459`. Its tested runtime and the RC package were unchanged by the Spanish-only repair. The final directory carries that evidence with [SHA-256 provenance](../../artifacts/rc-final-acceptance/20261114-051121/english-evidence-origin.json). The verifier checks its original installation record and every copied file. Spanish was run afresh in `20261114-051121` after the corrected runtime was installed.
+English evidence originates in `20261114-043459`. Its tested runtime and the RC package were unchanged by the Spanish-only repair. The final directory carries that evidence with [SHA-256 provenance](#local-evidence-2). The verifier checks its original installation record and every copied file. Spanish was run afresh in `20261114-051121` after the corrected runtime was installed.
 
 Final evidence:
 
-- [Controller installation](../../artifacts/rc-final-acceptance/20261114-051121/installation.json) and [main runtime installations](../../artifacts/rc-final-acceptance/20261114-051121/main-installation.json).
-- [English prompts](../../artifacts/rc-final-acceptance/20261114-051121/english-installed/prompt-results.json) and [Spanish prompts](../../artifacts/rc-final-acceptance/20261114-051121/spanish-installed/prompt-results.json).
-- [English mobile checks](../../artifacts/rc-final-acceptance/20261114-051121/english-installed/mobile-results.json) and [Spanish mobile checks](../../artifacts/rc-final-acceptance/20261114-051121/spanish-installed/mobile-results.json).
-- [Mobile asset identity](../../artifacts/rc-final-acceptance/20261114-051121/mobile-assets.json) and [final controller services](../../artifacts/rc-final-acceptance/20261114-051121/final-services.json).
+- [Controller installation](#local-evidence-3) and [main runtime installations](#local-evidence-4).
+- [English prompts](#local-evidence-5) and [Spanish prompts](#local-evidence-6).
+- [English mobile checks](#local-evidence-7) and [Spanish mobile checks](#local-evidence-8).
+- [Mobile asset identity](#local-evidence-9) and [final controller services](#local-evidence-10).
 
 ## Defects found and repaired
 
@@ -60,3 +60,27 @@ The original bilingual run `20261114-043459` completed all 100 requests and 170 
 Earlier failed runs and intermediate builds are preserved in the [development history](2026-11-13-installed-rc-development-history.md), including stale-heartbeat, literal-text and session-expiry failures. No failed record was rewritten into a pass. A two-second final socket probe returned Windows 10035; the strict connection-refused check passed with a five-second deadline. A timeout was never accepted as proof of shutdown. An evidence-copy handoff failed because `Get-FileHash` was unavailable; .NET SHA-256 replaced it before any new prompt was dispatched.
 
 The final verifier passed. Both main editions have zero running installed processes and closed HTTP listeners. `Tlachihuani`, `Tlachihuani.Jobs` and `Tlachihuani.RemoteController` remain running, with RC ready for the next start. The installer finish marker is set; development consoles and headed browsers are retained. Script syntax and repository whitespace checks passed with native CRLF accepted. Diagnostic diff source lines were redacted; unrelated local configuration files were preserved.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. Machine-readable final summary · `../../artifacts/rc-final-acceptance/20261114-051121/summary.json`
+
+<a id="local-evidence-2"></a>2. SHA-256 provenance · `../../artifacts/rc-final-acceptance/20261114-051121/english-evidence-origin.json`
+
+<a id="local-evidence-3"></a>3. Controller installation · `../../artifacts/rc-final-acceptance/20261114-051121/installation.json`
+
+<a id="local-evidence-4"></a>4. main runtime installations · `../../artifacts/rc-final-acceptance/20261114-051121/main-installation.json`
+
+<a id="local-evidence-5"></a>5. English prompts · `../../artifacts/rc-final-acceptance/20261114-051121/english-installed/prompt-results.json`
+
+<a id="local-evidence-6"></a>6. Spanish prompts · `../../artifacts/rc-final-acceptance/20261114-051121/spanish-installed/prompt-results.json`
+
+<a id="local-evidence-7"></a>7. English mobile checks · `../../artifacts/rc-final-acceptance/20261114-051121/english-installed/mobile-results.json`
+
+<a id="local-evidence-8"></a>8. Spanish mobile checks · `../../artifacts/rc-final-acceptance/20261114-051121/spanish-installed/mobile-results.json`
+
+<a id="local-evidence-9"></a>9. Mobile asset identity · `../../artifacts/rc-final-acceptance/20261114-051121/mobile-assets.json`
+
+<a id="local-evidence-10"></a>10. final controller services · `../../artifacts/rc-final-acceptance/20261114-051121/final-services.json`

@@ -86,10 +86,10 @@ CSV/SVG/PDF downloads, responsive layout, reconnect and sign-out.
 
 The new recording passed **36 assertions**, with 12 chapters per language:
 
-- [Offline bilingual player](../../artifacts/rc-hardening-review/watch/Watch.html).
-- [English video, 256.08 seconds](../../artifacts/rc-hardening-review/watch/Tlamatini-RC-English.mp4).
-- [Spanish video, 272.50 seconds](../../artifacts/rc-hardening-review/watch/Tlamatini-RC-Español.mp4).
-- [Share ZIP](../../artifacts/rc-hardening-review/Tlamatini-RC-video-tutorials.zip).
+- [Offline bilingual player](#local-evidence-1).
+- [English video, 256.08 seconds](#local-evidence-2).
+- [Spanish video, 272.50 seconds](#local-evidence-3).
+- [Share ZIP](#local-evidence-4).
 
 The MP4 files passed a complete FFmpeg decode, H.264/AAC and chapter checks.
 Headed playback checked both languages, chapter seeking, loaded captions and
@@ -117,3 +117,15 @@ correctness or the safety of model-directed actions.
 
 No installed application, private account database, Torrenter service, xaiht.org
 deployment, release version, Git commit or tag was changed by this review.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. Offline bilingual player · `../../artifacts/rc-hardening-review/watch/Watch.html`
+
+<a id="local-evidence-2"></a>2. English video, 256.08 seconds · `../../artifacts/rc-hardening-review/watch/Tlamatini-RC-English.mp4`
+
+<a id="local-evidence-3"></a>3. Spanish video, 272.50 seconds · `../../artifacts/rc-hardening-review/watch/Tlamatini-RC-Español.mp4`
+
+<a id="local-evidence-4"></a>4. Share ZIP · `../../artifacts/rc-hardening-review/Tlamatini-RC-video-tutorials.zip`

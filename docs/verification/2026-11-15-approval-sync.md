@@ -31,7 +31,7 @@ Final evidence is retained under artifacts/rc-approval-sync-20261115. The owned 
 | Current real Keycloak/OIDC | 25 passed; rc-hosted-validation/20261115-195008-4d96aa8e/oidc/results.json |
 | Linux-container checks | 8 passed; rc-hosted-validation/20261115-195008-4d96aa8e/container/results.json |
 
-The final hosted [summary](../../artifacts/rc-hosted-validation/20261115-195008-4d96aa8e/summary.json) reports all requested stages passed. The eight functional suites above total **1,088 passing checks**, counted once per final suite; retries are not added. All 18 packaged client assets match the canonical copy, source mirror, built Windows server and built cloud output. Source syntax and whitespace checks pass with Windows CRLF recognized. Provenance/source hashes and asset hashes are retained in the approval evidence directory.
+The final hosted [summary](#local-evidence-1) reports all requested stages passed. The eight functional suites above total **1,088 passing checks**, counted once per final suite; retries are not added. All 18 packaged client assets match the canonical copy, source mirror, built Windows server and built cloud output. Source syntax and whitespace checks pass with Windows CRLF recognized. Provenance/source hashes and asset hashes are retained in the approval evidence directory.
 
 All owned test hosts, browsers, sockets and containers are closed; test ports are free and compiler servers were shut down. Docker Desktop was started for this campaign and left running because other containers were active at cleanup; no unrelated container was stopped. The development console remains open and its queue is ended.
 
@@ -48,3 +48,9 @@ No installer was built or installed, no production site was changed, no version 
 Use the [complete current predeployment checklist](../remote-control-predeployment-checklist.md). Rebuild/reinstall both main editions and Tlachihuani, verify installed hashes against those builds, then repeat RC-TEST-02 with both windows visible. Approving in RC must close the matching main prompt without a refresh; approving in main must retire the RC prompt. Follow with denial, cancellation, competing tabs and the remaining local and hosted stages.
 
 The latest cloud entry point still implements only --development and rejects public origins. Public xaiht.org deployment, real external-device acceptance and the remaining security/provisioning implementation gates are explicitly separate from passing this source regression campaign.
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. summary · `../../artifacts/rc-hosted-validation/20261115-195008-4d96aa8e/summary.json`

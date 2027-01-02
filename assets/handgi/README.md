@@ -19,6 +19,6 @@ the copy next to its executable first, then one downloaded on request into the
 user's HandGI folder (`%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI\models`).
 
 HandGI rebuilds the two small gesture networks inside `gesture_recognizer.task` as
-GPU graphs; the file itself is not modified. To replace a model, change the file and
+[ONNX graphs](../../src/Tlachihuani.HandGI.Core/Vision/GestureGraphs.cs) for inference on the processor or graphics chip. It leaves the file unchanged. The [palm classifiers](../../src/Tlachihuani.HandGI.Core/Vision/PalmNetworks.cs) also use weights compiled into the engine. To replace an external model, change the file and
 its pinned size and hash together, then run HandGI's self-tests
 (`Tlachihuani.HandGI.exe selftest`) and its [visible checks](../../docs/handgi.md#checks).

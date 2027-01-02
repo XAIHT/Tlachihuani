@@ -10,8 +10,7 @@ each one on its own, for as long as it runs:
   Tlamatini is configured with, by the rules of its own runner.
 
 Flow Pills was introduced in [Tlachihuani 1.0.0](releases/v1.0.0.md), the first official release.
-Up to **256 flows** run at once by default, each on its own thread, with its own agent
-processes and its own logs, tailed independently. Flow Pills replaces the unfinished
+The default limit is **256 simultaneous runs** in one window. Each run has a thread and separate logs. Agent flows start their own processes. Prompt pills use Ollama. Flow Pills replaces the unfinished
 Tlamatini-FlowPills application, which could open `.flw` files but never ran them and
 never opened `.fpmt` files.
 
@@ -22,7 +21,7 @@ never opened `.fpmt` files.
 - Drop `.flw` or `.fpmt` files onto the window.
 
 Flow Pills runs in your Windows session, not as a Session 0 service: Tlamatini's agents
-need your desktop, your profile and your models. There is one window per Windows user. A
+need your desktop, your profile and your models. There is one window per signed-in user session. A
 second launch hands its files to the open window and brings it forward. **Opening a file
 never runs it.**
 
@@ -35,7 +34,7 @@ XT's **Services… → Runtime → Flow Pills** section can show it. That sectio
 Flow Pills to stop every flow the way Tlamatini's **Stop** does, then close; if flows run
 or wait, XT asks you first. The window closes once they have ended and written their
 records, or after 30 seconds, and XT ends it if it is still open 10 seconds later.
-**Stop Services** does not ask: it ends Flow Pills at once, and every run ends with its job.
+**Stop Services** ends Flow Pills immediately without another prompt. Active agent jobs end with their processes, and prompt pills stop with the window.
 
 ## The window
 
@@ -67,10 +66,10 @@ agents start one another exactly as they do under Tlamatini.
 - Flow Pills uses the first of these that holds Tlamatini's agents: `agents_root` in
   settings.json, the `TLAMATINI_AGENTS_DIR` variable, the `AgentsRoot`, `SourceAgentsRoot`
   or `InstallLocation\agents` values in `HKCU\Software\XAIHT\Tlamatini`, then
-  `<system drive>\Tlamatini\agents`. The agents run under that Tlamatini's Python and read
-  the `config.json` in the folder above the agents folder. Drives are never scanned.
+  `<system drive>\Tlamatini\agents`. The agents use `config.json` in the folder above the agents folder. Drives are never scanned.
+- [Python discovery](../src/Tlachihuani.FlowPills/TlamatiniInstall.cs) tries the `python` setting, then the installation's `python`, `venv` and `.venv` interpreters. Fallbacks are the user's `PYTHON_HOME`, the process's `PYTHON_HOME` and then `PATH`, skipping `WindowsApps` entries.
 
-Every run owns its processes: the compiler and each agent start inside the run's own Windows job, so
+The compiler and each agent start inside the agent flow's own Windows job, so
 whatever it starts stays there too. Stopping a run ends exactly that run's processes.
 Stopping during compilation ends the compiler and its children and records the run
 as **Stopped**. Compiler input/output stays in pipes; its temporary-directory environment
@@ -93,15 +92,16 @@ operations, delays that count only active time, absolute scheduled times,
 - A step with **Multi-Turn** or **ACPX** needs Tlamatini's own tool loop. Such a pill is
   refused before its first operation, naming the step.
 
+## Asking Tlamatini to run a flow
+
+[Tlachihuani-Controller](controller-door.md) can request a run by the name of an open flow or the full local path of a `.flw` or `.fpmt` file. If the path is already open, Flow Pills uses the loaded copy. The returned run number identifies the submission, which may still be waiting in the queue. Ask for that run by number to check its state, read its log or answer a question.
+
 ## How many run at once
 
 - By default at most **256** flows run at once (`max_runs`, 1–4096, see below); more wait
   in line, and each waiting run says why.
-- The first flow always starts. Pills wait only for the count limit: their models run in
-  Ollama.
-- Each additional agentic flow starts only while free memory covers **192 MB** for its
-  agents plus what stays free for Windows: 5% of the memory, at least 512 MB and at most
-  2 GB.
+- Runs start in queue order. A waiting agent flow can hold up a later pill. The first run and prompt pills skip the memory check when they reach the front.
+- For another agent flow, when Windows reports memory, Flow Pills checks for **192 MiB** free above the reserve. This estimate controls admission. Actual usage varies. The automatic reserve is 5% of physical memory, limited to 512 MiB–2 GiB. See [FlowCapacity](../src/Tlachihuani.FlowPills/FlowCapacity.cs) and [FlowRegistry](../src/Tlachihuani.FlowPills/FlowRegistry.cs).
 
 `%LOCALAPPDATA%\XAIHT\Tlachihuani\FlowPills\settings.json` can set these. Every value is
 optional. A whole number inside its range is obeyed exactly, even one that is bad for the
@@ -118,7 +118,7 @@ not valid JSON is ignored entirely.
 ```
 
 `max_runs` accepts 1–4096 and `reserve_mb` 0–1,048,576. `python` and `agents_root`
-choose another Tlamatini interpreter and agents folder.
+override interpreter and agent discovery. Changes apply the next time Flow Pills starts. If you use [Tlachihuani-Controller](controller-door.md) to change either path, confirm the request in Flow Pills.
 
 ## Closing the window
 
@@ -130,8 +130,7 @@ While flows run or wait, closing the window asks:
   closes once they have ended and written their records, or after 30 seconds.
 - **Cancel**: nothing changes.
 
-A close from outside the window (XT's **Stop Services**, Task Manager, signing out,
-shutting down) ends every flow: their jobs end their processes.
+If the process is terminated, prompt pills stop with it and the active agent jobs close, ending their workers. A forced exit can interrupt the last writes to the run records.
 
 ## Where things are kept
 
@@ -144,7 +143,7 @@ Under `%LOCALAPPDATA%\XAIHT\Tlachihuani\FlowPills\`:
 | `inbox\` | Files a second launch asked the open window to load |
 
 While the window is open, `process.json` there names its process and how many flows run
-or wait in it, for XT. The window removes it when it closes.
+or wait in it, for XT. The window removes it on normal exit. After forced termination a record can remain. XT checks process identity before trusting it.
 
 Flow Pills writes to `Tlachihuani.log` as `xt-flow-pills`.
 

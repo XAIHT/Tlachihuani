@@ -101,8 +101,8 @@ internal sealed partial class TrayContext
         if (failure is not null) throw new AbilityException("failed", failure is AggregateException many ? string.Join(" ", many.InnerExceptions.Select(x => x.Message)) : failure.Message, "Read the log: read log 40");
         if (ending || closing.IsCancellationRequested) throw new AbilityException("failed", "XT was closed before it finished.");
         bool start = operation == "start-services";
-        if (start ? !Ready : !Stopped) throw new AbilityException("failed", start ? "Not every part is running." : "Not every part stopped.", "Say: status");
-        return AbilityOutcome.Of(start ? "Everything in Tlachihuani is running." : "Everything in Tlachihuani is stopped. XT stays open.", changed: true, state: start ? "running" : "stopped");
+        if (start ? !Ready : !Stopped) throw new AbilityException("failed", start ? "Some Windows services are not ready." : "Some Windows services have not stopped.", "Say: status");
+        return AbilityOutcome.Of(start ? "All three Windows services are ready. Check HandGI and Flow Pills separately." : "No Tlachihuani Windows service is running. XT stays open.", changed: true, state: start ? "running" : "stopped");
     }
 
     private async Task<AbilityOutcome> ChangeServiceAsync(string part, string action)

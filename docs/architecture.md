@@ -16,8 +16,7 @@ Physical-phone English prompt/answer, reload and approval display were observed.
 Real denial/no-execution and cancellation were not completed before tests stopped.
 The wording-only website candidate was built but not promoted. Read the
 [current integration guide](xaiht-link.md) and [dated evidence](verification/2026-11-23-hosted-prompts.md) before making
-installation or release-acceptance claims. This pass changes documentation only;
-existing version identifiers and installed services remain unchanged.
+installation or release-acceptance claims.
 
 ## Process model
 
@@ -27,6 +26,11 @@ flowchart LR
     RCUI["Tlamatini Panels → Tlachihuani · Remote-Controller"] --> ADAPTER["Tlamatini account adapter"]
     ADAPTER <-->|"fixed native control operations"| RC["Tlachihuani.RemoteController — Session 0"]
     CTL["Tlachihuani.Control — transient"] -->|"query / start / stop"| SCM["Windows Service Control Manager"]
+    AGENT["Tlamatini → Tlachihuani-Controller"] <-->|"one JSON request and reply"| API["Tlachihuani.Control --api"]
+    API <-->|"catalog and bilingual guides"| DOCS["Client + Windows"]
+    API <-->|"user pipe"| TRAY
+    API <-->|"user pipe"| HANDGI
+    API <-->|"user pipe"| FP
     SCM --> SVC["Tlachihuani — Session 0"]
     SCM --> JOBS
     SCM --> RC
@@ -40,7 +44,9 @@ flowchart LR
     TRAY <-->|"RC control pipe"| RC
 ```
 
-The service continues when no browser is open, Tlamatini is closed, XT is hidden, or the user logs off. XT's explicit **End everything and exit** is the exception: it stops all Tlachihuani components before exiting. The tray only exists in participating interactive sessions. Windows isolates service UI from the user's desktop; a separate session process is required. This split follows [Microsoft's interactive-services guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
+Windows services can continue when the browser or Tlamatini closes, the tray icon is hidden or a user signs out. **End everything and exit** asks the three services to stop and ends HandGI and Flow Pills in XT’s session. Other signed-in users can have their own tray and session processes. The tray belongs to an interactive session. See [Windows service isolation](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services).
+
+[Controller requests](controller-door.md) run in a short-lived process in the signed-in session. `describe` and `guide.read` can be answered locally. HandGI receives its own requests. Flow Pills receives its requests except close and restart, which go through XT. Running a flow can open Flow Pills even for `check_only`. XT handles service and phone operations. The normal primary-service commands use a separate protocol.
 
 ## HandGI motion and sign settings
 
@@ -96,19 +102,13 @@ account `NT SERVICE\<service name>`.
 | `Tlachihuani.Tray` (XT) | Session tray, Services and Remote-Controller panels, the interactive-session application-launch broker used by RC, Tlachihuani.log with See log, and the xaiht.org link | [Panel and tray](panel-and-tray.md), [xaiht.org link](xaiht-link.md) |
 | `Tlachihuani.Tray --flow-pills` (Flow Pills) | A separate per-user window, not a service: opens, draws and runs Tlamatini's `.flw` flows and `.fpmt` flow pills, each run on its own thread and in its own Windows job | [Flow Pills](flow-pills.md) |
 | `Tlachihuani.HandGI` (HandGI) | Uses the signed-in user’s camera for static signs and one- or two-hand sequences. Controls sound, windows, Start, Page Up, Page Down, Alt+Tab and Ctrl+Tab. A finish stage can lock a window grip or hold a keyboard modifier. Practice previews the action. | [HandGI](handgi.md) |
+| `Tlachihuani.Control` | Runs one primary-service command or handles one Tlachihuani-Controller request with `--api`. | [Control protocol](control-protocol.md) and [controller guide](controller-door.md) |
 
 XT polls xaiht.org over outgoing HTTPS, with one independent connection for each [connected account](xaiht-link.md#several-people-on-one-pc). It logs and acknowledges diagnostic messages. For a typed prompt, XT hands the operation to Remote-Controller for the approved Tlamatini account, then relays the account’s progress, approval requests and answer. Remote-Controller erases revoked permissions and [replaced accounts](xaiht-link.md#old-connections-and-accounts) in an hourly sweep. See [the xaiht.org link](xaiht-link.md).
 
-Since 0.38.0 every process writes a statement-level trace log. XT, the control
-tools and the setup wizard write `%LOCALAPPDATA%\XAIHT\Tlachihuani\Tlachihuani.log`;
-each service writes under `%ProgramData%\XAIHT\<service>\logs` (`service.log`,
-`jobs.log`, `web.log`, `torrent.log`, `rc.log`). A service cannot write into the
-user's profile, so XT copies the services' new lines into Tlachihuani.log about three
-times a second. It keeps its place in each file in `log-copy.json`, so lines written
-while XT was closed are copied the next time XT runs, and nothing is copied twice. It
-also copies the `script-logs` folder beside Tlachihuani.log. Set
-`TLACHIHUANI_LOG_LEVEL` (`trace`, the default, `debug`, `info`, `warn`, `error` or
-`off`) to log less. See the [0.38.0 notes](releases/v0.38.0.md).
+The .NET projects use `TraceLog`. TraceWeaver skips files marked `tlachihuani:trace-off`, including the controller request handler. The Python workers have separate logging code. Repeated passes can be summarized. Queues are bounded, so a log is an aid to diagnosis and can omit events.
+
+XT combines the current user's logs under `%LOCALAPPDATA%\XAIHT\Tlachihuani`. Its [copier](../src/Tlachihuani.Tray/ServiceLogCopier.cs) scans service log folders, the Jobs and Remote-Controller state logs, and `script-logs`. It waits 300 ms between passes and saves offsets to `log-copy.json` roughly every five seconds when they change and again at shutdown. It can recover the previous rotation. A crash or several rotations while XT is away may cause repeats or gaps. See [log locations](../src/Tlachihuani.Windows/LogPaths.cs) and [See log](log-viewer.md).
 
 [Torrenter](torrenter.md) logs a sample of each repeated alert type and writes its
 trace through a bounded queue. It still processes the whole batch for transfer
@@ -138,12 +138,12 @@ The Windows services and WinForms session applications run on .NET 10. The x64 p
 
 | Source directory | Responsibility |
 |---|---|
-| `src/Tlachihuani.Contracts` | Versioned DTOs, operation/error vocabulary, validators; no Windows or UI dependency. It also holds `TraceLog`, the trace logger every process uses |
+| `src/Tlachihuani.Contracts` | Versioned DTOs, operation/error vocabulary, validators; no Windows or UI dependency. It also holds `TraceLog`, the shared .NET logger |
 | `src/Tlachihuani.Core` | Lifecycle (start/stop/restart over `IServiceBackend`), health state, cancellation and the bounded 256-event history |
-| `src/Tlachihuani.Windows` | SCM calls, service/process identity checks, ACLs, installation discovery, native errors |
-| `src/Tlachihuani.Service` | Windows service host, IPC server, heartbeat, diagnostic sinks, later workload composition |
-| `src/Tlachihuani.Client` | Typed pipe client, deadlines, version negotiation; shared by tray/controller |
-| `src/Tlachihuani.Control` | Short-lived JSON CLI for the primary service. SCM status remains available while the service is down |
+| `src/Tlachihuani.Windows` | SCM calls, service/process identity checks, ACLs, installation discovery, native errors, user pipes, ability catalog and approval rules |
+| `src/Tlachihuani.Service` | Windows service host, IPC server, heartbeat, diagnostic sinks |
+| `src/Tlachihuani.Client` | Primary-service client, timeouts, version handling, controller routing and embedded English and Spanish guides |
+| `src/Tlachihuani.Control` | Runs one primary-service command or starts the `--api` request handler. SCM status is available even when the primary service is down |
 | `src/Tlachihuani.Tray` | XT: one icon per participating session, menu and overview, the Services… window (Runtime, Access, xaiht.org), the See log viewer, the Remote-Controller panel, the Flow Pills window (`--flow-pills`), service-log copying, the xaiht.org link and the launch broker |
 | `src/Tlachihuani.Elevated` | Design placeholder for a separately consented elevated helper. XT implements its service shutdown in `Tlachihuani.Windows/ForcedStop.cs` |
 | `src/Tlachihuani.Jobs` | Implemented: provider registry, Torrenter worker lifetime, REST/web facade and launcher page on port 12064 |
@@ -158,8 +158,8 @@ Core and Contracts do not import Service, Tray, or Tlamatini. The service contai
 
 ## Ownership and persistence
 
-Installed layout: `%ProgramFiles%\XAIHT\Tlachihuani` for administrator-owned binaries; `%ProgramData%\XAIHT\Tlachihuani` for ACL-protected configuration, logs, and state; `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each user's Tlachihuani.log and its rotated files, the `script-logs` folder, log-copy.json, Last-service-error.txt, xaiht-link.json, the HandGI and FlowPills folders and tray preferences. Resolve Windows known folders rather than assuming drive C at runtime. These are distinct from the requested source checkout.
+Installed layout: `%ProgramFiles%\XAIHT\Tlachihuani` for administrator-owned binaries; `%ProgramData%\XAIHT\<service name>` for ACL-protected configuration, logs, and state; `%LOCALAPPDATA%\XAIHT\Tlachihuani` for each user's Tlachihuani.log and its rotated files, the `script-logs` folder, log-copy.json, Last-service-error.txt, xaiht-link.json, the HandGI and FlowPills folders and tray preferences. Resolve Windows known folders rather than assuming drive C at runtime. These are distinct from the requested source checkout.
 
 SCM starts the service independently. Do not launch it under Tlamatini's agent pool or inherit `TLAMATINI_AGENTS_ROOT`. Setup optionally adds an all-users Startup shortcut for XT. Its Start menu and Desktop shortcuts also open the tray in the signed-in session. Neither resident process belongs in Tlamatini's subprocess tree, updater deletion set, or orphan-reaper registry. Short-lived controllers may be Tlamatini children; terminating them must not terminate the service.
 
-Use UTC timestamps in machine contracts and local time for user display. Structured logs carry instance/request IDs and result codes, never credentials, model context, or Tlamatini chat contents. No shared SQLite database is needed. The primary service updates its heartbeat every two seconds. See [Lifecycle](lifecycle.md) for freshness and [the log viewer](log-viewer.md) for retained history.
+Use UTC timestamps in machine contracts and local time for user display. TraceLog masks recognized secret fields and patterns. Keep logs private. The Jobs worker maintains its own SQLite journal. The primary service updates its heartbeat every two seconds. See [Lifecycle](lifecycle.md) for freshness and [the log viewer](log-viewer.md) for retained history.

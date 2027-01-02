@@ -210,14 +210,35 @@ handle(el('erase'),async()=>{
   const targets=targetJobs();if(targets.length!==1) throw new Error('Select exactly one stopped download to review its files.');
   const job=targets[0], pr=await api('content-deletion-previews','POST',{job_id:job.job_id},job);
   if(!pr.files.length) throw new Error('This job has no owned files to delete.');
-  message('Review deletion '+pr.preview_id+' in XT → Services → Review erasure. Waiting for approval…');
+  message('Match job ID '+job.job_id+' and review all paths in XT → Services → Access → File erasure → Review erasure.');
   const key=crypto.randomUUID();
+  let receipt;
   for(let i=0;i<55;i++){
     await wait(2000);
-    try {const receipt=await api('content-deletions','POST',{preview_id:pr.preview_id},job,key);message('Deletion receipt '+receipt.operation_id);return;}
+    try {receipt=await api('content-deletions','POST',{preview_id:pr.preview_id},job,key);break;}
     catch(err){if(err.status!==403) throw err;}
   }
-  throw new Error('File erasure approval expired.');
+  if(!receipt) throw new Error('File erasure approval expired.');
+  const id=receipt.operation_id;
+  message('Checking the approved files for '+job.name+'… Receipt '+id);
+  // Acceptance is not completion. Only poll the receipt, never resubmit an accepted deletion.
+  for(let i=0;i<300;i++){
+    await wait(2000);
+    let result;
+    try {result=await api('operations/'+encodeURIComponent(id));}
+    catch(err){
+      if(err.status===503)continue;
+      throw new Error('Could not confirm erasure. Check receipt '+id+' before trying again. '+err.message);
+    }
+    if(result.phase==='succeeded'){
+      message('Erased the approved files for '+job.name+'. Receipt '+id);
+      return;
+    }
+    if(result.phase==='failed'){
+      throw new Error('Erasure failed for '+job.name+'. '+(result.error||'')+' Check the remaining files before requesting a new preview. Receipt '+id);
+    }
+  }
+  message('Erasure is still pending. Check receipt '+id+' before trying again.');
 });
 function filePriority(id,level,disabled){
   const select=make('select');select.dataset.file=id;select.disabled=disabled;select.setAttribute('aria-label','Priority for file '+id);

@@ -185,18 +185,40 @@ internal sealed class ServiceDialogs : StudioForm
     }
     private sealed record RcPermission(string Id, string Label) { public override string ToString() => Label; }
 
+    internal static string ErasureFileText(JsonNode? entry)
+    {
+        var copy = (string?)entry?["location"] switch
+        {
+            "service" => "Service working copy",
+            "downloads" => "Delivered copy", // Includes delivery to content_generated.
+            _ => throw new InvalidDataException("Unknown file location. Request a new erasure preview.")
+        };
+        var path = (string?)entry?["absolute_path"];
+        // Never substitute a relative name or allow a filename to disguise another row.
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)
+            || path.Any(c => char.IsControl(c) || c is >= '\u2028' and <= '\u202e' or >= '\u2066' and <= '\u2069')
+            || entry?["bytes"] is not JsonValue size || !size.TryGetValue<long>(out var bytes) || bytes < 0)
+            throw new InvalidDataException("Cannot show the full path and size of every file. Erasure was not authorized.");
+        return $"{copy}   ·   {bytes:N0} bytes{Environment.NewLine}{path}";
+    }
+
     internal static bool ReviewFiles(Form owner, JsonObject preview)
     {
         var files = preview["files"]!.AsArray();
-        using var dialog = new ServiceDialogs(owner, "Review exact files for erasure", "Torrenter   /   File erasure", "Review files for erasure", new(686, 392));
+        if (files.Count == 0)
+        {
+            Notice(owner, "File erasure", "This request has no files to erase.");
+            return false;
+        }
+        var details = string.Join(Environment.NewLine + Environment.NewLine, files.Select(ErasureFileText));
+        using var dialog = new ServiceDialogs(owner, "Review exact files for erasure", "Torrenter   /   File erasure", "Review files for erasure", new(746, 444));
         var layout = Studio.Grid([-1], [26, 35, 10, -1]);
-        layout.Controls.Add(Studio.Label($"{files.Count} {(files.Count == 1 ? "file" : "files")} in this request", Studio.Strong, Studio.Text), 0, 0);
+        layout.Controls.Add(Studio.Label($"{files.Count} {(files.Count == 1 ? "file" : "files")} in this request. Erasure cannot be undone.", Studio.Strong, Studio.Text), 0, 0);
         var job = new TextBox { Text = (string?)preview["job_id"], ReadOnly = true };
         var identity = Studio.Grid([55, -1], [-1]);
         identity.Controls.Add(Studio.Label("Job ID", Studio.Small, Studio.Muted), 0, 0);
         identity.Controls.Add(Studio.Field(job, "Job ID"), 1, 0); layout.Controls.Add(identity, 0, 1);
-        var list = ReadText(string.Join(Environment.NewLine + Environment.NewLine,
-            files.Select(f => $"{f!["bytes"]} bytes   ·   {f["path"]}")), "Exact files and sizes");
+        var list = ReadText(details, "File locations, sizes and full paths");
         list.BackColor = Studio.Pane; list.Font = Studio.Small;
         layout.Controls.Add(Studio.Card(list, new Padding(10)), 0, 3); dialog.BodyArea.Controls.Add(layout);
         dialog.Choice("Authorize erasure", DialogResult.Yes, ButtonTone.Danger);

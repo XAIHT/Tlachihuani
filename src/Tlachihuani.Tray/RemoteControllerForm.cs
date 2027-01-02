@@ -29,7 +29,7 @@ internal sealed class RemoteControllerForm : StudioForm
     {
         var tabs = new TabControl { Dock = DockStyle.Fill, Font = Studio.Regular };
         var runtime = Page(tabs, "Runtime");
-        runtime.Controls.Add(TextLine("Connect on this PC\n1. Start the server below.  2. Enable your Tlamatini account.\n3. Invite and approve this browser in Access.  4. Open RC client and connect.\nConnections from phones and other computers are not available yet."));
+        runtime.Controls.Add(TextLine("Connect on this PC\n1. Start the server below.  2. Enable your Tlamatini account.\n3. Invite and approve this browser in Access.  4. Open RC client and connect.\nThis client is local. For phone access use xaiht.org in XT."));
         runtime.Controls.AddRange([scmLine, healthLine, endpointLine, impactLine]);
         start = Command("Start server", () => _ = Change("start"), ButtonTone.Primary);
         stop = Command("Stop server…", () => _ = Change("stop"));

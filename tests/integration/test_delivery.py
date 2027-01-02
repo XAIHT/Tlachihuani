@@ -43,7 +43,8 @@ class DeliveryTests(unittest.TestCase):
     def test_retry_reuses_identical_existing_file(self):
         first = copy_verified(self.source, self.destination, self.entries, self.closing)
         second = copy_verified(self.source, self.destination, self.entries, self.closing)
-        self.assertEqual(first, second)
+        self.assertTrue(first[0]["created_by_worker"])
+        self.assertEqual(second, [dict(first[0], created_by_worker=False)])
 
     def test_changed_user_file_is_never_overwritten(self):
         copy_verified(self.source, self.destination, self.entries, self.closing)
@@ -89,7 +90,8 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(io_path(published).read_bytes(), self.content)
         self.assertEqual(result[0]["fingerprint"], fingerprint(published))
         # A retry reuses the identical long-path file instead of failing on it.
-        self.assertEqual(copy_verified(self.source, self.destination, entries, self.closing), result)
+        self.assertEqual(copy_verified(self.source, self.destination, entries, self.closing),
+                         [dict(result[0], created_by_worker=False)])
 
     @unittest.skipUnless(os.name == "nt", "Windows extended-length paths")
     def test_io_path_prefixes_once_and_keeps_unc_shares(self):

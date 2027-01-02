@@ -1,29 +1,31 @@
 TLACHIHUANI @VERSION@ - HANDGI PREVIEW
 Angela Lopez Mendoza / XAIHT
 
+These instructions apply to the standalone HandGI preview. Installed editions
+of Tlachihuani use their own settings and have additional signs and actions.
+
 GET STARTED
 
 1. Extract the complete ZIP into a writable folder.
 2. Open Start-HandGI-Preview.cmd. No installation or .NET download is needed.
    The preview starts with its camera off. Your installed Tlachihuani stays separate.
 3. In Gestures > Dynamics, choose New gesture. Give it a name and an action.
-4. For each stage, choose a condition for each hand. Choose a sign, Present
-   (that hand must be in view, with any sign), Not present (that hand must be
-   out of view), or Indifferent (ignore that hand). Present makes a good first
-   stage: the hand settles in view before the first sign is read.
-   Connect the stages and mark the start and at least one finish. Required
-   conditions must overlap. Set the hold for each side in milliseconds.
-5. Set the time limit, the lock time and the confidence. Holding a sign
-   never uses up the timer; only moving between signs does. Select Accept to save.
+4. In the original 1.3.0-preview.1 editor, choose a left and a right sign for
+   each stage. Connect the stages and mark the start and at least one finish.
+   Hold the two signs together for 200 milliseconds. In builds that offer
+   Present, Not present and Indifferent, these mean any visible sign, a hand
+   out of view and a hand you can ignore. Use the hold times shown in that editor.
+5. Set the time limit and confidence. Complete the sequence within the time
+   shown by your build. Select Accept to save.
    New gestures start off. The library supports up to 1,000 gestures and
    100 stages per gesture, with branches and loops that lead to a finish.
 6. Select the saved gesture and choose Practice. Start the camera when ready.
    Practice shows detected signs, locked stages and the action on a sample window.
-7. Leave Practice, switch the gesture On, then turn on hand control. Focus the
-   intended app or dialog. The window active at completion receives the action.
-8. For Move window, hold the final conditions and move the hand or hands
-   assigned a sign. Change a required condition to place the window.
-   Release the finish pose before repeating the gesture.
+7. Leave Practice, switch the gesture On, then turn on hand control. Check the
+   selected target before using a window action.
+8. In the original preview, Move window follows the midpoint of both hands
+   while you hold the final pair of signs. Release the pose to stop moving
+   the window and before repeating the gesture.
 9. Pause hand control with Ctrl+Alt+H or the on-screen control. Close the
    main preview window to exit this preview and stop its camera.
 
@@ -35,21 +37,21 @@ duplicated gestures start off.
 
 OPTIONAL EXAMPLES
 
-In Gestures > Dynamics, open the ... menu and choose Add preset · Close with
-right hand. In Practice, open your right hand, then make a fist. Your left
-hand can be visible or out of view. If another enabled gesture uses the same
+If the Gestures > Dynamics menu offers Add preset - Close with right hand,
+try it in Practice. Open your right hand, then make a fist. Your left hand
+can be visible or out of view. If another enabled gesture uses the same
 sequence, switch that gesture off before trying the preset on the desktop.
 
-For the other examples, choose Import gesture... from the same menu and select
-an examples/*.handgi.json file. Each import starts off. You can edit its signs,
-timing or action before enabling it.
+For bundled examples, choose Import gesture... in the Dynamics menu and
+select a .handgi.json file from the examples folder. Each import starts off.
+You can edit its signs, timing or action before enabling it.
 
 WINDOW ACTIONS
 
 Move, Close, Minimize, Maximize, Restore and Open Start are supported.
-Close sends Alt+F4 to the active visible window or dialog. The application can
-ask you to save, and Windows can restrict input to higher-privilege windows.
-Move stops when a required hand condition is lost or the active app changes.
+Close requests a normal close of the target window. The application can ask
+you to save. Use a regular application window at the same permission level.
+Move stops when a required hand condition is lost.
 
 PREVIEW DATA AND CAMERA
 

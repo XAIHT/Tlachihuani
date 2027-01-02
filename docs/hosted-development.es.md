@@ -13,24 +13,29 @@ Utiliza una consola de PowerShell ya abierta en el escritorio de Angela.
 Ponla en primer plano y déjala abierta: el programa comprueba su visibilidad
 antes de cada paso. No crea una segunda consola.
 
-1. Comprueba que ya estén instalados el SDK de .NET seleccionado en global.json,
-   Node.js y OpenSSL (en PATH, Git para Windows u OpenSSL-Win64). Las pruebas de
-   navegador/OIDC requieren Chrome. OIDC (su proveedor Keycloak aislado) y la
-   opción Docker requieren Docker con contenedores Linux. El programa no instala estas herramientas.
-2. En esa misma consola ejecuta:
+1. Comprueba los requisitos. El programa usa el SDK de .NET de `global.json`,
+   Node.js y OpenSSL (en PATH, Git para Windows u OpenSSL-Win64). Las pruebas
+   de navegador y OIDC también usan la API WebSocket de Node.js, Chrome en
+   `C:\Program Files\Google\Chrome\Application\chrome.exe`, Python en
+   `C:\Development\XAIHT\Tlamatini\python\python.exe` y Shoter de Tlamatini
+   para las capturas del escritorio completo. Oculta la información privada
+   ajena a la prueba en todas las pantallas. OIDC (Keycloak aislado) y la opción
+   Docker requieren Docker con contenedores Linux. El programa no instala herramientas.
+2. Ejecuta el siguiente comando en esa consola de PowerShell.
 
        & 'C:\Development\XAIHT\repo\Tlachihuani\scripts\Test-HostedDevelopment.ps1' -IncludeBrowser -IncludeOidc -IncludeDocker
 
 3. Lee el progreso visible. Las pruebas de navegador utilizan una ventana
    visible. Si la comprobación de primer plano espera después de una prueba,
-   selecciona la misma consola. Si un puerto de pruebas ya está ocupado, el
-   programa se detiene y lo indica; no cierra ningún proceso para liberarlo.
+   selecciona la misma consola. El programa comprueba los puertos TCP 12487 y
+   12490 al empezar y los puertos 12490 y 12492 antes de OIDC. Si alguno está
+   ocupado, se detiene sin cerrar el proceso que lo utiliza.
 4. Al terminar, abre la carpeta de evidencias indicada en la consola. La consola
    permanece abierta. Un fallo genera un resumen fallido y un error de
    PowerShell; no se presenta como una prueba aprobada.
 
-Para ejecutar solamente las pruebas de API y conector, utiliza el mismo comando
-sin opciones. Añade -IncludeBrowser para la interfaz en inglés y español,
+Sin opciones se comprueban el código y el transporte del cliente, seguidos de
+la API y el conector, sin abrir el navegador. Añade `-IncludeBrowser` para la interfaz en inglés y español,
 -IncludeOidc para el flujo real del protocolo OIDC con Keycloak aislado y -IncludeDocker para compilar
 la imagen Linux, comprobar que rechaza un arranque sin configuración y verificar
 HTTPS/BFF dentro del contenedor real. Las
@@ -38,9 +43,10 @@ opciones son independientes. Las pruebas omitidas no cuentan como aprobadas.
 
 ## Qué hace el programa
 
-- Crea una carpeta única dentro de artifacts/rc-hosted-validation, fuera de los
-  perfiles de Windows. Allí conserva el espacio temporal, las claves generadas
-  y las cachés temporales.
+- Crea una carpeta única en `artifacts/rc-hosted-validation`, fuera de los
+  perfiles de Windows. Allí conserva los archivos temporales, las claves generadas
+  y la caché HTTP temporal de NuGet. Los paquetes restaurados se guardan en la
+  carpeta compartida `artifacts/release-cache/packages`.
 - Restaura las dependencias de RC/server y cloud en modo bloqueado según sus
   archivos de dependencias y compila las salidas Release de desarrollo. No crea
   un instalador de publicación, una etiqueta Git ni una publicación.
@@ -81,13 +87,17 @@ conserva el diagnóstico sin ocultar un código de salida fallido.
 
 ## Leer las evidencias
 
-Cada ejecución guarda summary.json, transcript.txt y un registro por paso. Las
-comprobaciones del cliente escriben client/results.json y cleanup.json. La
-campaña principal escribe relay-and-browser/results.json y cleanup.json. OIDC,
-si se solicita, escribe oidc/results.json y cleanup.json. Docker, si se solicita,
-escribe container/results.json y cleanup.json. Las capturas visibles
-y los archivos descargados quedan dentro de la carpeta de la campaña cuando se
-ejecutan esas pruebas.
+La carpeta de ejecución contiene `summary.json`, `transcript.txt` y un registro
+por paso. Busca `results.json` y `cleanup.json` en las carpetas de cada campaña
+completada, `client/`, `relay-and-browser/` y, si corresponde, `relay-and-browser/browser/`,
+`oidc/` y `container/`. Las campañas de navegador guardan las capturas de pantalla
+y los archivos descargados en sus propias carpetas.
+
+Revisa los resultados individuales aunque el resumen indique que la prueba pasó.
+Si la carpeta externa `../../Tlamatini-RC/public` no está disponible, el cliente
+registra `CLIENT01` (comparación con los archivos empaquetados) como `SKIPPED`.
+Si la copia original está en otro lugar, indica la carpeta en
+`TL_RC_CANONICAL_PUBLIC`.
 
 El resumen distingue las opciones solicitadas, los códigos reales de salida y
 los fallos. Las respuestas del adaptador sintético comprueban el transporte y

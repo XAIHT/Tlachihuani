@@ -36,8 +36,11 @@ existing version identifiers and installed services remain unchanged.
 
 ## Current implementation boundary
 
-The implemented connection profile is **local-only**, on `127.0.0.1:12481` by default.
-This profile uses P-256 device proofs and short-lived in-memory bearer sessions.
+The direct browser listener runs in **local-only** mode at
+`http://127.0.0.1:12481` by default. It uses P-256 device proofs and in-memory
+bearer sessions. The defaults are 15 minutes, 16 concurrent sessions in total
+and four per account. The separate [xaiht.org link](xaiht-link.md) uses XT's
+outgoing connection.
 It does **not** provide the approved future ML-KEM-1024 / ML-DSA-87 remote transport.
 Selecting `post-quantum-required` fails closed; it never silently chooses classical
 remote TLS. LAN, VPN and Internet exposure remain disabled until the reviewed
@@ -87,18 +90,24 @@ accepts a browser-supplied command, service name or executable.
 
 ## Local enrollment and client use
 
-On the PC running Tlamatini, sign in to the desired English or Spanish account.
+Start Remote-Controller in XT. On the PC running Tlamatini, sign in to the
+desired English or Spanish account.
 Open **Panels → Tlachihuani · Remote-Controller**, confirm the current account
 password, and select **Enable this account**. This page makes the account available
 to XT; it neither approves a device nor starts the service. Its requests require
 local access, the authenticated account, same-origin checks and CSRF protection.
 
-Select that account in XT's Remote-Controller **Access** tab, choose its permissions
-and create a five-minute invitation.
-Open the service's client address, enter the invitation once, and compare the
-complete device fingerprint in both places before approving in XT. Each invitation
-is single-use. Reload and reconnect use the approved device signing key, with no
-new invitation. Revocation ends the device's sessions and pending requests.
+In XT's Remote-Controller **Access** tab, select the account and review its
+permissions. **View status** and **Conversation** are checked by default.
+**Full mobile Tlamatini workspace**, **Start Tlamatini**, **Stop Tlamatini**
+and **Manage schedules** each need separate permission. Stopping Tlamatini
+affects all accounts in the selected edition. Choose **Create invitation…**
+to issue a five-minute invitation.
+Open the service's client address and enter the single-use invitation before
+it expires. That starts a separate five-minute window to compare the complete
+device fingerprint in both places and approve the request in XT. Reload and
+reconnect use the approved device signing key without a new invitation.
+Revocation ends the device's sessions and withdraws its authorization.
 
 **Disable remote access** in Tlamatini first saves local denial, then revokes the
 service binding, device grants and outstanding invitations. If the service is
@@ -109,8 +118,8 @@ Deleting the local account or its RC profile records durable revocation intent
 outside that deleted profile. Revocation therefore survives an unavailable service
 and an application restart; the adapter retries until RC acknowledges it.
 
-The live client is `Tlamatini-RC/public/remote.html`; its matching assets are included
-under the server's `wwwroot`. It has Conversation, Monitoring, Automations,
+The server serves [the packaged browser client](../src/Tlachihuani.RC.Server/wwwroot/remote.html)
+at both `/` and `/remote.html`. It has Conversation, Monitoring, Automations,
 Connection & trust, Activity and Appearance views. Session tokens stay in memory.
 IndexedDB retains the non-exportable browser signing key. Only the explicit public
 shell allowlist can enter the service worker cache; API responses and conversation
@@ -206,14 +215,17 @@ even when a second approved device answers the prompt. Expired pending work is r
 at dispatch. Application and broker dispatch have separate operation roles;
 conversation control messages can be serviced while a model answer is running.
 
-Schedules belong to an account and the creating device's current authorization.
-They store timezone, wall-clock time, weekdays, revision and next occurrence.
-Nonexistent DST times are skipped; repeated times run once at the later UTC
-instant. Missed runs either skip or catch up once within a bounded grace period.
-Only `conversation.submit` and `application.start` can be scheduled; each needs
-the `schedules` scope plus the operation's own scope. The missed-run policy is
-`skip` or `catch-up-once`, with a grace of 1–60 minutes (default 15). An account
-can hold up to 256 schedules.
+Schedules belong to an account. Each save records the saving device as author.
+When the schedule is due, the service rechecks that device's current permissions.
+Only `conversation.submit` and `application.start` can be scheduled. Each needs
+the `schedules` scope plus the operation's own scope. An account can hold up to
+256 schedules.
+
+Schedules store the time zone, wall-clock time, weekdays, revision and next
+occurrence. Nonexistent DST times are skipped and repeated times run once at
+the later UTC instant. A run up to 60 seconds late is still eligible. For longer
+delays, `skip` (the default) misses the run. `catch-up-once` can run it once
+within the configured grace period of 1–60 minutes (default 15).
 Stopped RC dispatches nothing. Revocation preserves the schedule record while
 preventing further execution under the revoked authority. Edits require a matching
 revision, avoiding silent overwrites between clients.
@@ -238,19 +250,22 @@ input and writes its response. This interface belongs to trusted native adapters
 and XT, not to a remotely supplied shell command. Browser routes cannot enroll an
 account, approve a device, change listener settings, or control SCM.
 
-The native operator's `accounts` response retains all enabled bindings, including
-offline ones, and adds `application_state` (`ready`, `loading` or `offline`) from
-the current adapter heartbeat. Display names do not replace immutable identifiers;
-offline bindings are never reassigned to a matching name.
+The native operator's `accounts` response lists enabled bindings, including
+offline ones. A heartbeat less than 15 seconds old yields an `application_state`
+of `ready` or `loading`. Otherwise the state is `offline`. Display names do not
+replace immutable identifiers. Offline bindings are never reassigned by name.
 
-Since 1.14.0 the service erases old data once an hour. An enabled binding is erased
-only after seven days without a heartbeat, and only while an enabled binding with the
-same name, edition and Windows user was seen within those days. A disabled binding is
-erased after seven days without one. Its invitations, permissions, operations, schedules
-and events go with it. Revoked permissions are erased at the next sweep. A binding or
-permission with accepted or running work waits. `state/last-open.json` records when each
-binding was last open; if it cannot be read, every binding starts its days again. A sweep
-that fails is logged and retried an hour later without stopping the service.
+Since 1.14.0 the hourly cleanup checks bindings with at least seven days of
+recorded inactivity. It erases disabled bindings and those with another enabled
+binding of the same name (ignoring case), edition and Windows user seen within
+the last seven days. Invitations, permissions, operations, schedules and events
+go with the binding. The sweep also removes revoked permissions. A binding or
+permission with accepted or running work waits.
+
+`state/last-open.json` records each binding's last use at most once an hour.
+If the file is missing, contains invalid JSON or is at least 64 KiB, the count
+starts over on first observation. A failed sweep is logged and retried an hour
+later. Manual erasure bypasses the seven-day waiting period.
 
 The native operation `erase-accounts` takes `binding_ids` (1 to 128) from the operator who
 owns them. If any of them had a heartbeat in the last 20 seconds it answers
@@ -267,7 +282,7 @@ an installed service. `tests/integration/rc_scm.ps1` exercises the real executab
 under a fixed temporary SCM acceptance registration and preserves the independent
 production service registrations.
 
-Current installed connection evidence and English/Spanish tutorials are in
+Dated installed connection evidence and English/Spanish tutorials are in
 [the 14 November walkthrough](verification/2026-11-14-rc-connection-walkthrough.md).
 The earlier [implementation verification record](verification/2026-11-13-remote-controller.md)
 retains its original scope.

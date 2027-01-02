@@ -4,7 +4,7 @@ HandGI controls sound, presses keys and moves windows using hand signs. You can 
 
 [Tlachihuani 1.15.0](releases/v1.15.0.md) · Released 29 December 2026
 
-HandGI adds four [palm up and palm down signs](#palm-up-and-palm-down). You can turn either hand over to change signs without moving it across the picture. HandGI also [filters picture noise](#picture-noise) automatically during recognition. The preview stays unchanged.
+HandGI recognizes four [palm up and palm down signs](#palm-up-and-palm-down). You can turn either hand over to change signs without moving it across the picture. HandGI also [filters picture noise](#picture-noise) automatically during recognition. The preview stays unchanged.
 
 [Upright and tilted hands](#upright-and-tilted-hands) · [Side hands](#side-hands) · [Side-hand replay](verification/2026-12-27-handgi-side-hands.md) · [Per-sign settings](#tune-one-sign) · [Photos and shortcut checks](verification/2026-12-22-handgi-tilt-tab.md) · [Hold and noise checks](verification/2026-12-23-handgi-hold-noise.md) · [Camera change checks](verification/2026-12-24-handgi-camera-change.md) · [Recorded window measurements](verification/2026-12-22-handgi-absolute-lock.md) · [Diseño técnico en español](../output/pdf/HandGITlachihuaniTechnicalDesign_Spanish.pdf)
 
@@ -63,8 +63,8 @@ A page key is pressed once when the sign is recognized and, after a short pause,
 hold the sign, using its repeat interval. HandGI never presses it while Shift, Ctrl, Alt
 or the Windows key is held down, so it cannot turn into a shortcut. Page keys go to the program you
 are using and do not show the volume display; the gesture banner shows the key that was pressed.
-Settings from an earlier version keep their choices and taught signs and gain the new signs with
-the starting values above.
+Earlier profiles keep their saved choices and taught signs. HandGI fills in missing built-in signs
+using the [catalog defaults](../src/Tlachihuani.HandGI.Core/Gestures/MediaPipeGestures.cs). The table shows the [installation profile](../config/HandGI.ReleaseSettings.json) for a new user.
 See [Tune one sign](#tune-one-sign) to change recognition or repeat timing for a single sign.
 
 **Locked signs (🔒).** An enabled Dynamics gesture reserves its signs in Statics, including any taught replacements. A reserved row lists the gestures using it. Its switch is unavailable and its static action stays silent. Several gestures can share one sign. Your saved on/off choice takes effect again when the last gesture using the sign is disabled or edited to remove it. Two tracked hands also suppress static actions. A padlock in Statics only reserves a sign. To keep a key pressed, configure a [key lock in Dynamics](#cycle-through-applications-or-tabs).
@@ -162,7 +162,7 @@ Tlachihuani 1.15.0 installs the HandGI master at `Setup/HandGI.ReleaseSettings.j
 | **Next Page**, presses Page Down | Right | Back of the hand → Open hand |
 | **Resize Window** | Both | Present → Front Left Hand Frame and Back Right Hand Frame, both with **Lock** |
 
-Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, a 50 ms hold on Claw open, a 75 ms hold on Claw closed and a 0.3-second time limit. Its **Lock** positions the active window at the mapped claw contact and follows it until release ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 50 ms holds on the participating hand and a 0.2-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; its action is **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). **Move Window 2**, which goes from Open hand to Claw closed, is included switched off. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
+Minimize Window, Maximize-Window and Open Start use 55% sign confidence, a 25 ms lock, 100 ms holds on the participating hand and a 0.4-second time limit. Move Window uses the same confidence and lock, a 50 ms hold on Claw open, a 75 ms hold on Claw closed and a 0.3-second time limit. Its **Lock** positions the active window at the mapped claw contact and follows it until release ([Grab a window with the claw](#grab-a-window-with-the-claw)). Prev Page and Next Page use the same confidence and lock, 50 ms holds on the participating hand and a 0.2-second time limit. Resize Window uses the same confidence and lock, 100 ms holds on each hand and a 2-second time limit; its action is **Resize window** ([Move and resize a window with both hands](#move-and-resize-a-window-with-both-hands)). **Move Window 2** is included switched off. It uses the right hand, 55% confidence, a 25 ms lock, a 50 ms hold on Open hand, a 75 ms hold on Claw closed with **Lock**, and a 0.2-second time limit. With the shipped settings, hand control starts paused and the gesture/FPS banner is off. Turn the banner on under **Camera** to see recognition during live use.
 
 On first use, HandGI fills missing settings, profiles and optional models. An existing gesture library, including one you deliberately emptied, or a saved legacy diagram takes precedence over the packaged gestures. Existing files keep their values. Once initialization completes, HandGI records it for that user, so later starts preserve edits and deletions. The selected profile is stored in the master by filename and resolved in each user's local `profiles` folder. See the [versioned settings](../config/HandGI.ReleaseSettings.json) and [capture and packaging instructions](release-building.md#handgi-release-settings).
 
@@ -177,8 +177,8 @@ gesture you made earlier keeps its saved settings. If the gesture lacks a lock
 time, it inherits 150 ms. Holding a confirmed sign pauses the timer.
 Leave just one version of this sequence switched on. Two enabled copies can finish
 together, in which case HandGI reports an ambiguous gesture and leaves the window open.
-A new 1.15.0 user already has **Minimize Window** switched on, with the same right-hand
-Open hand → Closed fist sequence. Switch it **Off** before you switch the preset **On**.
+A new 1.15.0 user already has **Minimize Window** switched on. It starts with **Present**, then shares the right-hand
+Open hand → Closed fist ending with the preset. Switch **Minimize Window** **Off** before you switch the preset **On**.
 While both are on, a fist that can finish both gestures does neither: HandGI reports
 that more than one gesture matched and performs no action. Only when one of them has
 already dropped out, for example because its time limit ran out, does the other act alone.
@@ -208,7 +208,7 @@ The diagram keeps both lanes: dotted nodes mean **Not present**, dashed nodes me
 **Indifferent**, and the node text always names the chosen condition. An unselected
 dropdown remains an incomplete stage; it does not silently mean absent or ignored.
 
-Connect stages, choose Start and Finish, and set the time on the timer in **0.1-second
+**Add stage** sets the first stage as the start. Leave each new stage selected to connect the next one automatically. For a simple sequence the most recent stage becomes the finish. Use **Connect** to link existing stages and **Set as start** to change the start. Each path to a **Finish stage** must contain a named sign. Set the timer in **0.1-second
 steps**, from **0.1** to **300 seconds**. Each stage has independent **Left hold (ms)** and
 **Right hold (ms)** values (1–10,000 ms, default 200 ms) beside its hand selectors.
 The same sign can have a different hold time in another stage. Each gesture also
@@ -806,37 +806,37 @@ and the [earlier six-recording comparison](verification/2026-12-15-handgi-respon
 
 - A camera.
 - No special graphics card. HandGI chooses by itself what reads your hands:
-  1. An NVIDIA card, GTX 1060 or newer, when there is one. It is the fastest.
+  1. HandGI prefers an NVIDIA card. It skips cards identified as older than Pascal (GTX 10 series). When it cannot verify the generation, it still considers the card. Among eligible cards with the same priority it prefers more dedicated video memory.
   2. Otherwise another DirectX 12 graphics chip, such as the Intel or AMD one built into most
      processors. The processor reads the first pictures at once, while the chip gets ready beside
      it. The chip takes over when it has read a test picture as the processor does, no hand is in
      view and the processor is not clearly faster. Preparing a chip for the first time can take
      many seconds (14 on the laptop we measured), so nobody waits for it.
-  3. Otherwise the processor, with at most four threads and always one left for the window.
-- On the processor or a small chip, HandGI saves work: while it follows one hand it looks for a
-  second one in every third picture, and after three seconds without a hand and with no camera
+  3. Otherwise the processor. Inference uses one to four threads, depending on the available logical processors.
+- On the processor or an automatically tested graphics chip taking more than 12 ms per test picture, HandGI saves work. While it follows one hand it looks for a
+  second one in every third picture. After three seconds without a hand, with no recording and no active camera
   picture on screen it looks about ten times a second.
-- No CUDA installation is needed: the models run through DirectML. The expert view's setup shows
-  the device in use and can choose another one; HandGI then uses exactly that one. Your own signs
-  are learned on the NVIDIA card, on the device you chose, or on the processor in about four seconds.
-- Its three models ship with it under the Apache License 2.0; see
+- The graphics path uses DirectML and needs no CUDA installation. In the expert view you can
+  select a specific device. If it is missing, HandGI can choose automatically. Learning uses
+  your selected device, an automatically chosen NVIDIA card or the processor. Training time varies.
+- Three external model files ship under the Apache License 2.0. See
   [assets/handgi](../assets/handgi/README.md) for their sources and hashes.
 
 ## How XT and HandGI work together
 
 - **Folder:** `%LOCALAPPDATA%\XAIHT\Tlachihuani\HandGI\` holds `service.json` (the running
   process: PID, start time and executable), `settings.json`, taught signs (`profiles\`) and the two gesture-library snapshots (`gestures.library.json.slot-a` and `.slot-b`).
-  A standalone HandGI's settings and signs are copied there once, never moved or deleted.
+  When no current settings exist, HandGI can import missing settings and profiles from `%LOCALAPPDATA%\HandGI` once. It leaves the source files untouched. An interrupted import can resume.
 - **Pipe:** one per user and session, which only that user can open. XT sends `status`, `arm`,
-  `disarm`, `show signs|camera|try|expert` or `stop`; any other request is refused before it is
-  sent. A reply counts only when the pipe's server is the process `service.json` names.
+  `disarm`, `show signs|camera|try|expert` or `stop`. The [controller door](controller-door.md) also uses
+  `do` and `result` for supported operations. The client checks the pipe server against `service.json` before sending a request.
   A command canceled while waiting for the window thread is discarded. Once its handler
   has begun, cancellation cannot undo it; dispatch retains the handler's actual result.
 - **Stop Services** ends the recorded process after checking its start time and executable, so a
   recycled PID or another program is never touched.
 - **Command line:** `Tlachihuani.HandGI.exe [--service] [--camera-off] [--show signs|camera|try|expert]`.
-  A second launch hands over to the running HandGI and leaves. The engine's own tools stay
-  available: `selftest`, `gpus`, `cameras`, `formats`, `inspect`, `run`.
+  With no arguments, HandGI opens Signs. A second launch forwards a page request, if any, and exits. `--camera-off` applies only at startup. Opening the expert view can start the camera.
+  The separate `--preview` mode requires `TLACHIHUANI_USER_DIR` and starts with the camera off. Tools include `help`, `selftest`, `gpus`, `cameras`, `formats`, `inspect` and `run`. `abilities FILE` exports the built-in catalog and limits for controller checks.
 - **Log:** lifecycle changes, gesture outcomes and rate-limited attempt diagnostics are written to `Tlachihuani.log` as component `handgi`
   (its tools as `handgi-tool`). XT's **See log** shows it.
 - **Installed** in `…\XAIHT\Tlachihuani\HandGI\` with its models. A development build of XT uses the
@@ -856,11 +856,11 @@ See the [initial network checks](verification/2026-12-29-handgi-networks.md), [s
 - For the two palm recordings, use `--palm-replay OUTPUT gpu --short-video` or `--palm-replay OUTPUT gpu --long-video`. Pipe 509 or 1,179 packed BGRA frames respectively at 1920 × 1080 through standard input. The [six older clips](verification/2026-12-27-handgi-palm-retraining.md#replaying-the-checks) used a separate comparison of both hand labels on every frame.
 - Use `--tilt-checks` for synthetic palm orientations and filter tests, and `--grip-point-regressions` for window contacts.
 
-`--side-replay OUTPUT DEVICE INPUT` checks the two side signs, their reflections and the tilted controls. Choose `cpu` or `gpu`. Use the decoded recording for `INPUT` or pass `--noise` to test grain and isolated dark or bright pixels. Supply the 17 side-hand paths and 12 tilted paths in the [documented order](verification/2026-12-27-handgi-side-hands.md#repeating-the-checks). `--real-hand-replay` checks other signs and empty pictures for false side-hand detections.
+`--side-replay OUTPUT DEVICE INPUT` checks both side signs, their reflections and the tilted controls. Choose `cpu` or `gpu`. For `INPUT`, supply 552 packed BGRA frames at 1280 × 720 in a file or pass `--noise` for the photo noise test. Append 9 left-hand, 8 right-hand and 12 tilted photo paths in the [documented order](verification/2026-12-27-handgi-side-hands.md#repeating-the-checks). `--real-hand-replay OUTPUT FIXTURES` checks other signs and empty pictures for false side-hand detections.
 
 The camera-off checks include `--tilt-checks` for orientation and key delivery, `--tab-sessions OUTPUT` for the simulated keyboard, and `--tilt-ui OUTPUT desktop` or `96dpi` for the editor. To replay local right-hand examples, use `--tilt-photos OUTPUT BACKS... PALMS...` or `--tilt-photos-cpu` with equal groups of same-size images. The check tests both the original images and their horizontal reflections. It never needs the camera.
 
-`--claw-grab-regressions OUTPUT` includes the checks for unclear pictures and returning hands. `--resize-video-noise` and `--resize-video-live` replay a local recording through the real tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
+`--claw-grab-regressions OUTPUT` includes checks for unclear pictures and returning hands. `--resize-video-noise BGRA TIMESTAMPS SETTINGS OUTPUT FIRST COUNT` and `--resize-video-live BGRA TIMESTAMPS SETTINGS OUTPUT` replay decoded pixels and timestamps through the tracker with the camera off. See the [hold and noise checks](verification/2026-12-23-handgi-hold-noise.md).
 
 The earlier [5 December sequence preview](releases/v1.3.0-preview.1.md) provides six optional importable examples and an isolated camera-off launcher. Tlachihuani 1.15.0 includes the right-hand Close preset directly in the Dynamics menu.
 
@@ -883,7 +883,7 @@ not download fixtures, open a camera or inject the Windows Start key. Use
 for the six optional examples, and `--preview-lifecycle <output> <packaged-exe>`
 to verify the actual packaged application independently of the source build.
 
-`tests\desktop\GestureControlAudit.ps1` is the complete source-audit runner. Run it from a
+`tests\desktop\GestureControlAudit.ps1` runs the [29 November audit](verification/2026-11-29-gesture-control-audit.md) checks. Run it from a
 visible PowerShell window in the repository root:
 
 ```powershell
@@ -910,9 +910,9 @@ Tlamatini's Shoter agent takes whole-desktop photos at each step. It refuses to 
 `Tlachihuani.HandGI.Checks.exe --layout desktop|96dpi` opens, on the main screen, Gestures, Camera and
 Try it at their usual and smallest sizes and again after being made smaller and bigger, Teach a sign
 (also its camera-off note), the Remove question and the volume display, which must not take the
-keyboard. They meet the rules XT's windows meet (`DesktopChecks.cs`): no cut
-or covered text, check boxes and every drop-down choice shown in full, nothing scrolling sideways,
-and at the usual size every sign showing without scrolling. The camera stays off: the check never
+keyboard. The [layout checks](../tests/Tlachihuani.HandGI.Checks/HandGILayoutChecks.cs) look for cut
+or covered text, clipped check boxes and drop-down choices, and sideways scrolling.
+Statics can scroll vertically at every size. The checks count the rows and inspect the icons even below the visible area. The camera stays off. The check never
 creates HandGI's engine and does not open the expert view, which turns the camera on.
 
 The camera-off checks in `Tlachihuani.HandGI.Checks.exe` include these modes.

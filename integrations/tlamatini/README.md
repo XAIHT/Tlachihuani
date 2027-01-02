@@ -1,6 +1,8 @@
-# Future Tlamatini adapter contract
+# Tlamatini integration
 
-Scope: this contract covers only the proposed Tlachihuani lifecycle panel. The Torrenter workspace, Torrenter Sources panel, API proxy and wrapped Torrenter agent already exist in Tlamatini.
+In 1.15.0, the installed [Tlachihuani-Controller interface](../../docs/controller-door.md) accepts one JSON request through `Tlachihuani.Control.exe --api`. Tlamatini's Panels menu also opens **Tlachihuani · Remote-Controller**.
+
+The future adapter contract in this folder covers only the proposed Tlachihuani lifecycle panel. The Torrenter workspace, Torrenter Sources panel, API proxy and wrapped Torrenter agent already exist in Tlamatini.
 
 This folder is for cross-project contract fixtures and integration notes. Actual future Django views, template, JavaScript and CSS belong in `C:\Development\XAIHT\Tlamatini` only after Angela authorizes changes there. Do not create a shadow copy of Tlamatini here.
 

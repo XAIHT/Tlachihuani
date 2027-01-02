@@ -4,7 +4,7 @@ Latest version: **[1.15.0](releases/v1.15.0.md)**, released 29 December 2026; 1.
 
 ## 1.15.0 · Tlamatini explains and controls Tlachihuani · 29 December 2026
 
-[The door](controller-door.md), `Tlachihuani.Control.exe --api`, answers Tlamatini's agent Tlachihuani-Controller. HandGI, Flow Pills and XT do the work and give back what they read afterwards. The [ability list](../src/Tlachihuani.Windows/abilities.json) and the [guides](../src/Tlachihuani.Client/guides) are checked against the programs. The [dated checks](verification/2026-12-29-controller-door.md) used development builds. A phone connected from zero to **Online**, a real camera and an installed 1.15.0 need separate checks.
+[Tlachihuani-Controller](controller-door.md) sends one request to `Tlachihuani.Control.exe --api`. The program answers catalog and guide requests locally and routes other operations to the appropriate component. The [checks](verification/2026-12-29-controller-door.md) cover the [catalog](../src/Tlachihuani.Windows/abilities.json) and [guides](../src/Tlachihuani.Client/guides) in development builds. On 30 December all eight guide and search flows passed with the installed 1.15.0, four in each Tlamatini edition. The installed checks did not exercise changes, permissions or service control. First-time phone setup and a live gesture created through the controller still need separate verification.
 
 ## 1.14.2 · HandGI palm recognition and release timing · 29 December 2026
 
@@ -16,7 +16,7 @@ XT keeps a connection for [each xaiht.org account](xaiht-link.md#several-people-
 
 ## 1.14.0 · Old connections and accounts · 28 December 2026
 
-Remote-Controller [erases old data](xaiht-link.md#old-connections-and-accounts) once an hour: revoked permissions, disabled accounts unopened for seven days, and accounts that another account with the same name, edition and Windows user replaced. **Accounts…** lists the ready account first and offers **Erase old accounts…** for the closed ones. Saving accounts for a new computer key erases the permissions of the same PC's earlier connection.
+Remote-Controller checks for [old data](xaiht-link.md#old-connections-and-accounts) hourly while running. It removes revoked permissions and can remove disabled or replaced accounts after seven days without use. A replacement must match the name, edition and Windows user. Unfinished work can delay cleanup. **Erase old accounts…** shows eligible accounts for confirmation. Deletion affects all connections to those accounts. Saving access under a replacement key removes the earlier permissions for the same website user on this PC.
 
 The [checks](verification/2026-12-28-rc-old-data.md) passed on isolated data, and the accounts window was exercised on a visible desktop. The seven-day wait was tested with a simulated clock. An installed 1.14.0, a real upgrade of existing data and a physical phone need separate checks.
 

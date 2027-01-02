@@ -80,7 +80,7 @@ windows and Flow Pills. It runs the unit checks (Stop Services against fake Wind
 process records against a real child process), a real HandGI and a real Flow Pills in test folders
 of their own (`TLACHIHUANI_USER_DIR`; HandGI with its camera off), the native dialog audit and the
 HandGI window audit (`Tlachihuani.HandGI.Checks.exe --layout`, camera off) at the desktop DPI and
-at 96 DPI. No installed service is stopped and the real HandGI and Flow Pills are never touched.
+at 96 DPI. The tests use stand-in Windows services and isolated HandGI and Flow Pills instances. They leave installed services and the user's running applications alone.
 Tlamatini's Shoter agent takes a whole-desktop photo at each step, and the script refuses to run
 while the screen is locked. Build the solution in Release first, then from a verified visible
 foreground console:

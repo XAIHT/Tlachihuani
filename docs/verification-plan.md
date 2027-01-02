@@ -1,8 +1,10 @@
 # Verification plan
 
-Use this matrix with the **[1.15.0 release](releases/v1.15.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records link original logs, screenshots and videos under `artifacts/`. Those are machine-local archives excluded from the repository. The dated Markdown reports contain the recorded results.
+Use this matrix with the **[1.15.0 release](releases/v1.15.0.md)** and the [implementation status](implementation-status.md). Each dated record identifies its build, input and test environment. Some November records list paths to logs, screenshots and videos in a Local evidence section. Those machine-local archives are excluded from Git. The dated Markdown reports contain the recorded results.
 
-- [The door for Tlachihuani-Controller](verification/2026-12-29-controller-door.md) covers 1.15.0: the ability list, HandGI, Flow Pills and XT, and Tlamatini's chat in both languages. Never send `services.*` in a check. A phone from zero to **Online** and an installed package remain open.
+The [1 January documentation audit](verification/2027-01-01-documentation-audit.md) compares this checkout with its instructions and distinguishes recorded results from tests still needed.
+
+- [Controller checks](verification/2026-12-29-controller-door.md) cover the development builds and eight read-only guide and search flows with the installed 1.15.0. Installed changes and permission prompts, a controller-created gesture on a real camera and first-time phone setup through **Online** still need separate checks. Never send `services.*` from an automated test.
 - [HandGI palm tracking and repeats](verification/2026-12-29-handgi-palm-continuity.md) covers 1.14.2. Compare tracking gaps, left-down and open-claw readings, and extra completions separately. Use the same capture times and sample offsets in both runs. Include intentional releases, both hands and an empty scene.
 - [Torrenter load and shutdown](verification/2026-12-13-torrenter.md) covers 1.5.1, including real loopback transfers and delayed Windows state changes.
 - [Several xaiht.org accounts at once](verification/2026-12-28-several-accounts.md) covers two people online together with a local website and a simulated Remote-Controller. Two real accounts with an installed XT and a phone remain open.
@@ -15,6 +17,8 @@ Use this matrix with the **[1.15.0 release](releases/v1.15.0.md)** and the [impl
 - [Installer folder release](verification/2026-12-06-installer-folder-release.md) covers verified process shutdown and removal/reinstall cycles with an isolated MSI product.
 - [Torrenter recovery](verification/2026-11-10-torrenter-recovery.md), [workspace sign-in](verification/2026-11-17-workspace-signin.md) and the [primary service foundation](verification/2026-10-11-foundation.md) identify their respective coverage.
 - The [Remote-Controller checklist](remote-control-predeployment-checklist.md) tracks the local and hosted-lab campaigns. For the public XT link, see [the initial diagnostic checks](verification/2026-11-19-xaiht-link.md) and [the subsequent production rollout and physical-phone checks](verification/2026-11-23-hosted-prompts.md).
+
+The table lists acceptance scenarios and expected evidence. A row is not a recorded pass. Use the dated reports above for observed results.
 
 Run every command/test from a verified visible foreground console; use browser automation with explicit `headless: false` / `headless=False`. Keep the console open after completion, monitor long runs every 5–15 seconds and retain exit code plus observed application result. A background Windows service is verified from that visible console and the actual tray/UI; it does not need a product console.
 
@@ -39,12 +43,12 @@ Run every command/test from a verified visible foreground console; use browser a
 | T05 | Start Services with each component failing or blocked | Every independent component is attempted; all failures are named; legacy opt-in flags never skip RC or HandGI; opening Flow Pills runs no flow |
 | H01 | HandGI started twice in one session, and in two sessions | One HandGI per session; a second start that names a window opens it in the running HandGI; each session has its own pipe |
 | H02 | HandGI pipe opened by another user or a network client; spoofed pipe server; stale `service.json` | Refusal without crash or hang; no request reaches, and no reply is accepted from, another process |
-| H03 | Start Services with old inclusion flags off and on; Stop Services; Runtime Stop | HandGI is attempted in both cases; camera/pause choices remain; both stops end only the verified process; cancellation also ends a newly launched helper before it publishes its record |
+| H03 | Start Services with old inclusion flags off and on, then check Stop Services and individual Runtime Stop | HandGI is attempted in either case. Check camera startup separately from the saved hand-control setting. Both stops use the verified process. Check cancellation before a newly launched helper publishes its record. |
 | H04 | No NVIDIA card: an Intel or AMD chip, a chip that cannot run the models or reads them wrongly, and no chip at all | The camera starts at once on the processor (at most four threads, one left for the window); a chip that proves itself takes over with no hand in view; any other chip leaves the processor working |
 | H05 | Camera on: hand control paused, on, and every HandGI window closed | Pictures stay on this computer, never saved or sent; pausing suppresses sound and desktop actions; closing settings leaves the camera as it was |
 | H06 | HandGI windows at 100/150/200% DPI | No cut or covered text, reachable buttons; gesture feedback stays visible without taking keyboard focus |
 | H07 | Install or repair while an installed HandGI runs | Setup stops with its Stop Services message; the installation is unchanged |
-| H08 | Replay the preset against labeled recordings and incomplete or unrelated signs | One recognized Close in each marked interval, zero extra completions, and results recorded for each input |
+| H08 | Load the recorded Close preset explicitly and replay it against labeled recordings and incomplete or unrelated signs | One recognized Close in each marked interval, zero extra completions, and results recorded for each input |
 | H09 | Close the active disposable Explorer window with settings and Practice closed | Active visible window receives Alt+F4, the HUD reports the gesture, verified pre-existing Explorer windows survive |
 | H10 | Start a locked Move on each scaled display with an older application | Upper-left follows the first contact on the chosen display. Check all corners, including pixel rounding. Release before changing screens. |
 | H11 | Lock two opposite frames on a maximized resizable target | Restore and place at the lock contacts, shrink to the allowed minimum and expand to the full monitor repeatedly in one hold. Preserve fixed dialog size. |

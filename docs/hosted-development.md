@@ -13,32 +13,38 @@ Use an existing PowerShell console on Angela's desktop. Bring it to the
 foreground and leave it open; the runner checks the console before each step.
 No second console is created.
 
-1. Confirm the required tools are already installed: the .NET SDK selected by
-   global.json, Node.js, and OpenSSL (PATH, Git for Windows or OpenSSL-Win64).
-   Chrome is required for browser/OIDC checks. Docker with Linux containers is
-   required for OIDC (its isolated Keycloak provider) and for the Docker option. The runner installs no tool.
-2. From that PowerShell console, run:
+1. Check the prerequisites. The runner uses the .NET SDK from `global.json`,
+   Node.js and OpenSSL (PATH, Git for Windows or OpenSSL-Win64). Browser and
+   OIDC checks also use Node's WebSocket API, Chrome at
+   `C:\Program Files\Google\Chrome\Application\chrome.exe`, Python at
+   `C:\Development\XAIHT\Tlamatini\python\python.exe` and Tlamatini's Shoter
+   for full-desktop screenshots. Keep unrelated private material off all screens.
+   OIDC (isolated Keycloak) and the Docker option require Docker with Linux
+   containers. The runner installs no tools.
+2. Run the following command in that PowerShell console.
 
        & 'C:\Development\XAIHT\repo\Tlachihuani\scripts\Test-HostedDevelopment.ps1' -IncludeBrowser -IncludeOidc -IncludeDocker
 
 3. Read the live output. Browser checks use a visible browser. If the console
    visibility guard waits after a browser check, select the same console again.
-   Existing test-port listeners cause a clear stop; no process is killed to
-   obtain a port.
+   The runner checks TCP ports 12487 and 12490 before the campaign and ports
+   12490 and 12492 before OIDC. It stops if a port is busy and leaves the
+   existing listener alone.
 4. At completion, open the evidence directory printed by the runner. The
    console stays open. A failure produces a failing summary and a PowerShell
    error; it is not relabeled as a pass.
 
-For the API/connector campaign without a browser, run the same script without
-switches. Add -IncludeBrowser for the English/Spanish UI campaign, -IncludeOidc
+With no switches, the script runs client source and transport checks, then the
+API and connector checks without a browser. Add `-IncludeBrowser` for the English/Spanish UI campaign, `-IncludeOidc`
 for the real OIDC protocol campaign using an isolated Keycloak container, and -IncludeDocker for the Linux image
 build, default-startup guard and real Linux HTTPS/BFF checks. These options are independent. Omitting an option
 does not count its checks as passed.
 
 ## What the runner does
 
-- Creates a unique directory under artifacts/rc-hosted-validation, outside
-  Windows profiles. Scratch, generated keys and temporary caches stay there.
+- Creates a unique directory under `artifacts/rc-hosted-validation`, outside
+  Windows profiles. Scratch files, generated keys and the temporary NuGet HTTP
+  cache stay there. Restored packages use the shared `artifacts/release-cache/packages`.
 - Restores the RC/server and cloud dependency graphs in locked mode, preserving
   their package-lock expectations, then builds development Release outputs.
   No release installer, Git tag or publication is created.
@@ -77,12 +83,16 @@ nonzero native exit.
 
 ## Read the evidence
 
-Each run contains summary.json, transcript.txt and per-step logs. The client
-checks write client/results.json and cleanup.json. The native
-campaign writes relay-and-browser/results.json and cleanup.json. Optional OIDC
-writes oidc/results.json and cleanup.json. Optional Docker writes
-container/results.json and cleanup.json. Browser screenshots and download
-bytes are retained beneath their campaign directory when those checks ran.
+The run folder contains `summary.json`, `transcript.txt` and per-step logs.
+Look for `results.json` and `cleanup.json` in each completed campaign directory,
+`client/`, `relay-and-browser/`, and, when requested, `relay-and-browser/browser/`,
+`oidc/` and `container/`. Browser campaigns keep their screenshots and any
+downloads under their own directories.
+
+Read the individual results even when the summary passes. If the separate
+`../../Tlamatini-RC/public` directory is unavailable, the client records
+`CLIENT01` (comparison with the packaged assets) as `SKIPPED`. Set
+`TL_RC_CANONICAL_PUBLIC` to the correct folder if the canonical copy lives elsewhere.
 
 The summary lists requested options, actual step exit codes and failures.
 Synthetic adapter replies prove the transport/authorization behavior exercised

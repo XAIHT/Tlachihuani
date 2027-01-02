@@ -4,7 +4,7 @@
 
 ## The door for Tlamatini · 1.15.0 · 29 December 2026
 
-`Tlachihuani.Control.exe --api` lets Tlamatini's agent Tlachihuani-Controller explain and control HandGI, Flow Pills, XT and the phone connection. It came with 1.15.0. On 30 December the installed 1.15.0 answered the agent in real flows that only read. Changing a sign or running a flow has not been checked in the installed program. Read [the door](docs/controller-door.md) and the [checks and limits](docs/verification/2026-12-29-controller-door.md). Still to do with a person: connect a phone from zero to **Online** with a test account, using the agent's guide.
+`Tlachihuani.Control.exe --api` lets Tlamatini's agent Tlachihuani-Controller explain and control HandGI, Flow Pills, XT and the phone connection. It came with 1.15.0. On 30 December all eight read-only guide and search flows passed with the installed 1.15.0, four per Tlamatini edition. Installed changes, permission windows, service control and running a Flow Pill through the agent still need separate checks. Read [the door](docs/controller-door.md) and the [checks and limits](docs/verification/2026-12-29-controller-door.md). Still to do with a person: connect a phone from zero to **Online** with a test account, using the agent's guide.
 
 ## HandGI palm recognition and release timing · 1.14.2 · 29 December 2026
 
@@ -18,7 +18,7 @@ Angela connected a computer with one Google account and then her phone with anot
 
 ## Old connections and accounts · 1.14.0 · 28 December 2026
 
-[1.14.0](docs/releases/v1.14.0.md) makes Remote-Controller erase [replaced accounts and revoked permissions](docs/xaiht-link.md#old-connections-and-accounts) by itself, and adds **Erase old accounts…** to **Accounts…**. The [checks](docs/verification/2026-12-28-rc-old-data.md) used isolated data. Angela's installed Remote-Controller still holds its old accounts: 12, of which one is in use. After installing 1.14.0, open Tlamatini and check the list in **Accounts…** with her before erasing anything. xaiht.org already has the matching step-by-step guide at `/guide` for signed-in people and erases a PC's replaced connection. Google sign-in, an installed 1.14.0 and a physical phone have not been tried with it.
+[1.14.0](docs/releases/v1.14.0.md) makes Remote-Controller erase [replaced accounts and revoked permissions](docs/xaiht-link.md#old-connections-and-accounts) by itself, and adds **Erase old accounts…** to **Accounts…**. The [checks](docs/verification/2026-12-28-rc-old-data.md) used isolated data. At this checkpoint the installed Remote-Controller held 12 accounts, one in use. Recheck **Accounts…** with Angela before erasing anything. xaiht.org already has the matching step-by-step guide at `/guide` for signed-in people and erases a PC's replaced connection. Google sign-in, an installed 1.14.0 and a physical phone have not been tried with it.
 
 ## HandGI palm directions and picture noise · 1.13.0 · 27 December 2026
 
@@ -32,7 +32,7 @@ The [side-hand changes](docs/handgi.md#side-hands) add two optional signs, reduc
 
 [1.11.1](docs/releases/v1.11.1.md) fixes HandGI ending when the camera is changed in **Camera** settings or turned off from a HandGI window. `CameraCapture` opens and closes Windows' camera object on pool threads instead of a window's thread. Gestures and settings are unchanged. [Camera and teaching reliability](docs/handgi.md#camera-and-teaching-reliability)
 
-The [camera-off checks](docs/verification/2026-12-24-handgi-camera-change.md) closed an unopened camera object from a real window thread twelve times with the fix, and twelve times with the installed 1.11.0 engine as a control. A change to a second camera with a live picture still needs a hands-on try. `--grip-point-regressions` still fails in its own setup and is not fixed.
+The [camera-off checks](docs/verification/2026-12-24-handgi-camera-change.md) closed an unopened camera object from a real window thread twelve times with the fix, and twelve times with the installed 1.11.0 engine as a control. A change to a second camera with a live picture still needs a hands-on try. `--grip-point-regressions` failed in its own setup at this checkpoint. The 27 December side-hand checks later passed it.
 
 ## HandGI holds through unclear pictures · 1.11.0
 
@@ -66,7 +66,7 @@ Released in [1.8.0](docs/releases/v1.8.0.md). The claw now holds a window throug
 
 ## HandGI on any computer and steadier recognition · 1.7.0
 
-[1.7.0](docs/releases/v1.7.0.md) is released. Practice and live control now judge every camera picture as soon as it is read, so a correct gesture always reaches the sample window or its action. HandGI averages the camera picture before its models read it, and chooses its device: an NVIDIA card, another DirectX 12 chip that has proved itself, or the processor. All 20 HandGI check groups pass on the main screen with the camera off. Angela then tested the installed build with her camera: all 22 recognized gestures in Practice showed their action, and the claw, Page Up, Page Down, Minimize Window, Open Start and the volume worked live, with no warning or error in HandGI's log. No other real computer and no AMD chip have been tried yet. The claw now puts the window of an older program, one that Windows scales itself, where the hand holds it on screens with different scales; three kinds of such windows pass on two real screens. Open: other windows jump 160 units when the claw carries their corner over the edge between two screens, and **Last signs** keeps the main screen's line height on a second screen with another scale. [Measurements and limits](docs/verification/2026-12-15-handgi-response-noise-devices.md) · [Using HandGI](docs/handgi.md)
+[1.7.0](docs/releases/v1.7.0.md) is released. Practice and live control began evaluating observations before display updates. Recognition can still miss gestures, as the later [25-video comparison](docs/verification/2026-12-29-handgi-palm-continuity.md) documents. HandGI averages the camera picture before its models read it, and chooses its device: an NVIDIA card, another DirectX 12 chip that has proved itself, or the processor. All 20 HandGI check groups pass on the main screen with the camera off. Angela then tested the installed build with her camera: all 22 recognized gestures in Practice showed their action, and the claw, Page Up, Page Down, Minimize Window, Open Start and the volume worked live, with no warning or error in HandGI's log. No other real computer and no AMD chip have been tried yet. The claw now puts the window of an older program, one that Windows scales itself, where the hand holds it on screens with different scales; three kinds of such windows pass on two real screens. Open: other windows jump 160 units when the claw carries their corner over the edge between two screens, and **Last signs** keeps the main screen's line height on a second screen with another scale. [Measurements and limits](docs/verification/2026-12-15-handgi-response-noise-devices.md) · [Using HandGI](docs/handgi.md)
 
 ## HandGI static signs, lock and page keys · 1.6.0
 

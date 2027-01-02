@@ -135,7 +135,7 @@
         <path d="M2.8 12H21.2M12 2.5C14.8 5.2 16.2 8.4 16.2 12C16.2 15.6 14.8 18.8 12 21.5C9.2 18.8 7.8 15.6 7.8 12C7.8 8.4 9.2 5.2 12 2.5Z"/>
       </g>
       <text x="50" y="22" fill="#F0F7FA" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">xaiht.org · Tlamatini-RC</text>
-      <text x="50" y="38" fill="#9BB6C6" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5">/api/rc/poll?wait=25 · /ack · /result</text>
+      <text x="50" y="38" fill="#9BB6C6" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5">First poll 0 s · online up to 25 s</text>
     </g>
 
     <!-- Connector R1 <-> R2 -->
@@ -307,7 +307,7 @@
         <circle cx="22" cy="82" r="2.2" fill="#C4B5FD"/>
         <text x="32" y="86">Draws &amp; runs .flw agentic flows &amp; .fpmt prompt pills</text>
         <circle cx="22" cy="102" r="2.2" fill="#C4B5FD"/>
-        <text x="32" y="106">Up to 256 concurrent runs · RAM-aware · Reply bar</text>
+        <text x="32" y="106">256 runs by default · RAM check · Reply bar</text>
       </g>
     </g>
   </g>
@@ -482,7 +482,7 @@
       <rect width="392" height="84" rx="12" fill="url(#card-dark)" stroke="#274A54"/>
       <path d="M16 1H72" stroke="#7CE1CF" stroke-width="2" stroke-linecap="round"/>
       <text x="18" y="25" fill="#7CE1CF" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.2">UNIFIED DIAGNOSTICS &amp; TRACEWEAVER</text>
-      <text x="18" y="47" fill="#D5E8ED" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Compile-time Roslyn weaving · TraceLog.Pass (1 line / 10 min idle)</text>
+      <text x="18" y="47" fill="#D5E8ED" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Roslyn tracing · Repeated passes summarized</text>
       <text x="18" y="67" fill="#8FAAB6" font-family="Cascadia Mono, Consolas, monospace" font-size="10">%ProgramData%\*\logs → Tlachihuani.log (secret-masked)</text>
     </g>
 
@@ -491,8 +491,8 @@
       <rect width="392" height="84" rx="12" fill="url(#card-dark)" stroke="#474132"/>
       <path d="M16 1H72" stroke="#E1BE82" stroke-width="2" stroke-linecap="round"/>
       <text x="18" y="25" fill="#E1BE82" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.2">NATIVE CLI &amp; HARDENED CONTROL</text>
-      <text x="18" y="47" fill="#D5E8ED" font-family="Cascadia Mono, Consolas, monospace" font-size="10.8">Tlachihuani.Control.exe [status|events|start|stop|restart]</text>
-      <text x="18" y="67" fill="#8FAAB6" font-family="Segoe UI, Arial, sans-serif" font-size="11">Closed typed operations · Global mutex · Verified process handles</text>
+      <text x="18" y="47" fill="#D5E8ED" font-family="Cascadia Mono, Consolas, monospace" font-size="10.8">Tlachihuani.Control.exe · services or --api</text>
+      <text x="18" y="67" fill="#8FAAB6" font-family="Segoe UI, Arial, sans-serif" font-size="11">Primary lifecycle · Controller JSON requests</text>
     </g>
 
     <!-- F3: Isolated State & Verified Delivery -->

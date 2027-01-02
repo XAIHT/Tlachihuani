@@ -9,7 +9,7 @@ position stay in place until you choose a navigation action.
 - **Older / Newer** read the previous or next page from the opened file.
 - **Beginning** goes to its first page.
 - The file selector opens the current log or a retained numbered log.
-- **Search all log files** is enabled by default. **Find older / Find newer**
+- Enter 1–512 characters. **Search all log files** is enabled by default. **Find older / Find newer**
   search the current log and all retained numbered logs in parallel, ignoring
   case. A new query searches the entire collection, independently of the page
   displayed. Further clicks continue through matches in chronological order.

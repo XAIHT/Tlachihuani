@@ -39,16 +39,15 @@ Tlamatini retains its normal history/logs. HTTPS is not end-to-end/PQ encryption
 
 ## How xaiht.org reaches the computer
 
-The computer opens no port. XT asks xaiht.org for messages over ordinary
-outgoing HTTPS (long polling):
+The website link adds no inbound listener. XT uses outgoing HTTPS.
 
-1. XT sends `GET https://xaiht.org/api/rc/poll?wait=25` with its computer key.
-2. xaiht.org holds the request for up to 25 seconds. When SEND is pressed it
-   answers at once with the message; otherwise it answers with none after 25
-   seconds, and XT asks again immediately.
-3. XT writes each message to Tlachihuani.log, then sends
-   `POST https://xaiht.org/api/rc/ack` with the message ids. The page then shows
-   **Written to Tlachihuani.log**.
+1. On startup or reconnection, XT sends `GET https://xaiht.org/api/rc/poll?wait=0`
+   with its computer key to check the connection immediately.
+2. While online, XT asks again with `wait=25`. The website can answer as soon
+   as messages arrive or return an empty response after up to 25 seconds.
+3. XT submits new diagnostic messages to its logger and sends the message IDs to
+   `POST https://xaiht.org/api/rc/ack`. **Written to Tlachihuani.log** confirms
+   XT's receipt. XT does not wait for a successful disk write before acknowledging.
 
 For real prompts, XT advertises `X-Tlachihuani-Command-Protocol: 1` and the poll
 response additionally contains `commands`. Older XT versions continue receiving
@@ -56,10 +55,9 @@ diagnostic messages only. Each command delivery has a nonce and a 60-second
 lease. XT posts ordered snapshots to `/api/rc/result` while Remote-Controller
 processes the prompt. The website follows those snapshots until completion.
 
-Because only outgoing HTTPS is used, the same path works on a home or office
-LAN, Wi-Fi, a hotel network, a phone's shared connection or a dial-up line, and
-behind any router or proxy that allows browsing. No other domain, tunnel or paid
-service is involved: the messages pass through the existing xaiht.org website.
+The network must allow outgoing HTTPS to xaiht.org, including long polls,
+authorization headers and POST requests. A proxy can interrupt these even when
+ordinary browsing works. The link needs no separate tunnel or port forwarding.
 
 **Online** on the page means XT is asking right now, or asked within the last 40
 seconds. When XT exits, the computer loses its connection or Windows sleeps, the
@@ -99,12 +97,15 @@ immutable user number; email is a display aid and never replaces identity checks
 Since 1.14.1, XT keeps up to eight xaiht.org accounts connected at the same time. Each
 person creates a key while signed in to their own Google account, and the keys are added
 one after another with **Connect…**. For example, a computer can use one account and a
-phone another. The xaiht.org tab shows a card for each account with its email, state,
-**Accounts…** and **Disconnect**. Connecting an account never disconnects another.
+phone another. Each card shows the connection state, **Accounts…** and **Disconnect**.
+XT uses the email when available and can fall back to a name, website user number
+or the last characters of the key.
 
-A newer key for the same website user replaces only that person's earlier key. A key
-xaiht.org refused leaves the list when the next one is added. The key saved by an earlier
-version keeps working. Each account has its own
+Once XT identifies two keys for the same website and user, it keeps the newer
+connection. Adding a key also drops permanently refused keys once local revocation
+is complete. Keys awaiting website approval stay. If all eight slots are still
+occupied, disconnect one before adding a different key. XT can read the single key
+saved by an earlier version. Each connection has its own
 permissions, prompts and answers. In 1.14.0 and earlier, XT remembered one key, so
 connecting a second account disconnected the first.
 
@@ -124,17 +125,18 @@ the local account grant in **Accounts…** to withdraw that grant's authority.
 3. In **XT → Show panel → Services… → xaiht.org → Accounts…** (enabled once the
    tab shows **Online**), check that exact account and
    choose **Save account access**. English and Spanish accounts have separate
-   immutable bindings, even when their display names match. Nothing is selected
-   automatically. This approval grants chat and monitoring only. One website
-   connection can allow at most 16 accounts.
+   immutable bindings, even when their display names match. XT checks existing
+   approvals when the list opens. You must select new accounts yourself.
+   Each connection can allow chat and monitoring for up to 16 accounts.
 4. On the phone, refresh the account list, choose the computer and account, then
    send the prompt. The application must remain running and connected.
 5. Review any execution request before choosing **Proceed** or **Deny**. A normal
    status update does not dismiss a still-pending request. **Cancel** requests
    cancellation through the existing Tlamatini adapter.
 
-Uncheck an account in **Accounts…** to revoke website access. This cancels queued
-work and withdraws authority from work already running. Disconnecting the website
+To revoke website access, uncheck the account in **Accounts…** and choose
+**Save account access**. This cancels queued work and withdraws authority from
+work already running. Disconnecting the website
 link stops transport and forgets its key; reconnecting with a different key requires
 fresh account approval. Remote launch, remote shutdown, audio and arbitrary shell
 commands are not added to this website command interface.
@@ -171,21 +173,25 @@ themselves access to a computer's local Tlamatini accounts through this UI.
 
 ## Old connections and accounts
 
-Since 1.14.0 Remote-Controller erases what no longer works, so it does not stay on the lists:
+Since 1.14.0, Remote-Controller cleans up permissions and accounts on this PC.
 
-- A new computer key erases the permissions of this PC's earlier connection for the
-  same website user as soon as **Save account access** is pressed.
-- Once an hour it erases revoked permissions, accounts that were disabled and not
-  opened for seven days, and accounts not opened for seven days while another
-  account with the same name, edition and Windows user is in use. A reinstalled
-  Tlamatini leaves such an account behind. An account with unfinished work waits.
-- **Accounts…** lists the ready account first. **Erase old accounts…** appears while
-  Tlamatini is open and erases the closed, unchecked accounts after one confirmation.
+- **Save account access** revokes grants for earlier connections to the same
+  website and user. Revoked permissions with unfinished work wait for cleanup.
+- Once an hour, Remote-Controller removes eligible revoked permissions and checks
+  accounts with no recorded use for at least seven days. It removes a disabled
+  account, or an enabled one if another enabled account with the same name
+  (ignoring case), edition and Windows user was seen within the last seven days.
+  Accounts with unfinished work wait. The clock starts on first observation.
+  Heartbeats update `state/last-open.json` at most once an hour per account.
+- **Accounts…** lists ready accounts first. **Erase old accounts…** appears if
+  at least one account is ready and another is offline without approval for
+  this connection when the list loads. Unsaved check marks do not change that
+  list. Review every name in the confirmation. Manual erasure skips the seven-day
+  wait, but a heartbeat in the last 20 seconds blocks erasure of the selection.
 
-Erasing removes the account's remote permissions, prompts, answers and schedules from
-Remote-Controller and cannot be undone. Tlamatini's own chats are not touched. To use an
-erased account again, enable it in Tlamatini. The days are counted from the first time this
-version sees each account; `state/last-open.json` keeps them and `state.json` keeps its format.
+Erasing an account removes its remote permissions across connections, prompts,
+answers and schedules from Remote-Controller on this PC. This cannot be undone.
+Tlamatini's own chats stay intact. To use the account again, enable it in Tlamatini.
 The code is in [OldData.cs](../src/Tlachihuani.RC/OldData.cs).
 
 xaiht.org does the same with computers. When a PC connects with a new key, the website
@@ -199,29 +205,31 @@ erases them after one confirmation: revoked, never connected, or not seen for se
   ID, computer identity, website user, expiry, operation, binding and payload.
   The website allows only typed account, status, conversation, permission,
   cancellation, history, operation lookup and full-response operations.
-- Each native request uses a durable idempotency key derived from its approved
-  connection and request ID. A lost acknowledgement or redelivery finds the
-  existing operation. A changed payload with the same ID is rejected. Expired
-  requests cannot start new work; a known request can still be reconciled.
+- The four `conversation.*` requests use a durable idempotency key derived from
+  the approved connection and request ID. A retry can retrieve the existing
+  operation while its receipt is retained and access remains authorized. A
+  changed payload with the same ID is rejected. Expired requests cannot start
+  new work. Account, status, operation and content lookups require unexpired requests.
 - A local pipe interruption keeps the website delivery alive while XT queries
   the same operation again. A service restart can report `outcome_unknown`; it
   does not replay a prompt whose execution may already have begun.
 - Native frames remain bounded at 64 KiB and use UTF-8 without expanding accented
-  or non-Latin text into unnecessary escapes. Prompt text is limited to 16,000
-  characters and 24,000 bytes for its JSON-encoded UTF-8 string.
+  or non-Latin text into unnecessary escapes. Prompt text must fit both limits,
+  16,000 UTF-16 code units and 24,000 bytes for its JSON-encoded UTF-8 string.
 - Full answers use the existing account-bound response ticket. XT fetches only
   the registered loopback adapter endpoint, checks authorization again, and returns
   chunks of at most 24 KiB with byte offsets, total length and SHA-256. The client
-  verifies the complete JSON, bounded to 8 MiB. No arbitrary URL is accepted.
-  XT holds the first answer JSON in a bounded memory snapshot so regenerated
-  signed file links cannot change the hash halfway through delivery. The cache
-  allows four answers / 32 MiB, expires idle snapshots after two minutes (and
+  verifies the complete JSON, bounded to 8 MiB. For a larger answer XT reports
+  `response_too_large`. Read it in Tlamatini on the computer. XT accepts no arbitrary
+  URL. It keeps the first answer JSON in memory so regenerated signed file links
+  cannot change the hash halfway through delivery. Each connection's cache
+  allows four answers totaling up to 32 MiB, expires idle snapshots after two minutes (and
   all snapshots after thirty), and is cleared on disconnect. Every chunk still
   validates the actual signed ticket with Tlamatini and rechecks the native grant;
   missing snapshots require restarting from byte zero rather than mixing content.
-- Controls have their own bounded capacity: a full prompt queue cannot starve
-  Cancel or an execution decision. Account/status discovery also retains a small
-  separate lane, so refreshing the phone page does not hide the way to cancel.
+- Per connection, XT allows up to eight active cancellation or approval deliveries,
+  four account or status lookups and 32 other deliveries. Prompt traffic cannot
+  consume the capacity reserved for controls or discovery.
   Cancelling a prompt that has not reached Tlamatini durably cancels its queue
   entry immediately, even if the application has since disconnected.
 - A delivery nonce and increasing sequence prevent stale or reordered snapshots
@@ -256,30 +264,31 @@ built by the same code as the real message:
 **Recent messages** follows each one: **Waiting for the computer**, **Delivered,
 being written to the log**, **Written to Tlachihuani.log at …** or **Expired
 before the computer was online**. A message sent while the computer is offline
-waits and arrives when XT connects again. A message handed to XT without a
-receipt is offered again after 60 seconds; XT recognizes a repeat and does not
-log it twice.
+waits until XT connects again or the message expires. Without a receipt the site
+can offer it again after 60 seconds. Each connection remembers the last 1,000
+distinct IDs in memory. Older messages or messages redelivered after a restart
+can be logged again.
 
 ## Tlachihuani.log and See log
 
-XT writes `%LOCALAPPDATA%\XAIHT\Tlachihuani\Tlachihuani.log` for the signed-in
-Windows user, in UTF-8. Each entry is one line with the local time, level and
-source, followed by an optional block indented by four spaces:
+XT normally writes UTF-8 to `%LOCALAPPDATA%\XAIHT\Tlachihuani\Tlachihuani.log`
+for the signed-in Windows user. `TLACHIHUANI_USER_DIR` can change the folder.
+A diagnostic entry includes local time, level, component, process and thread
+numbers, and an optional block indented by four spaces. A short example follows.
 
 ```text
-2026-11-19 15:47:27.099 -06:00  INFO   xaiht.org  Message #1 received from xaiht.org
+2026-11-19 15:47:27.099000 -06:00  INFO   xt  [1234:8]  [xaiht.org] Message #1 received from xaiht.org
     {
-      "schema": "xaiht.tlamatini-rc.message/1",
-      ...
+      "message": "Hola Tlachihuani"
     }
 ```
 
-The block is the message exactly as sent, including accents and emoji, and stays
-valid JSON. XT also logs its start and exit, a key being saved or removed, and
-changes of the link state (connected, unreachable, key not accepted); an
-unreachable website is logged once, not on every retry. XT's log rotation is
-256 MB per file with a retention setting of 40 files; older files are numbered
-`Tlachihuani.1.log`, `Tlachihuani.2.log`, and so on.
+XT formats the payload for reading, including accents and emoji. Logging can
+redact sensitive values, filter entries by level or drop them under heavy load.
+XT also logs key changes and connection state changes, avoiding a line for
+every retry of the same failure. Rotation uses a 256 MiB threshold and keeps
+up to 40 numbered backups (`Tlachihuani.1.log`, `Tlachihuani.2.log`, and so on)
+in addition to the current file.
 
 **XT → Show panel → Services… → See log** opens the log in XT.
 The updated viewer pauses when you
@@ -300,8 +309,9 @@ boundary before expecting these controls in an older installed binary.
 - XT accepts only an `https://` website (plain `http://` only for this computer,
   for local tests). The key travels only in the `Authorization` header.
 - Each xaiht.org user sees and sends only to the computers they added.
-- A firewall in front of the website that answers **403** is reported as such;
-  only xaiht.org's own **401** is reported as a key that was not accepted.
+- XT treats a **401** poll response as a refused key. For **403**, it recognizes
+  only the two account-policy errors above in an `application/json` body of up to
+  4,096 bytes. Other **403** replies count as network errors.
 - Website access additionally requires the local operator's approval for the
   exact origin, connection key fingerprint, computer ID, website user ID and
   immutable Tlamatini binding. Its dedicated grant cannot establish a local
@@ -347,7 +357,7 @@ boundary before expecting these controls in an older installed binary.
 |---|---|
 | Not connected | No key saved. Use **Connect…**. |
 | Connecting… | XT is making its first request. |
-| Offline / retrying | xaiht.org could not be reached; XT retries every 2 to 60 seconds. Check the network. **See log** names the cause. |
+| Offline · retrying | The poll failed. XT retries after 2 to 60 seconds. Check **See log** for a timeout, proxy error or unexpected website response. |
 | Access not accepted · key | The computer was removed on xaiht.org or the key is wrong. Create a new key and connect again. |
 | Access not accepted · waiting for approval | Sign in with the intended Google account and ask the website administrator to approve RC access. The key and local account approvals are kept and work again after approval. |
 | Access not accepted · start Remote-Controller | The website revoked this connection and XT is waiting for Remote-Controller to revoke its local grants. Start Remote-Controller (**XT → Remote-Controller… → Start server**, or **Show panel → Services… → Runtime → Remote-Controller → Start**); XT then continues. |
@@ -360,7 +370,7 @@ boundary before expecting these controls in an older installed binary.
   copy of the website and a simulated Remote-Controller. Two real Google accounts and a
   physical phone still need a try with an installed XT.
 - The [28 December checks](verification/2026-12-28-rc-old-data.md) used isolated data and a
-  simulated computer. The cleanup has not run in an installed 1.14.0.
+  simulated computer. Those checks did not exercise cleanup in an installed 1.14.0.
 - XT must be running in the user's Windows session. A sleeping or switched-off
   computer is offline; nothing here wakes it.
 - Diagnostic messages are logged only. Real prompts use the separate approved

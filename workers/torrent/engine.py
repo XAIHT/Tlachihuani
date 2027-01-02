@@ -669,7 +669,8 @@ class Engine:
         self.retire_timed_out_sessions()
         self.fill_lookup_slots()
         rows = self.j.db.execute(
-            "SELECT * FROM jobs WHERE removed=0 ORDER BY coalesce(json_extract(options,'$.queue_position'),0),created,id"
+            "SELECT * FROM jobs WHERE removed=0 AND NOT EXISTS (SELECT 1 FROM deletions WHERE job=jobs.id) "
+            "ORDER BY coalesce(json_extract(options,'$.queue_position'),0),created,id"
         ).fetchall()
         live_ids = {row["id"] for row in rows}
         for mapping in (self.progress, self.retry_after, self.queue_turn):

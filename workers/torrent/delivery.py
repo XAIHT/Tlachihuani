@@ -64,6 +64,7 @@ def copy_verified(source, destination, entries, closing):
         target = safe_file(root, entry["path"])
         output = io_path(target)  # long-path form for I/O; messages keep the plain name
         output.parent.mkdir(parents=True, exist_ok=True)
+        created = False
         if output.exists():
             with output.open("rb") as stream:
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -85,14 +86,19 @@ def copy_verified(source, destination, entries, closing):
                     os.fsync(out.fileno())
                 require(length == entry["size"] and sha.hexdigest() == entry["sha256"],
                         409, "The service file changed before delivery: " + entry["path"])
+                # Bind ownership to the file we wrote, not a replacement at the same path.
+                original = fingerprint(temporary)
                 # A no-replace publication. A concurrent user-created file wins.
                 if os.name == "nt":
                     os.rename(temporary, output)  # Windows refuses an existing target.
                 else:
                     os.link(temporary, output)
+                created = True
             finally:
                 temporary.unlink(missing_ok=True)
-        result.append({**entry, "fingerprint": fingerprint(target)})
+        current = fingerprint(target)
+        require(not created or current == original, 409, "The published file was replaced.")
+        result.append({**entry, "fingerprint": current, "created_by_worker": created})
     return result
 
 
@@ -114,6 +120,17 @@ def publish(source, primary, fallback, primary_error, fallback_error, entries, c
         raise
     except (OSError, Problem) as exc:
         raise OSError(f"Windows Downloads: {primary_error}; content_generated: {exc}") from exc
+
+
+def retain_ownership(previous, destination, entries):
+    """Reusing identical bytes does not by itself establish permission to erase."""
+    if not previous or previous["error"] is not None or previous["path"] != destination:
+        return
+    owned = {f["path"]: f for f in json.loads(previous["files"]) if f.get("created_by_worker") is True}
+    for entry in entries:
+        old = owned.get(entry["path"])
+        if old and old["fingerprint"] == entry["fingerprint"] and old["sha256"] == entry["sha256"]:
+            entry["created_by_worker"] = True
 
 
 class Delivery:
@@ -179,6 +196,8 @@ class Delivery:
                     continue
                 try:
                     destination, kind, primary_error, entries = future.result()
+                    previous = self.j.db.execute("SELECT * FROM deliveries WHERE job=?", (ident,)).fetchone()
+                    retain_ownership(previous, destination, entries)
                     error = None
                 except (OSError, Problem) as exc:
                     destination, kind, primary_error, entries, error = current["saved_to"], None, None, [], str(exc)

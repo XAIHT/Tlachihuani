@@ -31,10 +31,11 @@ existing version identifiers and installed services remain unchanged.
 
 ## Required mobile surface
 
-The inventory comes from the current English `agent_page.html` navigation and
-`agent/urls.py`, with Spanish parity required. A navigation entry alone is not
-completion: its normal account permissions, input, action, outcome, cancellation
-and error handling must work through RC.
+The November inventory came from the English `agent_page.html` navigation and
+`agent/urls.py`, with Spanish parity required. The packaged
+[mobile workspace](../src/Tlachihuani.RC.Server/wwwroot/mobile-workspace.js)
+builds its menu from the running application's controls. Test each action with
+its normal account permissions, input, result, cancellation and error handling.
 
 | Area | Included functions |
 | --- | --- |
@@ -55,6 +56,17 @@ Use the existing application behavior behind mobile-specific navigation and
 controls. Keep secrets out of URLs and logs. Preserve account isolation, device
 revocation, exact execution consent and owned-process shutdown. Do not expose an
 arbitrary host URL, command, executable, service name or PID through a gateway.
+
+## What to test in 1.15.0
+
+- The full workspace uses the local account-bound gateway. The [xaiht.org
+  prompt link](xaiht-link.md) and the [hosted development lab](hosted-development.md)
+  each have a narrower scope. A successful phone prompt does not verify the full
+  workspace. Phone audio capture remains unavailable.
+- For eligible saved response attachments, **Save file** / **Guardar archivo**
+  downloads to the browser after size and SHA-256 checks. The maximum is 64 MiB.
+  Test this separately from links that still open Canvas. See [rich replies and
+  saving response files](remote-controller.md#rich-replies-and-saving-response-files).
 
 ## November 2026 installed acceptance
 
@@ -94,9 +106,9 @@ Build `20261114-011935-63c94a4d` failed with WiX `ERROR_DISK_FULL` at roughly
 See `artifacts/rc-local-diagnosis/package-failure-0120.json` and
 `obsolete-staging-cleanup.json`. The subsequent full rebuild passed.
 
-**The final uninstall/reinstall and 100 real-model batch are still pending
-Windows administrator consent. 0/100 batch prompts have completed.** No fresh
-elevation request or install request is staged. Firewall/LAN work stays deferred.
+At 01:35 UTC the reinstall and batch were waiting for administrator consent
+and 0/100 prompts had completed. The [completed local campaign](verification/2026-11-13-installed-rc-acceptance.md)
+above supersedes that count. Firewall/LAN work remained deferred.
 
 **Previous checkpoint — 01:10 UTC, 14 November 2026:** the corrected package was
 `20261114-005815-bb532b43`, with **267/267 core** and **40/40 gateway** checks passed.
@@ -116,12 +128,10 @@ Final evidence:
 - Stopped processes/services: `artifacts/rc-local-diagnosis/final-idle.json`
 - Final script syntax and whitespace checks: `artifacts/rc-local-diagnosis/visible.log`
 
-The final Tlachihuani reinstall and 100 real-model batch remain **unperformed**.
-Windows canceled both elevation attempts; the second ended at 00:48 UTC. No
-elevated installer queue started. The stale install request was removed before
-the corrected package was built. Reopen Windows consent when Angela is available,
-then install the exact corrected build. The earlier evidence below is retained
-as chronological development history, not a claim that those packages are current.
+At 01:10 UTC the reinstall and 100-request batch had not run. Windows had
+canceled two elevation attempts, the second at 00:48 UTC. No elevated installer
+queue started. The stale request was removed before the corrected package
+was built. The earlier checkpoints below document the development history.
 
 - The old Tlachihuani installation was removed before the new package was
   installed. Both compiled setup helpers returned 0; 1,466 shipped runtime files
@@ -185,16 +195,12 @@ as chronological development history, not a claim that those packages are curren
   Normal logout was added to the next installed acceptance run; it was not one
   of those 83 checks. The final elevated installation was requested again after
   these checks; Windows canceled that second request at **00:48 UTC, 14 November**.
-  No elevated queue started. The exact build request remains staged; relaunch
-  elevation when Angela is available to handle Windows consent. Do not mark it
-  installed until `installed-final.json` confirms this exact build.
-- The final elevated Tlachihuani reinstall launch was canceled by Windows at
-  23:56 UTC on 13 November. No final installer queue started and no final install
-  record exists. The older, initially verified installation remains installed.
-- **0/100 requested batch prompts have completed successfully.** The earlier
-  single real answer is separate evidence. Mobile microphone controls currently
-  operate the Tlamatini computer's microphone; phone microphone capture has not
-  been implemented or accepted. Physical-phone and LAN tests remain outstanding.
+  No elevated queue started. That request was later superseded.
+- Windows had also canceled the elevated reinstall at 23:56 UTC on 13 November.
+  At that point, the earlier verified installation remained in place.
+- **0/100 batch prompts had completed at that checkpoint.** The earlier single
+  answer was separate evidence. Microphone controls operated the Tlamatini
+  computer's microphone. Physical-phone and LAN tests were outside that run.
 
 Evidence locations under the authoritative checkout:
 

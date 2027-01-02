@@ -77,26 +77,26 @@ scope; they do not override this latest checkpoint.
 
 Development execution uses the retained visible foreground console. Scratch,
 test databases and browser profiles stay outside Windows user profiles. Its
-[transcript](../../artifacts/rc-implementation/visible-session.log) preserves the
+[transcript](#local-evidence-1) preserves the
 observed failures, fixes and subsequent runs.
 
 | Verification | Observed result | Evidence |
 | --- | --- | --- |
-| Locked NuGet restore and Release solution build | Passed, zero warnings/errors at the recorded build | [Console transcript](../../artifacts/rc-implementation/visible-session.log) |
-| RC core, dispatch roles and consent lifecycle | **212/212 passed** | [Core r8](../../artifacts/rc-implementation/core-tests-r8/results.json) |
-| English main application unit checks | **210/210 passed**, including 16 real SQLite schema/deletion checks | [English result](../../artifacts/rc-implementation/main-checks/Tlamatini.json) |
-| Spanish main application unit checks | **210/210 passed**, including the same real database checks | [Spanish result](../../artifacts/rc-implementation/main-checks/Tlamatini-Spanish.json) |
-| Broker path and plane-isolation checks | **24 passed, 0 failed, 2 skipped:** Windows denied symbolic-link fixture creation | [Broker checks](../../artifacts/rc-implementation/broker-checks/results.json) |
-| Real HTTP and native-pipe checks with broker dispatch roles | **54/54 passed** | [HTTP result](../../artifacts/rc-implementation/http-1794557989925/results.json) |
-| Headed Chrome live-client functional checks | **119/119 passed**, including heartbeat loss, late completion and no replay | [Browser result](../../artifacts/rc-implementation/browser-1794558058894/results.json) |
+| Locked NuGet restore and Release solution build | Passed, zero warnings/errors at the recorded build | [Console transcript](#local-evidence-1) |
+| RC core, dispatch roles and consent lifecycle | **212/212 passed** | [Core r8](#local-evidence-2) |
+| English main application unit checks | **210/210 passed**, including 16 real SQLite schema/deletion checks | [English result](#local-evidence-3) |
+| Spanish main application unit checks | **210/210 passed**, including the same real database checks | [Spanish result](#local-evidence-4) |
+| Broker path and plane-isolation checks | **24 passed, 0 failed, 2 skipped:** Windows denied symbolic-link fixture creation | [Broker checks](#local-evidence-5) |
+| Real HTTP and native-pipe checks with broker dispatch roles | **54/54 passed** | [HTTP result](#local-evidence-6) |
+| Headed Chrome live-client functional checks | **119/119 passed**, including heartbeat loss, late completion and no replay | [Browser result](#local-evidence-7) |
 | Existing lifecycle checks | **11/11 passed**, including real console host and IPC | Console transcript |
-| Native XT panel | **11/11 passed** at 144 DPI, including the RC invitation dialog; latest Access layout reviewed | [Native UI r4](../../artifacts/rc-implementation/native-ui-r4/results.json) |
-| Actual RC executable under Windows SCM | **14/14 passed** with the earlier published executable; temporary acceptance service removed | [SCM results](../../artifacts/rc-implementation/scm-results.json), [SCM transcript](../../artifacts/rc-implementation/scm-session.log) |
-| Full offline package construction and cabinet verification | r5 package passed; **1,466 runtime files** and maintenance files verified byte-for-byte; three services Manual with no automatic start | [Cabinet verification directory](../../artifacts/rc-implementation/cabinet-check-r5), console transcript |
-| Final artifact consistency | Passed: client/source/published assets match; ZIP SHA-256 verified; Git diffs clean in all three Git checkouts | [Final consistency](../../artifacts/rc-implementation/final-consistency.json) |
+| Native XT panel | **11/11 passed** at 144 DPI, including the RC invitation dialog; latest Access layout reviewed | [Native UI r4](#local-evidence-8) |
+| Actual RC executable under Windows SCM | **14/14 passed** with the earlier published executable; temporary acceptance service removed | [SCM results](#local-evidence-9), [SCM transcript](#local-evidence-10) |
+| Full offline package construction and cabinet verification | r5 package passed; **1,466 runtime files** and maintenance files verified byte-for-byte; three services Manual with no automatic start | [Cabinet verification directory](#local-evidence-11), console transcript |
+| Final artifact consistency | Passed: client/source/published assets match; ZIP SHA-256 verified; Git diffs clean in all three Git checkouts | [Final consistency](#local-evidence-12) |
 | NuGet dependency audit | No vulnerable packages reported by the configured source at the recorded audit | Console transcript |
-| Headed main-account fixture | **129/129 passed** across both editions with actual foreground HWND/document verification | [Main browser result](../../artifacts/rc-implementation/main-browser-1794558595159/results.json), [visible run log](../../artifacts/rc-implementation/main-browser-final.log) |
-| Main source carriage and edition parity | Passed, including Python syntax, frozen module entries, shipped template/CSS/migration and mirrored runtime | [Source result](../../artifacts/rc-implementation/source-checks.json) |
+| Headed main-account fixture | **129/129 passed** across both editions with actual foreground HWND/document verification | [Main browser result](#local-evidence-13), [visible run log](#local-evidence-14) |
+| Main source carriage and edition parity | Passed, including Python syntax, frozen module entries, shipped template/CSS/migration and mirrored runtime | [Source result](#local-evidence-15) |
 
 ## What the passing checks establish
 
@@ -174,3 +174,37 @@ conversation in newly installed main executables, interactive application launch
 from an enrolled device, and physical-device qualification remain separate gates. No production service update
 or main-application executable build is implied by the source checks. See the
 [implementation boundary](../remote-controller.md).
+
+## Local evidence
+
+These paths are relative to this report on the verification machine. The artifacts are stored outside Git.
+
+<a id="local-evidence-1"></a>1. Console transcript · `../../artifacts/rc-implementation/visible-session.log`
+
+<a id="local-evidence-2"></a>2. Core r8 · `../../artifacts/rc-implementation/core-tests-r8/results.json`
+
+<a id="local-evidence-3"></a>3. English result · `../../artifacts/rc-implementation/main-checks/Tlamatini.json`
+
+<a id="local-evidence-4"></a>4. Spanish result · `../../artifacts/rc-implementation/main-checks/Tlamatini-Spanish.json`
+
+<a id="local-evidence-5"></a>5. Broker checks · `../../artifacts/rc-implementation/broker-checks/results.json`
+
+<a id="local-evidence-6"></a>6. HTTP result · `../../artifacts/rc-implementation/http-1794557989925/results.json`
+
+<a id="local-evidence-7"></a>7. Browser result · `../../artifacts/rc-implementation/browser-1794558058894/results.json`
+
+<a id="local-evidence-8"></a>8. Native UI r4 · `../../artifacts/rc-implementation/native-ui-r4/results.json`
+
+<a id="local-evidence-9"></a>9. SCM results · `../../artifacts/rc-implementation/scm-results.json`
+
+<a id="local-evidence-10"></a>10. SCM transcript · `../../artifacts/rc-implementation/scm-session.log`
+
+<a id="local-evidence-11"></a>11. Cabinet verification directory · `../../artifacts/rc-implementation/cabinet-check-r5`
+
+<a id="local-evidence-12"></a>12. Final consistency · `../../artifacts/rc-implementation/final-consistency.json`
+
+<a id="local-evidence-13"></a>13. Main browser result · `../../artifacts/rc-implementation/main-browser-1794558595159/results.json`
+
+<a id="local-evidence-14"></a>14. visible run log · `../../artifacts/rc-implementation/main-browser-final.log`
+
+<a id="local-evidence-15"></a>15. Source result · `../../artifacts/rc-implementation/source-checks.json`

@@ -8,7 +8,7 @@ The [gesture runtime](GestureRuntime.cs) checks the tracked hand before recoveri
 
 ## Sign recognition and keyboard actions
 
-- **Statics** offers 22 built-in signs. **Thumb up**, **Thumb down** and **Peace and love** start enabled. Each hand in **Dynamics** has 15 signs, including eight shared signs, two hand frames, two tilts, one side hand and two palm directions. The four [palm directions](../../docs/handgi.md#palm-up-and-palm-down) need no personal training. To check a turn with actions paused, use **Try it → Last signs**.
+- **Statics** offers 22 built-in signs. The [1.15.0 installation profile](../../config/HandGI.ReleaseSettings.json) enables **Right-Palm-Up Hand**, **Right-Palm-Down Hand** and **Peace and love**. Each hand in **Dynamics** has 15 signs, including eight shared signs, two hand frames, two tilts, one side hand and two palm directions. The four [palm directions](../../docs/handgi.md#palm-up-and-palm-down) need no personal training. To check a turn with actions paused, use **Try it → Last signs**.
 - [PalmDirectionEvidence.cs](../Tlachihuani.HandGI.Core/Vision/PalmDirectionEvidence.cs) identifies a flat open hand facing the ceiling or floor. [GestureHandCondition.cs](GestureHandCondition.cs) limits each [palm direction](../../docs/handgi.md#palm-up-and-palm-down) to its anatomical hand and requires current joint evidence to keep the pose. A clear turn releases the previous sign. A **Move window** lock uses the tracked hand center. A key hold can keep Alt or Ctrl down while the other hand advances. See the [recognition and filter checks](../../docs/verification/2026-12-27-handgi-palm-directions.md) and [retraining results](../../docs/verification/2026-12-27-handgi-palm-retraining.md).
 - The [engine](../Tlachihuani.HandGI.Core/README.md) filters [picture noise](../../docs/handgi.md#picture-noise) automatically on the recognition path. The preview shows the original picture. Keep fingertips away from the left and right edges when checking a palm turn.
 - [TiltEvidence.cs](../Tlachihuani.HandGI.Core/Vision/TiltEvidence.cs) measures finger direction in camera pixels and uses two depth cues to refine uncertain handedness. [GestureFusion.cs](../Tlachihuani.HandGI.Core/Gestures/GestureFusion.cs) and [GestureHandCondition.cs](GestureHandCondition.cs) apply the [upright and tilted rules](../../docs/handgi.md#upright-and-tilted-hands) to static and dynamic recognition. Tilting cannot sustain **Open hand**.
@@ -22,15 +22,17 @@ The [gesture runtime](GestureRuntime.cs) checks the tracked hand before recoveri
 ## Application components
 
 - [Program.cs](Program.cs) reads the command line (`--service`, `--camera-off`,
-  `--show signs|camera|try|expert`); a second launch hands over to the running HandGI
+  `--show signs|camera|try|expert`). With no arguments it opens Signs. A second launch forwards any page request
   and leaves. `--preview` starts with the camera off and runs only when
   `TLACHIHUANI_USER_DIR` is set, as the preview package's `Start-HandGI-Preview.cmd`
   does, so preview settings stay separate from installed HandGI. [Tools.cs](Tools.cs) holds the engine tools: `selftest`, `gpus`,
-  `cameras`, `formats`, `inspect` and `run`.
+  `cameras`, `formats`, `inspect`, `run` and `help`. `abilities FILE` exports the catalog and limits for the controller check. Its `default_on` and `default_action` fields describe the built-in catalog. See the [installation profile](../../config/HandGI.ReleaseSettings.json) for packaged choices.
 - [HandGIService.cs](HandGIService.cs) is the per-user process: its `service.json`
   record, the camera, the runtime update loop and the HandGI settings window. Closing settings keeps the installed process running.
-- [ControlPipe.cs](ControlPipe.cs) is the pipe only this user can open. XT sends
+- [ControlPipe.cs](../Tlachihuani.Windows/ControlPipe.cs) serves the current user. XT sends
   `status`, `arm`, `disarm`, `show signs|camera|try|expert` or `stop`.
+  [AbilityDesk.cs](../Tlachihuani.Windows/AbilityDesk.cs) handles `do` and `result` for
+  [HandGIAbilities.cs](HandGIAbilities.cs) through the [controller door](../../docs/controller-door.md).
 - [SettingsForm.cs](SettingsForm.cs), [TeachForm.cs](TeachForm.cs),
   [ConfirmForm.cs](ConfirmForm.cs) and [SignLearning.cs](SignLearning.cs) implement the Gestures,
   Camera and Try it pages, teaching a sign and the questions they ask. They use XT's
